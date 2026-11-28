@@ -16,6 +16,9 @@ Damit schreibt und startet man [OIDA](https://github.com/lelewithheart)-Programm
 - **Einrücken** nach `DAUN`, `TUA`, `SUNST` und `FUNKTIAUN`, zurück bei `PASST SCHO`.
 - Eingebaute Funktionen wie `LÄNGN(...)` werden als Funktionen eingefärbt, aber nur mit Klammer.
 - Kommentare mit Strg+# ein- und ausschalten.
+- **Springen mit F12** (oder Strg+Klick) dorthin, wo eine Funktion, ein Typ, ein Feld oder eine Variable angelegt ist, auch in andere Dateien und in den Quelltext der Bibliothek. **Umschalt+F12** zeigt alle Stellen, an denen der Name vorkommt.
+- **Umbenennen mit F2**: an allen Stellen, die dasselbe meinen, auch in den anderen `.oida`-Dateien des geöffneten Ordners. Ein Name, den es schon gibt, ein Wort der Sprache und alles aus der Bibliothek werden abgelehnt.
+- **Mit der Maus über einem Namen** steht, was er ist: der Kopf einer Funktion samt Kommentar, der Typ einer Variable, die Felder einer Struktur.
 
 Alles richtet sich nach dem Wörterbuch: Die Erweiterung fragt bei jedem Schritt den Compiler.
 Wer in `woerterbuch.txt` ein Wort ändert und speichert, sieht es sofort im Editor.
@@ -103,4 +106,4 @@ powershell -ExecutionPolicy Bypass -File vscode\testen.ps1
 ```
 
 Es geht kurz ein eigenes VS-Code-Fenster auf, in dem die Prüfungen aus `test\lauf.js` laufen
-(Fehler, Farben, Vorschläge, Starten, Debugger). Mit `-Vsix` wird die fertig gepackte Erweiterung getestet.
+(Fehler, Farben, Vorschläge, Springen, Umbenennen, Starten, Debugger). Mit `-Vsix` wird die fertig gepackte Erweiterung getestet.

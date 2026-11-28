@@ -1483,3 +1483,41 @@ fn debugger_haelt_auch_in_einem_thread() {
     assert!(ausgabe.contains("(ZOI) gsamt = 101"), "{ausgabe}");
     assert!(ausgabe.contains("exited with status = 0"), "{ausgabe}");
 }
+
+// ------------------------------------------------------- für den Editor (Schritt 20)
+
+/// `oida --editor` sagt zu einem Namen aus einer dazugeholten Datei, in welcher Datei und an
+/// welcher Stelle er angelegt ist (dorthin springt der Editor); `oida --bibliothek` gibt den
+/// Text eines Teils der Bibliothek aus.
+#[test]
+fn editor_erfaehrt_wo_etwas_aus_einer_anderen_datei_angelegt_ist() {
+    use std::io::Write;
+    let arbeit = arbeitsordner("editor-orte");
+    fs::create_dir_all(arbeit.join("drunta")).unwrap();
+    let teil = arbeit.join("drunta").join("teil.oida");
+    fs::write(&teil, "# a Kommentar\nFUNKTIAUN hüf(a ZOI) GIBT ZRUCK ZOI\n    GIB ZRUCK a + 1 OIDA\nPASST SCHO\n").unwrap();
+    let haupt = "BRAUCH \"drunta/teil.oida\" OIDA\nSCHREIB(hüf(1)) OIDA\n";
+    let mut kind = oida()
+        .args(["--editor", "haupt.oida"])
+        .current_dir(&arbeit)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    kind.stdin.take().unwrap().write_all(haupt.as_bytes()).unwrap();
+    let antwort = text(&kind.wait_with_output().unwrap().stdout);
+    let anfang = antwort.find("{\"name\":\"hüf\",\"art\":\"funktion\"").unwrap_or_else(|| panic!("{antwort}"));
+    let eintrag = &antwort[anfang..anfang + antwort[anfang..].find('}').unwrap() + 1];
+    // Die Datei steht ganz ausgeschrieben da, egal von wo der Compiler aufgerufen wurde.
+    let datei = eintrag.split("\"datei\":\"").nth(1).unwrap().trim_end_matches("\"}").replace("\\\\", "\\");
+    assert!(Path::new(&datei).is_absolute(), "{eintrag}");
+    assert_eq!(fs::canonicalize(&datei).unwrap(), fs::canonicalize(&teil).unwrap());
+    assert!(eintrag.contains("\"zeile\":1,\"spalte\":10,"), "{eintrag}");
+
+    let lauf = oida().args(["--bibliothek", "listen"]).output().unwrap();
+    assert_eq!(lauf.status.code(), Some(0));
+    assert!(text(&lauf.stdout).contains("\nFUNKTIAUN summe("), "{}", text(&lauf.stdout));
+    let lauf = oida().args(["--bibliothek", "gibtsned"]).output().unwrap();
+    assert_eq!(lauf.status.code(), Some(2));
+    assert!(text(&lauf.stderr).starts_with("Heast! An Teil \"gibtsned\" hot de Bibliothek ned. Es gibt: listen, "), "{}", text(&lauf.stderr));
+}

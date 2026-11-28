@@ -152,6 +152,35 @@ function debugSitzung() {
     };
 }
 
+/** Das Programm für Springen, Drüberfahren und Umbenennen; die Zeilen zählen ab 0. */
+const SPRINGEN = [
+    'BRAUCH listen OIDA',                                               // 0
+    'STRUKTUR Punkt',
+    '    x ZOI',
+    'PASST SCHO',
+    'KLASSE Viech',
+    '    nam KETTN',                                                    // 5
+    '    FUNKTIAUN sog(wia_oft ZOI) GIBT ZRUCK KETTN',
+    '        GIB ZRUCK MEI.nam OIDA',
+    '    PASST SCHO',
+    'PASST SCHO',
+    'KLASSE Hund ERBT VON Viech',                                       // 10
+    '    FUNKTIAUN sog(wia_oft ZOI) GIBT ZRUCK KETTN',
+    '        GIB ZRUCK "Wuff" OIDA',
+    '    PASST SCHO',
+    'PASST SCHO',
+    '# Mocht aus ana Zoi des Dopplte.',                                 // 15
+    'FUNKTIAUN dopplt(n ZOI) GIBT ZRUCK ZOI',
+    '    GIB ZRUCK n * 2 OIDA',
+    'PASST SCHO',
+    'SOG AU wert = dopplt(3) OIDA',
+    'SOG AU p = Punkt(wert) OIDA',                                      // 20
+    'SOG AU h = Hund("Rex") OIDA',
+    'SOG AU zoin = [1, 2] OIDA',
+    'SCHREIB($"Wert {wert} und {p.x}", summe(zoin), h.sog(1)) OIDA',
+    '',
+];
+
 const pruefungen = {
     async 'Erweiterung wird geladen und .oida erkannt'() {
         const dokument = await oeffne(path.join(wurzel, 'beispiele', 'fizzbuzz.oida'));
@@ -556,6 +585,149 @@ const pruefungen = {
         const frei = await hinter('wu');
         assert.ok(frei.includes('w') && frei.includes('Konto'), frei.slice(0, 20).join(', '));
         assert.ok(!frei.includes('wuaf') && !frei.includes('mehrmois') && !frei.includes('vasteckt'), 'Namen aus dem Raum ohne "w." davor');
+    },
+
+    async 'F12 springt dorthin, wo etwas angelegt ist; beim Drüberfahren steht, was es ist'() {
+        const dokument = await oeffne(schreibe('springen.oida', SPRINGEN.join('\n')));
+        await tokens(dokument);
+        // Die Stelle eines Wortes: [zeile, spalte]. `wievieltes`: das wievielte Vorkommen in der Zeile (ab 0).
+        const wo = (zeile, wort, wievieltes = 0) => {
+            let spalte = -1;
+            for (let i = 0; i <= wievieltes; i++) {
+                spalte = SPRINGEN[zeile].indexOf(wort, spalte + 1);
+            }
+            assert.ok(spalte >= 0, `${wort} steht nicht in Zeile ${zeile}`);
+            return new vscode.Position(zeile, spalte + 1);
+        };
+        const ziel = async (stelle) => {
+            const orte = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', dokument.uri, stelle);
+            return orte.map((o) => [(o.uri || o.targetUri).scheme, (o.range || o.targetRange).start.line, (o.range || o.targetRange).start.character]);
+        };
+        assert.deepStrictEqual(await ziel(wo(19, 'dopplt')), [['file', 16, 10]]);      // Aufruf -> FUNKTIAUN dopplt
+        assert.deepStrictEqual(await ziel(wo(17, 'n')), [['file', 16, 17]]);           // Parameter
+        assert.deepStrictEqual(await ziel(wo(23, 'wert')), [['file', 19, 7]]);         // in einem Text mit {wert}
+        assert.deepStrictEqual(await ziel(wo(23, 'x')), [['file', 2, 4]]);             // p.x -> Feld der Struktur
+        assert.deepStrictEqual(await ziel(wo(7, 'nam')), [['file', 5, 4]]);            // MEI.nam
+        assert.deepStrictEqual(await ziel(wo(20, 'Punkt')), [['file', 1, 9]]);         // Punkt(...) -> STRUKTUR Punkt
+        assert.deepStrictEqual(await ziel(wo(23, 'sog')), [['file', 11, 14]]);         // h ist ein Hund: seine Methode
+        assert.deepStrictEqual(await ziel(wo(16, 'dopplt')), [['file', 16, 10]]);      // dort, wo es angelegt ist
+        assert.deepStrictEqual(await ziel(wo(0, 'BRAUCH')), []);                       // ein Wort der Sprache
+
+        // In die Bibliothek hinein: Ihr Text steckt im Compiler.
+        const orte = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', dokument.uri, wo(23, 'summe'));
+        assert.strictEqual(orte.length, 1);
+        const uri = orte[0].uri || orte[0].targetUri;
+        assert.strictEqual(uri.toString(), 'oida-bibliothek:/listen.oida');
+        const bibliothek = await vscode.workspace.openTextDocument(uri);
+        assert.strictEqual(bibliothek.languageId, 'oida');
+        const zeile = bibliothek.lineAt((orte[0].range || orte[0].targetRange).start.line).text;
+        assert.ok(/^FUNKTIAUN summe\(/.test(zeile), zeile);
+
+        const sagt = async (stelle) => {
+            const antwort = await vscode.commands.executeCommand('vscode.executeHoverProvider', dokument.uri, stelle);
+            // (Im gewöhnlichen Text stehen statt der Leerzeichen feste Leerzeichen.)
+            return antwort.map((h) => h.contents.map((c) => c.value).join('\n')).join('\n').replace(/&nbsp;/g, ' ');
+        };
+        let text = await sagt(wo(19, 'dopplt'));
+        assert.ok(text.includes('FUNKTIAUN dopplt(n ZOI) GIBT ZRUCK ZOI') && text.includes('Mocht aus ana Zoi des Dopplte.'), text);
+        text = await sagt(wo(20, 'wert'));
+        assert.ok(text.includes('wert ZOI') && text.includes('angelegt in Zeile 20'), text);  // der Typ kommt von dopplt()
+        assert.ok((await sagt(wo(23, 'h'))).includes('h Hund'));
+        assert.ok((await sagt(wo(17, 'n'))).includes('Parameter von dopplt'));
+        text = await sagt(wo(20, 'Punkt'));
+        assert.ok(text.includes('STRUKTUR Punkt\n    x ZOI'), text);
+        assert.ok((await sagt(wo(23, 'x'))).includes('Feld von Punkt'));
+        text = await sagt(wo(23, 'summe'));
+        assert.ok(text.includes('FUNKTIAUN summe') && text.includes('aus listen'), text);
+        assert.strictEqual(await sagt(wo(0, 'BRAUCH')), '');
+    },
+
+    async 'F2 benennt um, überall wo dasselbe gemeint ist, und nur dort'() {
+        const datei = schreibe('umbenennen.oida', SPRINGEN.join('\n'));
+        const dokument = await oeffne(datei);
+        await tokens(dokument);
+        // (Die Spalte aus dem Dokument: Nach jedem Umbenennen stehen die Wörter woanders.)
+        const wo = (zeile, wort) => new vscode.Position(zeile, dokument.lineAt(zeile).text.indexOf(wort) + 1);
+        const benenn = async (stelle, neu) => {
+            const aenderung = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', dokument.uri, stelle, neu);
+            const anzahl = aenderung.entries().reduce((summe, [, stellen]) => summe + stellen.length, 0);
+            assert.ok(await vscode.workspace.applyEdit(aenderung));
+            await tokens(dokument);
+            return anzahl;
+        };
+        const geht_nicht = async (stelle, neu, warum) => {
+            await assert.rejects(vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', dokument.uri, stelle, neu), warum);
+        };
+        // Alle Verweise auf dopplt: wo es angelegt ist und wo es aufgerufen wird.
+        const stellen = await vscode.commands.executeCommand('vscode.executeReferenceProvider', dokument.uri, wo(19, 'dopplt'));
+        assert.deepStrictEqual(stellen.map((s) => s.range.start.line).sort((a, b) => a - b), [16, 19]);
+
+        // Eine Variable: angelegt, verwendet, und im Text mit {wert}.
+        assert.strictEqual(await benenn(wo(19, 'wert'), 'zwischn'), 3);
+        assert.strictEqual(dokument.lineAt(23).text, 'SCHREIB($"Wert {zwischn} und {p.x}", summe(zoin), h.sog(1)) OIDA');
+        assert.strictEqual(dokument.lineAt(20).text, 'SOG AU p = Punkt(zwischn) OIDA');
+        // Eine Methode: auch die, die sie in der Kindklasse ersetzt, und der Aufruf.
+        assert.strictEqual(await benenn(wo(6, 'sog'), 'red'), 3);
+        assert.ok(dokument.lineAt(11).text.includes('FUNKTIAUN red(') && dokument.lineAt(23).text.includes('h.red(1)'));
+        // Der Parameter n: nur in seiner Funktion (das n in "nam" und anderswo bleibt).
+        assert.strictEqual(await benenn(wo(17, 'n'), 'zoi_eine'), 2);
+        assert.strictEqual(dokument.lineAt(17).text, '    GIB ZRUCK zoi_eine * 2 OIDA');
+        assert.strictEqual(dokument.lineAt(5).text, '    nam KETTN');
+        await warte(500);
+        assert.deepStrictEqual(vscode.languages.getDiagnostics(dokument.uri), [], 'nach dem Umbenennen stimmt das Programm nicht mehr');
+
+        // Was nicht geht.
+        await geht_nicht(wo(20, 'p'), 'h', /h gibt's do scho\. Nimm an aundan Nom/);
+        await geht_nicht(wo(20, 'p'), 'wenn', /Wort von da Sproch/);
+        await geht_nicht(wo(20, 'p'), '3fach', /geht ned ois Nom/);
+        await geht_nicht(wo(23, 'summe'), 'gsamt', /ghört zur Bibliothek/);
+        await geht_nicht(wo(0, 'BRAUCH'), 'hol', /.*/);
+
+        // Die Methode einer Schnittstelle: Die Klassen, die sie umsetzen, kämen nicht mit, und das
+        // Programm würde danach nicht mehr passen. Dann bleibt alles, wie es ist.
+        const bella = await oeffne(schreibe('bella.oida', [
+            'SCHNITTSTÖ Bella',
+            '    FUNKTIAUN bell() GIBT ZRUCK KETTN',
+            'PASST SCHO',
+            'KLASSE Hund KAUN Bella',
+            '    FUNKTIAUN bell() GIBT ZRUCK KETTN',
+            '        GIB ZRUCK "Wau" OIDA',
+            '    PASST SCHO',
+            'PASST SCHO',
+            'SOG AU wer Bella = Hund() OIDA',
+            'SCHREIB(wer.bell()) OIDA',
+            '',
+        ].join('\n')));
+        await tokens(bella);
+        await warte(500);
+        assert.deepStrictEqual(vscode.languages.getDiagnostics(bella.uri), []);
+        await assert.rejects(
+            vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', bella.uri, new vscode.Position(1, 16), 'ruaf'),
+            /Des loss i liaba: Noch'm Umbenenna tät des Programm nimma passn/);
+
+        // Über Dateien hinweg: angelegt in der einen, gebraucht in der anderen.
+        const ordner = path.join(wurzel, 'installer', 'aus', `probe-${Date.now()}`);
+        fs.mkdirSync(ordner, { recursive: true });
+        try {
+            const teil = path.join(ordner, 'teil.oida');
+            const haupt = path.join(ordner, 'haupt.oida');
+            fs.writeFileSync(teil, 'FUNKTIAUN hüf(a ZOI) GIBT ZRUCK ZOI\n    GIB ZRUCK a + 1 OIDA\nPASST SCHO\n', 'utf8');
+            fs.writeFileSync(haupt, 'BRAUCH "teil.oida" OIDA\nSCHREIB(hüf(1), hüf(2)) OIDA\n', 'utf8');
+            // Von dort aus, wo es angelegt ist: Die andere Datei findet die Erweiterung im geöffneten Ordner.
+            const angelegt = await oeffne(teil);
+            await tokens(angelegt);
+            const aenderung = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', angelegt.uri, new vscode.Position(0, 11), 'hilf');
+            const je = aenderung.entries().map(([uri, liste]) => [path.basename(uri.fsPath), liste.length]).sort();
+            assert.deepStrictEqual(je, [['haupt.oida', 2], ['teil.oida', 1]]);
+            // Und von dort aus, wo es gebraucht wird.
+            const gebraucht = await oeffne(haupt);
+            await tokens(gebraucht);
+            const zurueck = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', gebraucht.uri, new vscode.Position(1, 9), 'hilf');
+            assert.deepStrictEqual(zurueck.entries().map(([uri, liste]) => [path.basename(uri.fsPath), liste.length]).sort(), je);
+        } finally {
+            await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+            fs.rmSync(ordner, { recursive: true, force: true });
+        }
     },
 
     async 'F5 übersetzt und startet das Programm'() {

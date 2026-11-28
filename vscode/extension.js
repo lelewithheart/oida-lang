@@ -211,7 +211,9 @@ function untersuche(dokument) {
 // --------------------------------------------------------------------- Fehler
 
 async function zeigeFehler(dokument) {
-    if (dokument.languageId !== 'oida') {
+    // (In der Bibliothek zum Nachlesen wird nichts unterstrichen: Sie ist mit den Wörtern des
+    // Compilers geschrieben, auch wenn hier ein eigenes Wörterbuch gilt.)
+    if (dokument.languageId !== 'oida' || dokument.uri.scheme === BIBLIOTHEK) {
         return;
     }
     const version = dokument.version;
@@ -690,6 +692,373 @@ const vorschlaege = {
     },
 };
 
+// ------------------------------------ Springen, Typ zeigen, Verweise, Umbenennen
+//
+// Der Compiler meldet zu jedem Namen aus `namen`, wo er angelegt ist (zeile, spalte, datei).
+// Was ein Wort im Programm meint, rechnet die Erweiterung so aus wie bei den Vorschlägen:
+// hinter einem Punkt über das, was davor steht, sonst über die Variablen, die in der Zeile
+// gelten, und dann über Funktionen, Typen und feste Werte.
+
+const NAMENS_ARTEN_IM_TEXT = new Set(['type', 'function', 'variable', 'property']);
+const BIBLIOTHEK = 'oida-bibliothek';
+
+function gleicherPfad(pfad) {
+    const ganz = path.resolve(pfad);
+    return process.platform === 'win32' ? ganz.toLowerCase() : ganz;
+}
+
+/** Unter diesem Namen läuft der Text eines Dokuments, wenn es um "dieselbe Datei" geht. */
+function dateiVon(dokument) {
+    return dokument.uri.scheme === 'file' ? gleicherPfad(dokument.uri.fsPath) : dokument.uri.toString();
+}
+
+/** Der Name an einer Stelle: { name, von, bis } (Spalten), oder null, wenn dort keiner steht. */
+function nameBei(zeilen, antwort, zeile, spalte) {
+    for (const [z, s, l, art] of antwort.tokens || []) {
+        if (z === zeile && s <= spalte && spalte <= s + l && NAMENS_ARTEN_IM_TEXT.has(ARTEN[art])) {
+            return { name: zeilen[zeile].substr(s, l), von: s, bis: s + l };
+        }
+    }
+    return null;
+}
+
+/**
+ * Was der Name an dieser Stelle meint: die Einträge aus `namen` dazu. Meist ist es einer;
+ * mehrere sind es, wenn hinter einem Punkt nicht auszurechnen ist, was davor steht.
+ */
+function dingeBei(zeilen, antwort, zeile, wort, w) {
+    const namen = antwort.namen || [];
+    // Steht das Wort dort, wo etwas angelegt wird? (Der Name hinter FUNKTIAUN, ein Feld, ein Parameter.)
+    const hier = namen.find((n) => n.datei === '' && n.zeile === zeile && n.spalte === wort.von && n.name === wort.name);
+    if (hier) {
+        return [hier];
+    }
+    const davor = zeilen[zeile].slice(0, wort.von);
+    const punkt = /\.\s*$/.exec(davor);
+    if (punkt) {
+        return gliederHinterPunkt(antwort, davor.slice(0, punkt.index), zeile).filter((n) => n.name === wort.name && n.zeile !== undefined);
+    }
+    const variable = variableHier(w, wort.name, zeile);
+    if (variable) {
+        return [variable];
+    }
+    return namen.filter((n) => ['funktion', 'typ', 'fix'].includes(n.art) && !n.raum && n.name === wort.name).slice(0, 1);
+}
+
+/** Genau ein Ding, oder null (nichts gefunden, oder nicht eindeutig). */
+function dasDing(dinge) {
+    return dinge.length === 1 && !dinge[0].zu.includes(', ') ? dinge[0] : null;
+}
+
+/**
+ * Woran man erkennt, dass zwei Stellen dasselbe meinen. Eine Variable ist die an ihrer Stelle;
+ * alles andere erkennt man an Datei, Art und Name (so stimmt es auch, wenn eine andere Datei
+ * inzwischen verändert, aber noch nicht gespeichert ist). Eine Methode, die eine geerbte
+ * ersetzt, zählt als dieselbe wie die der Elternklasse: Die müssen gleich heißen.
+ */
+function schluesselVon(n, w, dateiHier) {
+    const datei = !n.datei ? dateiHier : n.datei.startsWith('oida:') ? n.datei : gleicherPfad(n.datei);
+    if (n.art === 'variable') {
+        return `${datei}|variable|${n.zeile}|${n.spalte}`;
+    }
+    if (n.art === 'methode') {
+        // Die älteste Klasse in der Reihe, die so eine Methode hat.
+        const erste = ahnen(w, n.zu).reverse().map((k) => w.methoden.get(`${k}.${n.name}`)).find(Boolean) || n;
+        const woher = !erste.datei ? dateiHier : erste.datei.startsWith('oida:') ? erste.datei : gleicherPfad(erste.datei);
+        return `${woher}|methode|${erste.zu}|${n.name}`;
+    }
+    return `${datei}|${n.art}|${n.zu}|${n.name}`;
+}
+
+/** Alle Stellen in einem Text, die das Ding mit diesem Schlüssel meinen: [zeile, spalte, länge]. */
+function vorkommen(zeilen, antwort, dateiHier, schluessel, name) {
+    const w = wissenAus(antwort.namen || []);
+    const stellen = [];
+    for (const [z, s, l, art] of antwort.tokens || []) {
+        if (!NAMENS_ARTEN_IM_TEXT.has(ARTEN[art]) || zeilen[z].substr(s, l) !== name) {
+            continue;
+        }
+        const ding = dasDing(dingeBei(zeilen, antwort, z, { name, von: s, bis: s + l }, w));
+        if (ding && schluesselVon(ding, w, dateiHier) === schluessel) {
+            stellen.push([z, s, l]);
+        }
+    }
+    return stellen;
+}
+
+function zeilenVon(text) {
+    return text.split(/\r?\n/);
+}
+
+/** Wohin der Editor springt: die Stelle, an der das Ding angelegt ist. */
+function ortVon(n, dokument) {
+    if (n.zeile === undefined || n.datei === undefined) {
+        return null;
+    }
+    const uri = !n.datei ? dokument.uri
+        : n.datei.startsWith('oida:') ? vscode.Uri.parse(`${BIBLIOTHEK}:/${n.datei.slice(5)}.oida`)
+            : vscode.Uri.file(n.datei);
+    return new vscode.Location(uri, new vscode.Range(n.zeile, n.spalte, n.zeile, n.spalte + n.name.length));
+}
+
+/** Was unter dem Cursor steht: { antwort, zeilen, wort, dinge, w }, oder null. */
+async function unterDemCursor(dokument, position) {
+    const antwort = await untersuche(dokument);
+    if (!antwort) {
+        return null;
+    }
+    const zeilen = zeilenVon(dokument.getText());
+    const wort = nameBei(zeilen, antwort, position.line, position.character);
+    if (!wort) {
+        return null;
+    }
+    const w = wissenAus(antwort.namen || []);
+    return { antwort, zeilen, wort, w, dinge: dingeBei(zeilen, antwort, position.line, wort, w) };
+}
+
+/** Ein Typ aus der kurzen Schreibweise des Compilers (`[?Punkt]`) in den Wörtern der Sprache. */
+function typInWorten(typ, antwort) {
+    const wort = (fest) => ((antwort.woerter || []).find((x) => x.fest === fest) || { wort: fest }).wort;
+    const lies = (t) => {
+        if (!t) {
+            return '';
+        }
+        if (t.startsWith('?')) {
+            return `${wort('MAYBE')} ${lies(t.slice(1))}`;
+        }
+        if (t.startsWith('[') && t.endsWith(']')) {
+            return `${wort('LIST')} ${wort('FROM')} ${lies(t.slice(1, -1))}`;
+        }
+        if (t.startsWith('{') && t.endsWith('}')) {
+            // Der Doppelpunkt auf der obersten Ebene trennt Schlüssel und Wert.
+            let tiefe = 0;
+            for (let i = 1; i < t.length - 1; i++) {
+                if (t[i] === '[' || t[i] === '{') {
+                    tiefe++;
+                } else if (t[i] === ']' || t[i] === '}') {
+                    tiefe--;
+                } else if (t[i] === ':' && tiefe === 0) {
+                    return `${wort('MAP')} ${wort('FROM')} ${lies(t.slice(1, i))} ${wort('AND')} ${lies(t.slice(i + 1, -1))}`;
+                }
+            }
+            return wort('MAP');
+        }
+        if (['INT', 'FLOAT', 'BOOLEAN', 'TEXT', 'ERROR'].includes(t)) {
+            return wort(t);
+        }
+        return t === 'FN' ? wort('FUNCTION') : t;
+    };
+    return lies(typ);
+}
+
+/** Was beim Drüberfahren zu einem Ding dasteht. */
+function beschreibung(n, antwort, w) {
+    const wort = (fest) => ((antwort.woerter || []).find((x) => x.fest === fest) || { wort: fest }).wort;
+    const text = new vscode.MarkdownString();
+    let dazu = '';
+    if (n.art === 'funktion' || n.art === 'methode') {
+        text.appendCodeblock(`${wort('FUNCTION')} ${n.text}`, 'oida');
+        dazu = n.art === 'methode' ? `Methode von ${n.zu}` : '';
+    } else if (n.art === 'typ') {
+        // Eine Struktur oder Klasse mit ihren Feldern (auch den geerbten), eine Aufzählung mit ihren Werten.
+        const kreis = ahnen(w, n.name);
+        const innen = (antwort.namen || []).filter((f) => (f.art === 'feld' && kreis.includes(f.zu)) || (f.art === 'wert' && f.zu === n.name));
+        const zeilen = innen.slice(0, 12).map((f) => `    ${f.art === 'wert' ? f.name : f.text}`);
+        if (innen.length > 12) {
+            zeilen.push('    ...');
+        }
+        text.appendCodeblock([n.text, ...zeilen].join('\n'), 'oida');
+    } else if (n.art === 'variable') {
+        const typ = typInWorten(typDerVariable(w, n, 0) || '', antwort);
+        text.appendCodeblock(typ ? `${n.name} ${typ}` : n.name, 'oida');
+        dazu = n.text.startsWith('Parameter') ? n.text : `Variable, angelegt in Zeile ${n.zeile + 1}: \`${n.text}\``;
+    } else if (n.art === 'feld') {
+        text.appendCodeblock(n.text, 'oida');
+        dazu = `Feld von ${n.zu}`;
+    } else {
+        text.appendCodeblock(n.text, 'oida');
+        dazu = n.art === 'wert' ? `Wert der Aufzählung ${n.zu}` : '';
+    }
+    if (n.doku) {
+        text.appendText(`${n.doku}\n`);
+    }
+    const woher = n.aus ? `aus ${n.aus}` : '';
+    const unten = [dazu, woher].filter(Boolean).join(', ');
+    if (unten) {
+        text.appendMarkdown(`\n*${unten}*`);
+    }
+    return text;
+}
+
+const zurDefinition = {
+    async provideDefinition(dokument, position) {
+        const stelle = await unterDemCursor(dokument, position);
+        return stelle ? stelle.dinge.map((n) => ortVon(n, dokument)).filter(Boolean) : [];
+    },
+};
+
+const schwebeText = {
+    async provideHover(dokument, position) {
+        const stelle = await unterDemCursor(dokument, position);
+        if (!stelle || stelle.dinge.length === 0) {
+            return undefined;
+        }
+        const bereich = new vscode.Range(position.line, stelle.wort.von, position.line, stelle.wort.bis);
+        // Ist nicht auszurechnen, zu welcher Klasse etwas gehört, stehen bis zu drei da.
+        return new vscode.Hover(stelle.dinge.slice(0, 3).map((n) => beschreibung(n, stelle.antwort, stelle.w)), bereich);
+    },
+};
+
+/**
+ * Alle Stellen, die dasselbe meinen wie das Ding unter dem Cursor, in dieser Datei und (außer
+ * bei Variablen) in den anderen .oida-Dateien des geöffneten Ordners: [uri, zeile, spalte, länge].
+ */
+async function alleStellen(dokument, stelle, ding) {
+    const hier = dateiVon(dokument);
+    const schluessel = schluesselVon(ding, stelle.w, hier);
+    const stellen = vorkommen(stelle.zeilen, stelle.antwort, hier, schluessel, ding.name).map((s) => [dokument.uri, ...s]);
+    if (ding.art === 'variable' || dokument.uri.scheme !== 'file') {
+        return stellen;
+    }
+    const kommtVor = new RegExp(`(?<![\\p{L}\\p{N}_])${ding.name}(?![\\p{L}\\p{N}_])`, 'u');
+    const dateien = await vscode.workspace.findFiles('**/*.oida', '**/{pakete,target,node_modules}/**', 500);
+    // Die Datei, in der es angelegt ist, gehört immer dazu, auch wenn sie außerhalb des Ordners liegt.
+    if (ding.datei && !dateien.some((uri) => gleicherPfad(uri.fsPath) === gleicherPfad(ding.datei))) {
+        dateien.push(vscode.Uri.file(ding.datei));
+    }
+    for (const uri of dateien) {
+        if (gleicherPfad(uri.fsPath) === hier) {
+            continue;
+        }
+        // Was im Editor offen ist, zählt so, wie es dort steht (auch ungespeichert).
+        const offen = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
+        let text;
+        try {
+            text = offen ? offen.getText() : fs.readFileSync(uri.fsPath, 'utf8').replace(/^﻿/, '');
+        } catch {
+            continue;
+        }
+        if (!kommtVor.test(text)) {
+            continue;
+        }
+        const antwort = await frageCompiler(text, path.dirname(uri.fsPath), uri.fsPath);
+        if (antwort) {
+            stellen.push(...vorkommen(zeilenVon(text), antwort, gleicherPfad(uri.fsPath), schluessel, ding.name).map((s) => [uri, ...s]));
+        }
+    }
+    return stellen;
+}
+
+const verweise = {
+    async provideReferences(dokument, position) {
+        const stelle = await unterDemCursor(dokument, position);
+        const ding = stelle && dasDing(stelle.dinge);
+        if (!ding) {
+            return [];
+        }
+        return (await alleStellen(dokument, stelle, ding)).map(([uri, z, s, l]) => new vscode.Location(uri, new vscode.Range(z, s, z, s + l)));
+    },
+};
+
+/** Warum sich etwas nicht umbenennen lässt, oder '' (es geht). */
+function nichtUmbenennbar(stelle) {
+    if (!stelle) {
+        return 'Do steht nix, wos ma umbenenna kunnt.';
+    }
+    const ding = dasDing(stelle.dinge);
+    if (!ding) {
+        return stelle.dinge.length === 0
+            ? 'Des kenn i ned: I waaß ned, wo des herkummt.'
+            : 'I waaß ned sicha, zu wöcha Klasse des ghört. Schreib den Typ zu da Variablen davor dazua, daun geht\'s.';
+    }
+    if (ding.datei.startsWith('oida:')) {
+        return `${ding.name} ghört zur Bibliothek von OIDA, des kaunst ned umbenenna.`;
+    }
+    if (/[\\/]pakete[\\/]/.test(ding.datei)) {
+        return `${ding.name} kummt aus an Paket, des kaunst ned umbenenna.`;
+    }
+    return '';
+}
+
+/** Gibt es dort, wo das Ding gilt, schon etwas mit dem neuen Namen? */
+function gibtsSchon(stelle, ding, neu, zeilenMitStellen) {
+    const { w } = stelle;
+    const namen = stelle.antwort.namen || [];
+    const frei = (n) => ['funktion', 'typ', 'fix'].includes(n.art) && !n.raum && n.name === neu;
+    if (ding.art === 'variable') {
+        return namen.some(frei) || zeilenMitStellen.some((z) => variableHier(w, neu, z));
+    }
+    if (ding.art === 'feld' || ding.art === 'methode') {
+        return namen.some((n) => (n.art === 'feld' || n.art === 'methode') && n.name === neu
+            && (ahnen(w, ding.zu).includes(n.zu) || ahnen(w, n.zu).includes(ding.zu)));
+    }
+    if (ding.art === 'wert') {
+        return namen.some((n) => n.art === 'wert' && n.zu === ding.zu && n.name === neu);
+    }
+    return namen.some(frei);
+}
+
+const umbenenner = {
+    async prepareRename(dokument, position) {
+        const stelle = await unterDemCursor(dokument, position);
+        const warum = nichtUmbenennbar(stelle);
+        if (warum) {
+            throw new Error(warum);
+        }
+        return { range: new vscode.Range(position.line, stelle.wort.von, position.line, stelle.wort.bis), placeholder: stelle.wort.name };
+    },
+
+    async provideRenameEdits(dokument, position, neu) {
+        const stelle = await unterDemCursor(dokument, position);
+        const warum = nichtUmbenennbar(stelle);
+        if (warum) {
+            throw new Error(warum);
+        }
+        const ding = dasDing(stelle.dinge);
+        if (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(neu)) {
+            throw new Error(`"${neu}" geht ned ois Nom: nur Buchstobn, Ziffern und _, und vorn ka Ziffer.`);
+        }
+        if ((stelle.antwort.woerter || []).some((x) => x.wort.toUpperCase() === neu.toUpperCase())) {
+            throw new Error(`${neu} is a Wort von da Sproch, des geht ned ois Nom.`);
+        }
+        const stellen = await alleStellen(dokument, stelle, ding);
+        const hier = stellen.filter(([uri]) => uri.toString() === dokument.uri.toString());
+        if (gibtsSchon(stelle, ding, neu, hier.map(([, z]) => z))) {
+            throw new Error(`${neu} gibt's do scho. Nimm an aundan Nom.`);
+        }
+        // Zur Sicherheit: Passt das Programm jetzt und danach nicht mehr, wird nichts umbenannt.
+        // (Nur wenn sich allein diese Datei ändert: Die anderen liest der Compiler von der Platte,
+        // und dort stehen sie noch mit dem alten Namen.)
+        if ((stelle.antwort.fehler || []).length === 0 && dokument.uri.scheme === 'file' && hier.length === stellen.length) {
+            const zeilen = stelle.zeilen.slice();
+            for (const [, z, s, l] of hier.slice().sort((a, b) => b[1] - a[1] || b[2] - a[2])) {
+                zeilen[z] = zeilen[z].slice(0, s) + neu + zeilen[z].slice(s + l);
+            }
+            const danach = await frageCompiler(zeilen.join('\n'), path.dirname(dokument.uri.fsPath), dokument.fileName);
+            if (danach && (danach.fehler || []).length > 0) {
+                throw new Error(`Des loss i liaba: Noch'm Umbenenna tät des Programm nimma passn (Zeile ${danach.fehler[0].zeile + 1}: ${danach.fehler[0].meldung})`);
+            }
+        }
+        const aenderung = new vscode.WorkspaceEdit();
+        for (const [uri, z, s, l] of stellen) {
+            aenderung.replace(uri, new vscode.Range(z, s, z, s + l), neu);
+        }
+        return aenderung;
+    },
+};
+
+/** Der Quelltext der Bibliothek zum Hineinspringen: Er steckt im Compiler (oida --bibliothek listen). */
+const bibliothekTexte = {
+    async provideTextDocumentContent(uri) {
+        const compiler = findeCompiler();
+        if (!compiler) {
+            return '';
+        }
+        const antwort = await frage(compiler, ['--bibliothek', path.basename(uri.path, '.oida')]);
+        return antwort.code === 0 ? antwort.ausgabe : `# ${antwort.meldungen.trim()}\n`;
+    },
+};
+
 // ----------------------------------------------------- Übersetzen und Starten
 
 async function ausfuehren(nurUebersetzen, testen = false) {
@@ -917,6 +1286,11 @@ function activate(kontext) {
         vscode.languages.registerDocumentSemanticTokensProvider(sprache, einfaerber, LEGENDE),
         // Der Punkt löst die Vorschläge auch aus: punkt.| und Ampl.|
         vscode.languages.registerCompletionItemProvider(sprache, vorschlaege, '.'),
+        vscode.languages.registerDefinitionProvider(sprache, zurDefinition),
+        vscode.languages.registerHoverProvider(sprache, schwebeText),
+        vscode.languages.registerReferenceProvider(sprache, verweise),
+        vscode.languages.registerRenameProvider(sprache, umbenenner),
+        vscode.workspace.registerTextDocumentContentProvider(BIBLIOTHEK, bibliothekTexte),
         vscode.commands.registerCommand('oida.starten', () => ausfuehren(false)),
         vscode.commands.registerCommand('oida.uebersetzen', () => ausfuehren(true)),
         vscode.commands.registerCommand('oida.testen', () => ausfuehren(false, true)),

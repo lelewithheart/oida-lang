@@ -1,8 +1,8 @@
 {
   "name": "oida",
   "displayName": "OIDA",
-  "description": "Die Programmiersprache OIDA in VS Code: Einfärben, Fehler beim Tippen, Vorschläge, Übersetzen, Starten und der Debugger.",
-  "version": "0.24.0",
+  "description": "Die Programmiersprache OIDA in VS Code: Einfärben, Fehler beim Tippen, Vorschläge, Springen und Umbenennen, Übersetzen, Starten und der Debugger.",
+  "version": "0.25.0",
   "publisher": "lelewithheart",
   "engines": {
     "vscode": "^1.85.0"

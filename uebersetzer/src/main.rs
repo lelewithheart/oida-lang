@@ -46,6 +46,7 @@ Fia Editoren (so redt de VS-Code-Erweiterung mit'm Compiler):
                           (de Datei sogt nur, wo des Programm liegt, fia BRAUCH)
   --editor-dateien <ordner>
                           Grammatik, Einrückregln und Schnipsel fia VS Code erzeugn
+  --bibliothek <teil>     den Quelltext von an Teil da Bibliothek ausgebn (listen, texte ...)
   --debugger              sogn, wo da Debugger liegt (lldb-dap, des Programm, üba des a Editor
                           mit'm Debugger redt)
 ";
@@ -134,6 +135,21 @@ fn hauptprogramm() -> Result<ExitCode, String> {
         return Ok(ExitCode::from(u8::from(!alles_passt)));
     }
     // oida hol ...: ein Paket holen (siehe pakete.rs).
+    // oida --bibliothek <teil>: den Quelltext eines Teils der Bibliothek ausgeben (dorthin springt
+    // der Editor, wenn jemand wissen will, wo `summe` herkommt).
+    if argumente[0] == "--bibliothek" {
+        let teil = argumente.get(1).map(String::as_str).unwrap_or("");
+        return match treiber::BIBLIOTHEK.iter().find(|(name, _)| *name == teil) {
+            Some((_, text)) => {
+                print!("{text}");
+                Ok(ExitCode::SUCCESS)
+            }
+            None => {
+                let alle: Vec<&str> = treiber::BIBLIOTHEK.iter().map(|(name, _)| *name).collect();
+                Err(format!("An Teil \"{teil}\" hot de Bibliothek ned. Es gibt: {}.", alle.join(", ")))
+            }
+        };
+    }
     // oida --debugger: wo liegt lldb-dap? (Das fragt die VS-Code-Erweiterung vor F5.)
     if argumente[0] == "--debugger" {
         println!("{}", treiber::finde_debugger()?.display());

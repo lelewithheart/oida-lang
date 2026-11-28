@@ -99,7 +99,8 @@ impl Umrechner<'_> {
 ///   "tokens":  [ [zeile, spalte, laenge, art], ... ],
 ///   "woerter": [ { "wort": "WENN", "fest": "IF", "art": 0 }, ... ],
 ///   "namen":   [ { "name": "klemm", "art": "funktion", "text": "klemm VON T(wert T, ...) GIBT ZRUCK T",
-///                  "doku": "...", "aus": "mathe", "zu": "", "parameter": ["wert", "untn", "obn"] }, ... ]
+///                  "doku": "...", "aus": "mathe", "zu": "", "parameter": ["wert", "untn", "obn"],
+///                  "zeile": 11, "spalte": 10, "datei": "oida:mathe" }, ... ]
 /// }
 /// ```
 ///
@@ -221,7 +222,7 @@ pub fn untersuche_datei(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) 
             aus,
             "{komma}{{\"name\":{},\"art\":{},\"text\":{},\"doku\":{},\"aus\":{},\"zu\":{},\"parameter\":[{}],\
              \"typ\":{},\"eltern\":{},\"kette\":[{}],\"jedes\":{},\"von\":{},\"bis\":{},\"innen\":{},\
-             \"raum\":{},\"gheim\":{}}}",
+             \"raum\":{},\"gheim\":{},\"zeile\":{},\"spalte\":{},\"datei\":{}}}",
             json_text(&n.name),
             json_text(n.art),
             json_text(&n.text),
@@ -237,7 +238,10 @@ pub fn untersuche_datei(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) 
             n.bis,
             n.innen,
             json_text(&n.raum),
-            n.gheim
+            n.gheim,
+            n.zeile,
+            n.spalte,
+            json_text(&n.datei)
         );
     }
     aus.push_str("]}");
@@ -283,6 +287,13 @@ struct Eintrag {
     raum: String,
     /// Ein Feld oder eine Methode mit GHEIM: nur für die Methoden der eigenen Klasse.
     gheim: bool,
+    /// Wo der Name angelegt ist: Zeile und Spalte (ab 0, die Spalte in UTF-16-Einheiten) in
+    /// `datei`. Dorthin springt der Editor, und daran erkennt er, was dasselbe Ding ist.
+    zeile: u32,
+    spalte: u32,
+    /// Die Datei, in der er angelegt ist, ganz ausgeschrieben; leer für den Text im Editor,
+    /// `oida:listen` für einen Teil der Bibliothek.
+    datei: String,
 }
 
 /// Sammelt die Namen aus dem Text im Editor und aus allem, was er mit BRAUCH dazuholt.
@@ -299,7 +310,7 @@ fn alle_namen(tokens: &[Token], quelltext: &str, wb: &Woerterbuch, pfad: Option<
     let haupt_ordner = ordner.clone();
     // Was noch zu holen ist: (aus der Bibliothek?, Ziel, Ordner, der Name hinter OIS oder leer).
     let mut offen: std::collections::VecDeque<(bool, String, std::path::PathBuf, String)> =
-        sammle_namen(tokens, quelltext, "", "", true, &mut liste)
+        sammle_namen(tokens, quelltext, "", "", "", true, &mut liste)
             .into_iter()
             .map(|(b, ziel, raum)| (b, ziel, ordner.clone(), raum.unwrap_or_default()))
             .collect();
@@ -311,12 +322,12 @@ fn alle_namen(tokens: &[Token], quelltext: &str, wb: &Woerterbuch, pfad: Option<
         if geladen.len() > 200 {
             break;
         }
-        let (text, woerter, name, daneben) = if bibliothek {
+        let (text, woerter, name, daneben, wo) = if bibliothek {
             let Some((teil, text)) = treiber::BIBLIOTHEK.iter().find(|(teil, _)| *teil == ziel) else { continue };
             if !geladen.insert(format!("oida:{teil}")) {
                 continue;
             }
-            (text.to_string(), &eingebaut, teil.to_string(), std::path::PathBuf::new())
+            (text.to_string(), &eingebaut, teil.to_string(), std::path::PathBuf::new(), format!("oida:{teil}"))
         } else {
             let datei = treiber::finde_brauch(&ordner, &ziel, &haupt_ordner);
             if !geladen.insert(kennung(&datei)) {
@@ -324,11 +335,12 @@ fn alle_namen(tokens: &[Token], quelltext: &str, wb: &Woerterbuch, pfad: Option<
             }
             let Ok(text) = std::fs::read_to_string(&datei) else { continue };
             let name = datei.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            (text, wb, name, datei.parent().map(Path::to_path_buf).unwrap_or_default())
+            let wo = std::path::absolute(&datei).unwrap_or_else(|_| datei.clone()).to_string_lossy().into_owned();
+            (text, wb, name, datei.parent().map(Path::to_path_buf).unwrap_or_default(), wo)
         };
         let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
         let (tokens, _) = lexer::zerlegen_nachsichtig(text, woerter);
-        for (b, ziel, innen_raum) in sammle_namen(&tokens, text, &name, &raum, false, &mut liste) {
+        for (b, ziel, innen_raum) in sammle_namen(&tokens, text, &name, &raum, &wo, false, &mut liste) {
             // Was eine dazugeholte Datei selbst ohne OIS dazuholt, gilt überall. Was sie mit OIS
             // dazuholt, ist nur dort unter diesem Namen zu haben, also nicht in der Datei im Editor.
             if innen_raum.is_none() {
@@ -488,11 +500,19 @@ fn sammle_namen(
     text: &str,
     aus: &str,
     raum: &str,
+    datei: &str,
     haupt: bool,
     liste: &mut Vec<Eintrag>,
 ) -> Vec<(bool, String, Option<String>)> {
     use Schluessel as S;
     let zeilen: Vec<&str> = text.split('\n').collect();
+    // Wo ein Name steht, so wie der Editor zählt (siehe Umrechner).
+    let um = Umrechner { zeilen: zeilen.clone() };
+    let wo = |i: usize| -> (u32, u32) {
+        let token = &tokens[i];
+        let (zeile, spalte, _) = um.bereich(token.pos, token.ende);
+        (zeile as u32, spalte as u32)
+    };
     let letzte_zeile = zeilen.len().max(1) as u32;
     let zeile = |nr: u32| zeilen.get(nr as usize - 1).copied().unwrap_or("").trim_end_matches('\r');
     // Die Zeile ab einem Token, höchstens bis vor ein anderes.
@@ -517,7 +537,11 @@ fn sammle_namen(
         Some(TokenArt::Name(name)) => Some(name.clone()),
         _ => None,
     };
-    let mut neu = |eintrag: Eintrag| liste.push(Eintrag { aus: aus.to_string(), raum: raum.to_string(), ..eintrag });
+    // `stelle`: das Token mit dem Namen.
+    let mut neu = |stelle: usize, eintrag: Eintrag| {
+        let (zeile, spalte) = wo(stelle);
+        liste.push(Eintrag { aus: aus.to_string(), raum: raum.to_string(), datei: datei.to_string(), zeile, spalte, ..eintrag })
+    };
 
     // BRAUCH ... OIS raum: der Name hinter OIS, wenn dort einer steht.
     let raum_hinter = |i: usize| if ist_wort(tokens, i, S::As) { name_bei(i + 1) } else { None };
@@ -582,7 +606,7 @@ fn sammle_namen(
                         .find(|j| ist_wort(tokens, *j, S::Extends))
                         .and_then(|j| name_bei(j + 1))
                         .unwrap_or_default();
-                    neu(Eintrag {
+                    neu(i + 1, Eintrag {
                         name: name.clone(),
                         art: "typ",
                         text: ab(token, None),
@@ -598,7 +622,7 @@ fn sammle_namen(
             TokenArt::Schluessel(S::Test) if haupt => {
                 let ende = ende_des_blocks(tokens, i);
                 funktion_bis = Some(ende);
-                neu(Eintrag { art: "test", von: token.pos.zeile - 1, bis: ende - 1, ..Eintrag::default() });
+                neu(i, Eintrag { art: "test", von: token.pos.zeile - 1, bis: ende - 1, ..Eintrag::default() });
             }
             TokenArt::Schluessel(S::Function) => {
                 let Some(name) = name_bei(i + 1) else { continue };
@@ -611,7 +635,7 @@ fn sammle_namen(
                 if tokens.get(j).is_none_or(|t| t.art != TokenArt::KlammerAuf) {
                     continue;
                 }
-                let mut parameter: Vec<(String, String)> = Vec::new();
+                let mut parameter: Vec<(String, String, usize)> = Vec::new();
                 let mut tiefe = 0;
                 while let Some(t) = tokens.get(j) {
                     match t.art {
@@ -625,7 +649,7 @@ fn sammle_namen(
                     }
                     if tiefe == 1 && (t.art == TokenArt::KlammerAuf || t.art == TokenArt::Komma) {
                         if let Some(p) = name_bei(j + 1) {
-                            parameter.push((p, typ_lesen(tokens, j + 2).0));
+                            parameter.push((p, typ_lesen(tokens, j + 2).0, j + 1));
                         }
                     }
                     j += 1;
@@ -642,8 +666,8 @@ fn sammle_namen(
                 funktion_bis = Some(ende);
                 let kopf = ab(&tokens[i + 1], draussen);
                 if haupt {
-                    for (p, typ) in &parameter {
-                        neu(Eintrag {
+                    for (p, typ, stelle) in &parameter {
+                        neu(*stelle, Eintrag {
                             name: p.clone(),
                             art: "variable",
                             text: format!("Parameter von {name}"),
@@ -659,14 +683,14 @@ fn sammle_namen(
                     Some((klasse, S::Class | S::Interface)) if !am_anfang && !ganz_aussen_gheim => ("methode", klasse.clone()),
                     _ => ("funktion", String::new()),
                 };
-                neu(Eintrag {
+                neu(i + 1, Eintrag {
                     name,
                     gheim: gheim && art == "methode",
                     art,
                     text: kopf,
                     doku: doku(token.pos.zeile),
                     zu,
-                    parameter: parameter.into_iter().map(|(p, _)| p).collect(),
+                    parameter: parameter.into_iter().map(|(p, _, _)| p).collect(),
                     typ: gibt,
                     von: if haupt { token.pos.zeile - 1 } else { 0 },
                     bis: if haupt { ende - 1 } else { 0 },
@@ -675,7 +699,7 @@ fn sammle_namen(
             }
             TokenArt::Schluessel(S::Const) if am_anfang || haupt => {
                 if let Some(name) = name_bei(i + 1) {
-                    neu(Eintrag { name, art: "fix", text: ab(token, None), doku: doku(token.pos.zeile), ..Eintrag::default() });
+                    neu(i + 1, Eintrag { name, art: "fix", text: ab(token, None), doku: doku(token.pos.zeile), ..Eintrag::default() });
                 }
             }
             // SOG AU x = ausdruck   oder   SOG AU x Typ = ausdruck
@@ -694,7 +718,7 @@ fn sammle_namen(
                     } else {
                         (typ_lesen(tokens, i + 2).0, Vec::new())
                     };
-                    neu(variable(name, ab(token, None), typ, kette, false));
+                    neu(i + 1, variable(name, ab(token, None), typ, kette, false));
                 }
             }
             // FIA i VON 1 BIS 3   oder   FIA JEDE x IN liste
@@ -702,28 +726,28 @@ fn sammle_namen(
                 if ist_wort(tokens, i + 1, S::Each) {
                     if let Some(name) = name_bei(i + 2) {
                         let kette = if ist_wort(tokens, i + 3, S::In) { kette_lesen(tokens, i + 4) } else { Vec::new() };
-                        neu(variable(name, ab(token, None), String::new(), kette, true));
+                        neu(i + 2, variable(name, ab(token, None), String::new(), kette, true));
                     }
                 } else if let Some(name) = name_bei(i + 1) {
-                    neu(variable(name, ab(token, None), "INT".to_string(), Vec::new(), false));
+                    neu(i + 1, variable(name, ab(token, None), "INT".to_string(), Vec::new(), false));
                 }
             }
             // PROBIER x = ausdruck
             TokenArt::Schluessel(S::Try) if haupt => {
                 if let (Some(name), true) = (name_bei(i + 1), tokens.get(i + 2).is_some_and(|t| t.art == TokenArt::Gleich)) {
-                    neu(variable(name, ab(token, None), String::new(), kette_lesen(tokens, i + 3), false));
+                    neu(i + 1, variable(name, ab(token, None), String::new(), kette_lesen(tokens, i + 3), false));
                 }
             }
             // WONNS SCHIEFGEHT f
             TokenArt::Schluessel(S::Catch) if haupt => {
                 if let Some(name) = name_bei(i + 1) {
-                    neu(variable(name, ab(token, None), "ERROR".to_string(), Vec::new(), false));
+                    neu(i + 1, variable(name, ab(token, None), "ERROR".to_string(), Vec::new(), false));
                 }
             }
             TokenArt::Name(name) if !am_anfang => match &drin {
                 // Die Werte einer Aufzählung: jeder Name darin (nur nicht ihr eigener).
                 Some((aufzaehlung, S::Enum)) if tokens[i - 1].art != TokenArt::Schluessel(S::Enum) => {
-                    neu(Eintrag {
+                    neu(i, Eintrag {
                         name: name.clone(),
                         art: "wert",
                         text: format!("{aufzaehlung}.{name}"),
@@ -736,7 +760,7 @@ fn sammle_namen(
                     let (typ, dahinter) = typ_lesen(tokens, i + 1);
                     let selbe_zeile = tokens.get(i + 1).is_some_and(|t| t.pos.zeile == token.pos.zeile);
                     if selbe_zeile && dahinter > i + 1 {
-                        neu(Eintrag {
+                        neu(i, Eintrag {
                             name: name.clone(),
                             art: "feld",
                             gheim,
@@ -1368,9 +1392,9 @@ mod tests {
         let namen = feld(&json, "namen");
         for erwartet in [
             // Eine Funktion: Kopf, Erklärung, Parameter, was sie zurückgibt und über welche Zeilen sie geht.
-            r#"{"name":"zamm_zöhn","art":"funktion","text":"zamm_zöhn(a ZOI, b LISTN VON ZOI) GIBT ZRUCK ZOI","doku":"Zählt zusammen.\nZweite Zeile.","aus":"","zu":"","parameter":["a","b"],"typ":"INT","eltern":"","kette":[],"jedes":false,"von":5,"bis":7,"innen":false,"raum":"","gheim":false}"#,
+            r#"{"name":"zamm_zöhn","art":"funktion","text":"zamm_zöhn(a ZOI, b LISTN VON ZOI) GIBT ZRUCK ZOI","doku":"Zählt zusammen.\nZweite Zeile.","aus":"","zu":"","parameter":["a","b"],"typ":"INT","eltern":"","kette":[],"jedes":false,"von":5,"bis":7,"innen":false,"raum":"","gheim":false,"#,
             // Ihre Parameter gelten nur in ihr.
-            r#"{"name":"a","art":"variable","text":"Parameter von zamm_zöhn","doku":"","aus":"","zu":"","parameter":[],"typ":"INT","eltern":"","kette":[],"jedes":false,"von":5,"bis":7,"innen":true,"raum":"","gheim":false}"#,
+            r#"{"name":"a","art":"variable","text":"Parameter von zamm_zöhn","doku":"","aus":"","zu":"","parameter":[],"typ":"INT","eltern":"","kette":[],"jedes":false,"von":5,"bis":7,"innen":true,"raum":"","gheim":false,"#,
             r#""name":"b","art":"variable","text":"Parameter von zamm_zöhn","doku":"","aus":"","zu":"","parameter":[],"typ":"[INT]""#,
             r#"{"name":"Ampl","art":"typ","text":"AUFZÖHLUNG Ampl","doku":"","aus":"","zu":"","parameter":[]"#,
             r#"{"name":"ROT","art":"wert","text":"Ampl.ROT","doku":"","aus":"","zu":"Ampl","parameter":[]"#,
@@ -1380,17 +1404,17 @@ mod tests {
             r#"{"name":"oita","art":"feld","text":"oita ZOI = 3","doku":"","aus":"","zu":"Hund","parameter":[],"typ":"INT""#,
             r#"{"name":"olle","art":"feld","text":"olle VAZEICHNIS VON KETTN UND LISTN VON Hund","doku":"","aus":"","zu":"Dackl","parameter":[],"typ":"{TEXT:[Hund]}""#,
             // Eine Methode gehört zu ihrer Klasse; eine Klasse weiß, von wem sie erbt.
-            r#"{"name":"bell","art":"methode","text":"bell(wia_oft ZOI) GIBT ZRUCK VIELLEICHT Hund","doku":"","aus":"","zu":"Hund","parameter":["wia_oft"],"typ":"?Hund","eltern":"","kette":[],"jedes":false,"von":17,"bis":20,"innen":false,"raum":"","gheim":false}"#,
+            r#"{"name":"bell","art":"methode","text":"bell(wia_oft ZOI) GIBT ZRUCK VIELLEICHT Hund","doku":"","aus":"","zu":"Hund","parameter":["wia_oft"],"typ":"?Hund","eltern":"","kette":[],"jedes":false,"von":17,"bis":20,"innen":false,"raum":"","gheim":false,"#,
             r#"{"name":"Dackl","art":"typ","text":"KLASSE Dackl ERBT VON Hund","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"Hund""#,
             r#"{"name":"GRENZE","art":"fix","text":"FIX GRENZE = 3 OIDA""#,
             // Variablen: in einer Methode (nur dort), mit Typ, als Element einer Liste, aus einem Aufruf.
-            r#"{"name":"drin","art":"variable","text":"SOG AU drin = MEI.nam OIDA","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["@","nam"],"jedes":false,"von":18,"bis":20,"innen":true,"raum":"","gheim":false}"#,
-            r#""name":"wia_oft","art":"variable","text":"Parameter von bell","doku":"","aus":"","zu":"","parameter":[],"typ":"INT","eltern":"","kette":[],"jedes":false,"von":17,"bis":20,"innen":true,"raum":"","gheim":false}"#,
-            r#""name":"d","art":"variable","text":"SOG AU d Dackl = Dackl() OIDA","doku":"","aus":"","zu":"","parameter":[],"typ":"Dackl","eltern":"","kette":[],"jedes":false,"von":28,"bis":34,"innen":false,"raum":"","gheim":false}"#,
-            r#""name":"viech","art":"variable","text":"FIA JEDE viech IN d.olle[\"x\"] TUA","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["d","olle","[]"],"jedes":true,"von":29,"bis":34,"innen":false,"raum":"","gheim":false}"#,
+            r#"{"name":"drin","art":"variable","text":"SOG AU drin = MEI.nam OIDA","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["@","nam"],"jedes":false,"von":18,"bis":20,"innen":true,"raum":"","gheim":false,"#,
+            r#""name":"wia_oft","art":"variable","text":"Parameter von bell","doku":"","aus":"","zu":"","parameter":[],"typ":"INT","eltern":"","kette":[],"jedes":false,"von":17,"bis":20,"innen":true,"raum":"","gheim":false,"#,
+            r#""name":"d","art":"variable","text":"SOG AU d Dackl = Dackl() OIDA","doku":"","aus":"","zu":"","parameter":[],"typ":"Dackl","eltern":"","kette":[],"jedes":false,"von":28,"bis":34,"innen":false,"raum":"","gheim":false,"#,
+            r#""name":"viech","art":"variable","text":"FIA JEDE viech IN d.olle[\"x\"] TUA","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["d","olle","[]"],"jedes":true,"von":29,"bis":34,"innen":false,"raum":"","gheim":false,"#,
             r#""name":"freind","art":"variable","text":"SOG AU freind = viech.bell(1) OIDA","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["viech","bell()"],"jedes":false"#,
             r#""name":"i","art":"variable","text":"FIA i VON 1 BIS 3 TUA","doku":"","aus":"","zu":"","parameter":[],"typ":"INT""#,
-            r#""name":"zöhla","art":"variable","text":"SOG AU zöhla = zamm_zöhn(1,","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["zamm_zöhn()"],"jedes":false,"von":34,"bis":34,"innen":false,"raum":"","gheim":false}"#,
+            r#""name":"zöhla","art":"variable","text":"SOG AU zöhla = zamm_zöhn(1,","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["zamm_zöhn()"],"jedes":false,"von":34,"bis":34,"innen":false,"raum":"","gheim":false,"#,
             // Aus der Bibliothek, samt Erklärung; "VON DRAUSSN" wird nicht gezeigt.
             r#"{"name":"klemm","art":"funktion","text":"klemm VON T(wert T, untn T, obn T) GIBT ZRUCK T","doku":"Hält den Wert zwischen `untn` und `obn`: klemm(15, 0, 10) ist 10.\n(Für alles, was man mit < vergleichen kann.)","aus":"mathe","zu":"","parameter":["wert","untn","obn"],"typ":"T""#,
             r#""name":"temp_ordna","art":"funktion","text":"temp_ordna() GIBT ZRUCK KETTN","doku""#,
@@ -1425,16 +1449,16 @@ mod tests {
         let namen = feld(&json, "namen");
         for erwartet in [
             // In der eigenen Datei gibt es auch das GHEIME; die Funktion geht über die richtigen Zeilen.
-            r#""name":"hüf","art":"funktion","text":"hüf(a ZOI) GIBT ZRUCK ZOI","doku":"","aus":"","zu":"","parameter":["a"],"typ":"INT","eltern":"","kette":[],"jedes":false,"von":0,"bis":3,"innen":false,"raum":"","gheim":false}"#,
+            r#""name":"hüf","art":"funktion","text":"hüf(a ZOI) GIBT ZRUCK ZOI","doku":"","aus":"","zu":"","parameter":["a"],"typ":"INT","eltern":"","kette":[],"jedes":false,"von":0,"bis":3,"innen":false,"raum":"","gheim":false,"#,
             r#""name":"drin","art":"variable","text":"SOG AU drin = a OIDA","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["a"],"jedes":false,"von":1,"bis":3,"innen":true"#,
             // Felder und Methoden merken sich, ob sie GHEIM sind.
-            r#""name":"inhaba","art":"feld","text":"inhaba KETTN","doku":"","aus":"","zu":"Konto","parameter":[],"typ":"TEXT","eltern":"","kette":[],"jedes":false,"von":0,"bis":0,"innen":false,"raum":"","gheim":false}"#,
-            r#""name":"stand","art":"feld","text":"stand ZOI = 0","doku":"","aus":"","zu":"Konto","parameter":[],"typ":"INT","eltern":"","kette":[],"jedes":false,"von":0,"bis":0,"innen":false,"raum":"","gheim":true}"#,
-            r#""name":"prüf","art":"methode","text":"prüf(b ZOI)","doku":"","aus":"","zu":"Konto","parameter":["b"],"typ":"","eltern":"","kette":[],"jedes":false,"von":7,"bis":9,"innen":false,"raum":"","gheim":true}"#,
+            r#""name":"inhaba","art":"feld","text":"inhaba KETTN","doku":"","aus":"","zu":"Konto","parameter":[],"typ":"TEXT","eltern":"","kette":[],"jedes":false,"von":0,"bis":0,"innen":false,"raum":"","gheim":false,"#,
+            r#""name":"stand","art":"feld","text":"stand ZOI = 0","doku":"","aus":"","zu":"Konto","parameter":[],"typ":"INT","eltern":"","kette":[],"jedes":false,"von":0,"bis":0,"innen":false,"raum":"","gheim":true,"#,
+            r#""name":"prüf","art":"methode","text":"prüf(b ZOI)","doku":"","aus":"","zu":"Konto","parameter":["b"],"typ":"","eltern":"","kette":[],"jedes":false,"von":7,"bis":9,"innen":false,"raum":"","gheim":true,"#,
             r#""name":"innen","art":"variable","text":"SOG AU innen = b OIDA","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["b"],"jedes":false,"von":8,"bis":9,"innen":true"#,
             // Was mit OIS dazugeholt ist, trägt den Namen des Raums.
             r#""name":"klemm","art":"funktion","text":"klemm VON T(wert T, untn T, obn T) GIBT ZRUCK T","#,
-            r#""aus":"mathe","zu":"","parameter":["wert","untn","obn"],"typ":"T","eltern":"","kette":[],"jedes":false,"von":0,"bis":0,"innen":false,"raum":"m","gheim":false}"#,
+            r#""aus":"mathe","zu":"","parameter":["wert","untn","obn"],"typ":"T","eltern":"","kette":[],"jedes":false,"von":0,"bis":0,"innen":false,"raum":"m","gheim":false,"#,
         ] {
             assert!(namen.contains(erwartet), "{erwartet}\nfehlt in\n{namen}");
         }
@@ -1530,5 +1554,41 @@ mod tests {
         assert!(finde("syntaxes/oida.tmLanguage.json").contains(r"AUS\\s+IS"));
         assert!(finde("language-configuration.json").contains(r"AUS\\s+IS"));
         assert!(finde("snippets/oida.json").contains("FOIS ${1:bedingung} NOCHA"));
+    }
+
+    #[test]
+    fn namen_sagen_wo_sie_angelegt_sind() {
+        let json = untersuche(
+            "BRAUCH listen OIDA\nSTRUKTUR Punkt\n    x ZOI\nPASST SCHO\nAUFZÖHLUNG Foab\n    ROT, GRÜN\nPASST SCHO\n\
+             FUNKTIAUN zöh(wia_vü ZOI) GIBT ZRUCK ZOI\n    SOG AU p = Punkt(wia_vü) OIDA\n    \
+             FIA JEDE q IN [p] TUA\n        SCHREIB(\"😀\", q.x) OIDA\n    PASST SCHO\n    GIB ZRUCK p.x OIDA\nPASST SCHO\n",
+            &wb(),
+        );
+        // Der Eintrag zu einem Namen: von {"name":"...","art":"..." bis zur schließenden Klammer.
+        let eintrag = |name: &str, art: &str| -> &str {
+            let anfang = json.find(&format!("{{\"name\":\"{name}\",\"art\":\"{art}\"")).unwrap_or_else(|| panic!("{name} fehlt:\n{json}"));
+            let ende = json[anfang..].find('}').unwrap();
+            &json[anfang..anfang + ende + 1]
+        };
+        // Zeile und Spalte zählen ab 0 und zeigen auf den Namen selbst; die Datei im Editor ist "".
+        for (name, art, zeile, spalte) in [
+            ("Punkt", "typ", 1, 9),
+            ("x", "feld", 2, 4),
+            ("Foab", "typ", 4, 11),
+            ("GRÜN", "wert", 5, 9),
+            ("zöh", "funktion", 7, 10),
+            ("wia_vü", "variable", 7, 14),
+            ("p", "variable", 8, 11),
+            ("q", "variable", 9, 13),
+        ] {
+            let e = eintrag(name, art);
+            assert!(e.ends_with(&format!("\"zeile\":{zeile},\"spalte\":{spalte},\"datei\":\"\"}}")), "{e}");
+        }
+        // Aus der Bibliothek: unter ihrem Namen, mit der Stelle in ihrem eigenen Text.
+        let summe = eintrag("summe", "funktion");
+        assert!(summe.ends_with(",\"datei\":\"oida:listen\"}"), "{summe}");
+        let zeile: usize = summe.split("\"zeile\":").nth(1).unwrap().split(',').next().unwrap().parse().unwrap();
+        let listen = treiber::BIBLIOTHEK.iter().find(|(teil, _)| *teil == "listen").unwrap().1;
+        assert!(listen.lines().nth(zeile).unwrap().starts_with("FUNKTIAUN summe("), "Zeile {zeile}");
     }
 }

@@ -261,10 +261,59 @@ doppelklicken, das baut sie und installiert sie. Danach in VS Code eine `.oida`-
   Felder des Punkts), hinter `Ampl.` die Werte der Aufzählung.
   Wer lieber klein schreibt (`wenn x > 3 daun ... passt scho`, der Compiler nimmt beides), bekommt
   sie auch klein; die Einstellung `oida.schreibweise` legt es auf Wunsch fest.
+- **F12** springt dorthin, wo etwas angelegt ist, **F2** benennt es überall um, und wer mit der Maus
+  über einen Namen fährt, sieht, was er ist. Mehr dazu unter
+  [Sich im Programm zurechtfinden](#sich-im-programm-zurechtfinden).
 
 Die Erweiterung fragt für alles den Compiler, sie richtet sich also nach dem Wörterbuch.
 Gebaut und getestet wird sie derzeit nur unter Windows; unter Linux ist sie nicht ausprobiert.
 Mehr dazu in [`vscode/README.md`](vscode/README.md).
+
+### Sich im Programm zurechtfinden
+
+```
+# Mocht aus ana Zoi des Dopplte.
+FUNKTIAUN dopplt(n ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK n * 2 OIDA
+PASST SCHO
+
+SOG AU wert = dopplt(3) OIDA
+SCHREIB($"Wert: {wert}") OIDA
+```
+
+| Taste | |
+|---|---|
+| **F12** (oder Strg+Klick) | springt dorthin, wo der Name unter dem Cursor angelegt ist |
+| **Umschalt+F12** | zeigt alle Stellen, an denen er vorkommt |
+| **F2** | benennt ihn um, an allen diesen Stellen auf einmal |
+| Maus über einen Namen | zeigt, was er ist |
+
+- **Springen** geht bei Funktionen, Methoden, Strukturen, Klassen, Aufzählungen und ihren Werten,
+  Feldern, festen Werten, Variablen und Parametern, auch in eine andere Datei, die mit `BRAUCH`
+  dazugeholt ist. Bei etwas aus der Bibliothek (`summe` aus `BRAUCH listen`) geht ihr Quelltext
+  zum Nachlesen auf. Hinter einem Punkt richtet es sich nach dem, was davor steht: Bei `hund.sog()`
+  landet man bei der Methode von `Hund`, nicht bei der gleichnamigen von `Katz`.
+- **Beim Drüberfahren** steht bei `dopplt` der Kopf der Funktion samt dem Kommentar darüber
+  (`FUNKTIAUN dopplt(n ZOI) GIBT ZRUCK ZOI`, "Mocht aus ana Zoi des Dopplte."), bei `wert` sein Typ
+  (`wert ZOI`, weil `dopplt` eine `ZOI` zurückgibt) und die Zeile, in der er angelegt ist, bei
+  einer Struktur ihre Felder.
+- **Umbenennen** ändert genau die Stellen, die dasselbe meinen: `wert` oben auch im Text mit
+  `{wert}`, eine Variable nur in ihrer Funktion, eine Methode auch dort, wo eine Kindklasse sie
+  ersetzt, und alles außer Variablen auch in den anderen `.oida`-Dateien des geöffneten Ordners.
+  Abgelehnt wird ein Name, den es dort schon gibt, ein Wort der Sprache und alles, was zur
+  Bibliothek oder zu einem geholten Paket gehört. Ändert sich nur diese eine Datei und würde das
+  Programm danach nicht mehr passen, bleibt es, wie es ist.
+
+Was noch nicht geht:
+
+- Was ein Name hinter einem Punkt meint, rechnet die Erweiterung aus dem aus, was im Programm
+  dasteht (Typen bei `SOG AU`, bei Parametern und Feldern, Rückgaben von Funktionen). Wo sie das
+  nicht kann (bei einem Wert aus einer Vorlage, einer Liste wie `[1, 2]` ohne Typ davor, einer
+  Kette über mehrere Zeilen), zeigt F12 alle Felder und Methoden mit diesem Namen, und F2 lehnt
+  ab, statt zu raten. Dann hilft es, den Typ zur Variable dazuzuschreiben (`SOG AU p Punkt = ...`).
+- Parameter einer Funktion ohne Namen (`FUNKTIAUN(n ZOI) => ...`) kennt sie nicht.
+- Die Methode einer `SCHNITTSTÖ` lässt sich nicht umbenennen: Die Klassen, die sie umsetzen, kämen
+  nicht mit (F2 lehnt dann ab).
 
 ### Fehler suchen mit dem Debugger
 
@@ -351,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.24)
+## Die Sprache (v0.25)
 
 ### Typen
 
@@ -2672,7 +2721,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 17 | [Threads ohne geteilte Daten](#nebenbei-mehrere-dinge-gleichzeitig): `NEBNBEI f()` und `WOAT AUF`, Kanäle zum Austauschen, ein Server für viele zugleich; wenn alle warten, meldet sich das Programm, statt zu hängen | fertig |
 | 18 | [Tests](#tests-prüfen-ob-das-programm-tut-was-es-soll) in OIDA schreiben (`TESTFOI`, `ERWOAT`) und mit `oida test` laufen lassen; ein Test, der abbricht, hält die anderen nicht auf | fertig |
 | 19 | [Debugger](#fehler-suchen-mit-dem-debugger) in VS Code: Haltepunkte, Schritt für Schritt, Variablen ansehen (`oida --debug`, lldb); bei einem Laufzeitfehler bleibt das Programm an der Zeile stehen | fertig |
-| 20 | Im Editor: Springen zur Definition, Umbenennen, Typ beim Drüberfahren | offen |
+| 20 | Im Editor: [Springen zur Definition, alle Verweise, Umbenennen, Typ beim Drüberfahren](#sich-im-programm-zurechtfinden) | fertig |
 | 21 | Datum und Uhrzeit | offen |
 | 22 | Reguläre Ausdrücke | offen |
 | 23 | Eigene Arten von Fehlern statt nur einer Meldung | offen |
