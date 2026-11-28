@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.25)
+## Die Sprache (v0.26)
 
 ### Typen
 
@@ -1424,8 +1424,9 @@ SCHREIB(sortiert(nur(zahlen, FUNKTIAUN(z ZOI) => z > 2), FUNKTIAUN(a ZOI, b ZOI)
 Dazu kommen vier Teile, die mit Windows reden; sie haben unten eigene Abschnitte:
 **`BRAUCH dateien OIDA`**, **`BRAUCH programm OIDA`**, **`BRAUCH fensta OIDA`** und **`BRAUCH ton OIDA`**.
 Und **`BRAUCH json OIDA`** für [JSON](#json), dessen Aufbau man nicht vorher kennt,
-**`BRAUCH netz OIDA`** für das [Netzwerk](#netzwerk) und **`BRAUCH nebnbei OIDA`** für
-[Threads und Kanäle](#nebenbei-mehrere-dinge-gleichzeitig).
+**`BRAUCH netz OIDA`** für das [Netzwerk](#netzwerk), **`BRAUCH nebnbei OIDA`** für
+[Threads und Kanäle](#nebenbei-mehrere-dinge-gleichzeitig) und **`BRAUCH zeit OIDA`** für
+[Datum und Uhrzeit](#datum-und-uhrzeit).
 
 Weil alles im ganzen Programm gilt, kann eine eigene Funktion nicht so heißen wie eine aus einem
 Teil der Bibliothek, den man dazuholt. Eine Variable schon (`SOG AU summe = 0 OIDA` geht).
@@ -2097,6 +2098,84 @@ Beschreibung des Typs, die der Compiler mitgibt (dieselbe wie für JSON und für
 Wert zwei Threads gehört, zählen Texte und Listen weiter ohne Sperre mit, und ein Programm ohne
 `NEBNBEI` ist so schnell wie vorher.
 
+### Datum und Uhrzeit
+
+```
+BRAUCH zeit OIDA
+
+SOG AU z = jetzt() OIDA
+SCHREIB(z.tog, z.monat, z.joahr, z.stund) OIDA                # 28 11 2026 22
+SCHREIB(zeit_text(z, "WWWW, T. MMMM JJJJ, hh:mm")) OIDA       # Samstag, 28. November 2026, 22:15
+
+SOG AU silvesta = datum(z.joahr, 12, 31) OIDA
+SCHREIB(tog_zwischn(z, silvesta), "Tog bis Silvesta") OIDA    # 33 Tog bis Silvesta
+SCHREIB(ois_datum(plus_tog(z, 7))) OIDA                       # 05.12.2026
+
+SOG AU geburtstog = PROBIER lies_zeit("14.3.2010") OIDA       # (in einer Funktion, die ODA FEHLA zurückgibt)
+```
+
+Eine `Zeit` ist eine Struktur mit dem, was am Kalender und auf der Uhr steht: `joahr`, `monat`
+(1 bis 12), `tog`, `stund` (0 bis 23), `minutn`, `sekundn`, `millis`. Man kann sie auch selbst
+bauen (`Zeit(2026, 11, 28, 22, 15, 0, 0)`), mit `==` vergleichen, in Listen legen und als
+[JSON](#json) schreiben. Eine Zeitzone kennt sie nicht.
+
+| Funktion | Ergebnis |
+|---|---|
+| `jetzt()`, `jetzt_utc()` | wie spät es ist: auf der Uhr am Rechner, in Weltzeit |
+| `datum(joahr, monat, tog)` | dieser Tag um 0 Uhr |
+| `nur_datum(z)` | der Tag von `z` um 0 Uhr |
+| `plus_tog(z, n)`, `plus_stundn`, `plus_minutn`, `plus_sekundn`, `plus_millis` | so viel später (mit einer negativen Zahl: früher) |
+| `plus_monat(z, n)`, `plus_joahr(z, n)` | so viele Monate oder Jahre später; gibt es den Tag dort nicht, der letzte des Monats (31.1. plus ein Monat: 28.2.) |
+| `tog_zwischn(a, b)` | Tage von `a` bis `b` nach dem Kalender (von gestern 23 Uhr bis heute 1 Uhr: einer) |
+| `sekundn_zwischn(a, b)`, `millis_zwischn(a, b)` | wie viel Zeit von `a` bis `b` vergeht |
+| `is_vor(a, b)`, `is_noch(a, b)` | liegt `a` vor `b`, nach `b`? |
+| `wochntog(z)` | 1 (Montag) bis 7 (Sonntag) |
+| `tog_im_joahr(z)`, `tog_im_monat(joahr, monat)`, `is_schoitjoahr(joahr)` | der wievielte Tag im Jahr; wie viele Tage der Monat hat; gibt es den 29. Februar? |
+| `monat_nom(monat)`, `wochntog_nom(wochntog)` | `"Jänner"` bis `"Dezember"`, `"Montag"` bis `"Sonntag"` |
+| `zeit_text(z, musta)` | als Text nach einem Muster (siehe unten) |
+| `ois_datum(z)`, `ois_uhrzeit(z)`, `ois_iso(z)` | `"28.11.2026"`, `"22:15"`, `"2026-11-28T22:15:03"` |
+| `lies_zeit(text)` | liest eine Zeit aus einem Text; `Zeit ODA FEHLA` |
+| `gibts_zeit(z)`, `richt_zeit(z)` | gibt es diese Zeit (den 31.2. nicht)? Und in Ordnung gebracht: Der 32. Jänner wird der 1. Februar |
+| `staund(z)`, `zeit_aus_staund(zoi)` | die Zeit als eine Zahl (Millisekunden seit dem 1.1.1970, 0 Uhr) und zurück |
+| `unix_zeit(z)`, `zeit_aus_unix(sekundn)` | Sekunden seit 1970 in Weltzeit, wie viele Programme einen Zeitpunkt speichern |
+| `utc_vasotz(z)` | um wie viele Minuten die Uhr am Rechner der Weltzeit voraus ist (in Österreich 60, im Sommer 120) |
+| `stoppuhr()` | Millisekunden seit dem ersten Aufruf; zum Messen, wie lange etwas dauert |
+
+**Das Muster für `zeit_text`:**
+
+| im Muster | wird zu |
+|---|---|
+| `JJJJ`, `JJ` | das Jahr: `2026`, `26` |
+| `MMMM`, `MMM`, `MM`, `M` | der Monat: `November`, `Nov`, `11` (mit 0 davor), `11` |
+| `TT`, `T` | der Tag: `05`, `5` |
+| `WWWW`, `WW` | der Wochentag: `Samstag`, `Sa` |
+| `hh`, `h` | die Stunde: `07`, `7` |
+| `mm`, `ss`, `SSS` | Minute, Sekunde, Millisekunde: `03`, `09`, `042` |
+
+Alles andere bleibt stehen. Was zwischen `'` steht, auch: `zeit_text(z, "'um' hh:mm 'Uhr'")`
+ergibt `um 22:15 Uhr`.
+
+**`lies_zeit` versteht:** `2026-11-28`, `2026-11-28 22:15`, `2026-11-28T22:15:03`,
+`2026-11-28 22:15:03.250`, `28.11.2026`, `28.11.2026 22:15` und `28.11.2026 22:15:03`. Steht
+hinten eine Zeitzone (`2026-11-28T21:15:03Z`, `...-05:00`), wird auf die Uhr am Rechner
+umgerechnet. Alles andere, auch ein Datum, das es nicht gibt, ist ein `FEHLA`.
+
+```
+SOG AU anfang = stoppuhr() OIDA
+...
+SCHREIB("des hot", stoppuhr() - anfang, "ms dauert") OIDA
+```
+
+- Gerechnet wird mit dem Kalender, wie er heute gilt (auch für die Zeit vor 1582), und ohne
+  Schaltsekunden.
+- `plus_stundn` und die anderen rechnen auf der Uhr: Über die Nacht, in der die Uhr umgestellt
+  wird, sind "24 Stunden später" dieselbe Uhrzeit am nächsten Tag, obwohl in Wirklichkeit 23 oder
+  25 Stunden vergehen. Wer es genau braucht, rechnet mit `unix_zeit`.
+- Die Namen der Monate und Wochentage sind fest (Deutsch, mit `Jänner`); sie kommen nicht aus dem Wörterbuch.
+- Andere Zeitzonen als die des Rechners und die Weltzeit gibt es nicht.
+
+Ein Beispiel: [`beispiele/kalenda.oida`](beispiele/kalenda.oida) druckt den Kalender des Monats.
+
 ### Ein Fenster: zeichnen, Tasten und Maus
 
 Mit `BRAUCH fensta OIDA` bekommt das Programm ein eigenes Fenster. Gezeichnet wird mit Direct2D,
@@ -2607,6 +2686,7 @@ laufzeit/              Laufzeitbibliothek (Rust), wird in jedes Programm gelinkt
   src/json.rs            JSON lesen und schreiben, nach der Beschreibung des Typs vom Compiler
   src/netz.rs            TCP; HTTP und HTTPS (Windows: WinHTTP, Linux: selbst, mit OpenSSL)
   src/nebnbei.rs         Threads, Kanäle und die Kopie, die von einem Thread zum anderen geht
+  src/zeit.rs            Datum und Uhrzeit: Kalender rechnen, Zeitzone des Rechners, Muster, Stoppuhr
   src/tabelle.rs         die offenen Dateien und Verbindungen, für alle Threads zusammen
   src/testlauf.rs        was beim Testen mitschreibt und meldet
   src/fenster.rs         Fenster, Zeichnen (Direct2D, DirectWrite), Tasten und Maus; nur unter Windows
@@ -2725,7 +2805,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 18 | [Tests](#tests-prüfen-ob-das-programm-tut-was-es-soll) in OIDA schreiben (`TESTFOI`, `ERWOAT`) und mit `oida test` laufen lassen; ein Test, der abbricht, hält die anderen nicht auf | fertig |
 | 19 | [Debugger](#fehler-suchen-mit-dem-debugger) in VS Code: Haltepunkte, Schritt für Schritt, Variablen ansehen (`oida --debug`, lldb); bei einem Laufzeitfehler bleibt das Programm an der Zeile stehen | fertig |
 | 20 | Im Editor: [Springen zur Definition, alle Verweise, Umbenennen, Typ beim Drüberfahren](#sich-im-programm-zurechtfinden) | fertig |
-| 21 | Datum und Uhrzeit | offen |
+| 21 | [Datum und Uhrzeit](#datum-und-uhrzeit): `BRAUCH zeit`, rechnen mit dem Kalender, als Text und aus Text, Stoppuhr | fertig |
 | 22 | Reguläre Ausdrücke | offen |
 | 23 | Eigene Arten von Fehlern statt nur einer Meldung | offen |
 | 24 | Verweise, die nicht mitzählen: Objekte, die im Kreis aufeinander zeigen, werden freigegeben | offen |

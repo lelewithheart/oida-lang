@@ -1,0 +1,244 @@
+# OIDA-Bibliothek: Datum und Uhrzeit.          Dazuholen mit:  BRAUCH zeit OIDA
+#
+# Eine Zeit ist eine Struktur mit dem, was am Kalender und auf der Uhr steht:
+#
+#     SOG AU z = jetzt() OIDA
+#     SCHREIB(z.tog, z.monat, z.joahr, z.stund) OIDA          # 28 11 2026 22
+#     SCHREIB(zeit_text(z, "WWWW, T. MMMM JJJJ, hh:mm")) OIDA  # Samstag, 28. November 2026, 22:15
+#     SOG AU in_ana_wochn = plus_tog(z, 7) OIDA
+#     SOG AU geburtstog = PROBIER lies_zeit("14.3.2010") OIDA
+#     SCHREIB(tog_zwischn(geburtstog, z)) OIDA
+#
+# Gerechnet wird mit dem Kalender, wie er heute gilt, auch für früher. Eine Zeit kennt keine
+# Zeitzone: jetzt() ist die Uhr am Rechner, jetzt_utc() die Weltzeit.
+
+# Was am Kalender und auf der Uhr steht. Der Monat zählt von 1 (Jänner) bis 12, die Stunde von 0 bis 23.
+STRUKTUR Zeit
+    joahr ZOI
+    monat ZOI
+    tog ZOI
+    stund ZOI
+    minutn ZOI
+    sekundn ZOI
+    millis ZOI
+PASST SCHO
+
+# So reden diese Funktionen mit der Laufzeit; im eigenen Programm nimmt man die weiter unten.
+# Ein "Staund" ist eine Zeit als eine einzige Zahl: die Millisekunden seit dem 1.1.1970 um 0 Uhr.
+FUNKTIAUN zeit_roh_teil(staund ZOI, wos ZOI) GIBT ZRUCK ZOI VON DRAUSSN "oida_zeit_teil" OIDA
+FUNKTIAUN zeit_roh_baun(joahr ZOI, monat ZOI, tog ZOI, stund ZOI, minutn ZOI, sekundn ZOI, millis ZOI) GIBT ZRUCK ZOI VON DRAUSSN "oida_zeit_bauen" OIDA
+FUNKTIAUN zeit_roh_plus_monat(staund ZOI, monat ZOI) GIBT ZRUCK ZOI VON DRAUSSN "oida_zeit_plus_monate" OIDA
+FUNKTIAUN zeit_roh_jetzt() GIBT ZRUCK ZOI VON DRAUSSN "oida_zeit_jetzt" OIDA
+FUNKTIAUN zeit_roh_jetzt_utc() GIBT ZRUCK ZOI VON DRAUSSN "oida_zeit_jetzt_welt" OIDA
+FUNKTIAUN zeit_roh_zu_utc(staund ZOI) GIBT ZRUCK ZOI VON DRAUSSN "oida_zeit_zu_welt" OIDA
+FUNKTIAUN zeit_roh_von_utc(utc ZOI) GIBT ZRUCK ZOI VON DRAUSSN "oida_zeit_von_welt" OIDA
+FUNKTIAUN zeit_roh_text(staund ZOI, musta KETTN) GIBT ZRUCK KETTN VON DRAUSSN "oida_zeit_text" OIDA
+FUNKTIAUN zeit_roh_lesboa(text KETTN) GIBT ZRUCK JONA VON DRAUSSN "oida_zeit_lesbar" OIDA
+FUNKTIAUN zeit_roh_lesn(text KETTN) GIBT ZRUCK ZOI VON DRAUSSN "oida_zeit_lesen" OIDA
+
+# Eine Zeit als eine Zahl: die Millisekunden seit dem 1.1.1970 um 0 Uhr (davor ist sie
+# negativ). Damit lässt sich rechnen und vergleichen:  staund(a) < staund(b)
+FUNKTIAUN staund(z Zeit) GIBT ZRUCK ZOI
+    GIB ZRUCK zeit_roh_baun(z.joahr, z.monat, z.tog, z.stund, z.minutn, z.sekundn, z.millis) OIDA
+PASST SCHO
+
+# Die Zeit zu so einer Zahl.
+FUNKTIAUN zeit_aus_staund(staund ZOI) GIBT ZRUCK Zeit
+    GIB ZRUCK Zeit(zeit_roh_teil(staund, 0), zeit_roh_teil(staund, 1), zeit_roh_teil(staund, 2), zeit_roh_teil(staund, 3), zeit_roh_teil(staund, 4), zeit_roh_teil(staund, 5), zeit_roh_teil(staund, 6)) OIDA
+PASST SCHO
+
+# Wie spät es gerade ist, auf der Uhr am Rechner.
+FUNKTIAUN jetzt() GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(zeit_roh_jetzt()) OIDA
+PASST SCHO
+
+# Wie spät es gerade in Weltzeit ist (UTC; in Österreich im Winter eine Stunde früher, im Sommer zwei).
+FUNKTIAUN jetzt_utc() GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(zeit_roh_jetzt_utc()) OIDA
+PASST SCHO
+
+# Ein Tag um 0 Uhr:  datum(2026, 11, 28)
+FUNKTIAUN datum(joahr ZOI, monat ZOI, tog ZOI) GIBT ZRUCK Zeit
+    GIB ZRUCK Zeit(joahr, monat, tog, 0, 0, 0, 0) OIDA
+PASST SCHO
+
+# Der Tag dieser Zeit um 0 Uhr (die Uhrzeit fällt weg).
+FUNKTIAUN nur_datum(z Zeit) GIBT ZRUCK Zeit
+    GIB ZRUCK Zeit(z.joahr, z.monat, z.tog, 0, 0, 0, 0) OIDA
+PASST SCHO
+
+# Gibt es diese Zeit? Den 31. Februar oder 25 Uhr gibt es nicht.
+FUNKTIAUN gibts_zeit(z Zeit) GIBT ZRUCK JONA
+    GIB ZRUCK zeit_aus_staund(staund(z)) == z OIDA
+PASST SCHO
+
+# Bringt eine Zeit in Ordnung, die über den Rand hinausgeht: Der 32. Jänner wird der
+# 1. Februar, 25 Uhr wird 1 Uhr am Tag darauf.
+FUNKTIAUN richt_zeit(z Zeit) GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(staund(z)) OIDA
+PASST SCHO
+
+# ---------------------------------------------------------------- Rechnen
+
+# So viele Tage später (mit einer negativen Zahl: früher). Die Uhrzeit bleibt.
+FUNKTIAUN plus_tog(z Zeit, wia_vü ZOI) GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(staund(z) + wia_vü * 86400000) OIDA
+PASST SCHO
+
+FUNKTIAUN plus_stundn(z Zeit, wia_vü ZOI) GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(staund(z) + wia_vü * 3600000) OIDA
+PASST SCHO
+
+FUNKTIAUN plus_minutn(z Zeit, wia_vü ZOI) GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(staund(z) + wia_vü * 60000) OIDA
+PASST SCHO
+
+FUNKTIAUN plus_sekundn(z Zeit, wia_vü ZOI) GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(staund(z) + wia_vü * 1000) OIDA
+PASST SCHO
+
+FUNKTIAUN plus_millis(z Zeit, wia_vü ZOI) GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(staund(z) + wia_vü) OIDA
+PASST SCHO
+
+# So viele Monate später. Gibt es den Tag dort nicht, wird es der letzte Tag des Monats:
+# Ein Monat nach dem 31. Jänner ist der 28. (oder 29.) Februar.
+FUNKTIAUN plus_monat(z Zeit, wia_vü ZOI) GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(zeit_roh_plus_monat(staund(z), wia_vü)) OIDA
+PASST SCHO
+
+# So viele Jahre später. Ein Jahr nach dem 29. Februar ist der 28. Februar.
+FUNKTIAUN plus_joahr(z Zeit, wia_vü ZOI) GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(zeit_roh_plus_monat(staund(z), wia_vü * 12)) OIDA
+PASST SCHO
+
+# Wie viele Tage von a bis b sind, nach dem Kalender (die Uhrzeit zählt nicht mit):
+# von gestern 23 Uhr bis heute 1 Uhr ist es ein Tag. Liegt b vor a, ist die Zahl negativ.
+FUNKTIAUN tog_zwischn(a Zeit, b Zeit) GIBT ZRUCK ZOI
+    GIB ZRUCK (staund(nur_datum(b)) - staund(nur_datum(a))) / 86400000 OIDA
+PASST SCHO
+
+# Wie viele ganze Sekunden von a bis b vergehen.
+FUNKTIAUN sekundn_zwischn(a Zeit, b Zeit) GIBT ZRUCK ZOI
+    GIB ZRUCK (staund(b) - staund(a)) / 1000 OIDA
+PASST SCHO
+
+FUNKTIAUN millis_zwischn(a Zeit, b Zeit) GIBT ZRUCK ZOI
+    GIB ZRUCK staund(b) - staund(a) OIDA
+PASST SCHO
+
+# Liegt a vor b?
+FUNKTIAUN is_vor(a Zeit, b Zeit) GIBT ZRUCK JONA
+    GIB ZRUCK staund(a) < staund(b) OIDA
+PASST SCHO
+
+# Liegt a nach b?
+FUNKTIAUN is_noch(a Zeit, b Zeit) GIBT ZRUCK JONA
+    GIB ZRUCK staund(a) > staund(b) OIDA
+PASST SCHO
+
+# ------------------------------------------------------------ der Kalender
+
+# Der Wochentag als Zahl: 1 ist Montag, 7 ist Sonntag.
+FUNKTIAUN wochntog(z Zeit) GIBT ZRUCK ZOI
+    GIB ZRUCK zeit_roh_teil(staund(z), 7) OIDA
+PASST SCHO
+
+# Der wievielte Tag im Jahr es ist (der 1. Jänner ist 1).
+FUNKTIAUN tog_im_joahr(z Zeit) GIBT ZRUCK ZOI
+    GIB ZRUCK zeit_roh_teil(staund(z), 8) OIDA
+PASST SCHO
+
+# Wie viele Tage der Monat hat:  tog_im_monat(2024, 2) ist 29
+FUNKTIAUN tog_im_monat(joahr ZOI, monat ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK zeit_roh_teil(zeit_roh_baun(joahr, monat, 1, 0, 0, 0, 0), 9) OIDA
+PASST SCHO
+
+# Hat das Jahr einen 29. Februar?
+FUNKTIAUN is_schoitjoahr(joahr ZOI) GIBT ZRUCK JONA
+    GIB ZRUCK tog_im_monat(joahr, 2) == 29 OIDA
+PASST SCHO
+
+# "Jänner" bis "Dezember" (zu einer Zahl von 1 bis 12; sonst ein leerer Text).
+FUNKTIAUN monat_nom(monat ZOI) GIBT ZRUCK KETTN VON DRAUSSN "oida_zeit_monatsname" OIDA
+
+# "Montag" bis "Sonntag" (zu einer Zahl von 1 bis 7; sonst ein leerer Text).
+FUNKTIAUN wochntog_nom(wochntog ZOI) GIBT ZRUCK KETTN VON DRAUSSN "oida_zeit_wochentagsname" OIDA
+
+# ---------------------------------------------------------------- als Text
+
+# Eine Zeit als Text nach einem Muster:
+#
+#     JJJJ, JJ             das Jahr: 2026, 26
+#     MMMM, MMM, MM, M     der Monat: November, Nov, 11 (mit 0 davor), 11
+#     TT, T                der Tag: 05, 5
+#     WWWW, WW             der Wochentag: Samstag, Sa
+#     hh, h                die Stunde: 07, 7
+#     mm, ss, SSS          Minute, Sekunde, Millisekunde: 03, 09, 042
+#
+# Alles andere bleibt stehen. Was zwischen ' steht, auch:  zeit_text(z, "'um' hh:mm 'Uhr'")
+FUNKTIAUN zeit_text(z Zeit, musta KETTN) GIBT ZRUCK KETTN
+    GIB ZRUCK zeit_roh_text(staund(z), musta) OIDA
+PASST SCHO
+
+# "28.11.2026"
+FUNKTIAUN ois_datum(z Zeit) GIBT ZRUCK KETTN
+    GIB ZRUCK zeit_roh_text(staund(z), "TT.MM.JJJJ") OIDA
+PASST SCHO
+
+# "22:15"
+FUNKTIAUN ois_uhrzeit(z Zeit) GIBT ZRUCK KETTN
+    GIB ZRUCK zeit_roh_text(staund(z), "hh:mm") OIDA
+PASST SCHO
+
+# "2026-11-28T22:15:03": so, wie es in Dateien und im Netz üblich ist und wie es sich sortieren lässt.
+FUNKTIAUN ois_iso(z Zeit) GIBT ZRUCK KETTN
+    GIB ZRUCK zeit_roh_text(staund(z), "JJJJ-MM-TT'T'hh:mm:ss") OIDA
+PASST SCHO
+
+# Liest eine Zeit aus einem Text. Es gehen:
+#
+#     "2026-11-28"    "2026-11-28 22:15"    "2026-11-28T22:15:03"    "2026-11-28 22:15:03.250"
+#     "28.11.2026"    "28.11.2026 22:15"    "28.11.2026 22:15:03"
+#     "2026-11-28T21:15:03Z"   "2026-11-28T16:15:03-05:00"    mit Zeitzone: umgerechnet auf die Uhr am Rechner
+#
+# Einen FEHLA gibt es, wenn der Text anders aussieht oder das Datum nicht stimmt (31.2.).
+FUNKTIAUN lies_zeit(text KETTN) GIBT ZRUCK Zeit ODA FEHLA
+    WENN NED zeit_roh_lesboa(text) DAUN
+        GIB ZRUCK FEHLA("\"" + text + "\" is ka Zeit. So schaut ane aus: 28.11.2026 22:15 oda 2026-11-28 22:15:03") OIDA
+    PASST SCHO
+    GIB ZRUCK zeit_aus_staund(zeit_roh_lesn(text)) OIDA
+PASST SCHO
+
+# ------------------------------------------------ Weltzeit und die Stoppuhr
+
+# Die Sekunden seit dem 1.1.1970 in Weltzeit ("Unix-Zeit"), wenn z eine Zeit auf der Uhr am
+# Rechner ist. So speichern und verschicken viele Programme einen Zeitpunkt.
+FUNKTIAUN unix_zeit(z Zeit) GIBT ZRUCK ZOI
+    SOG AU utc = zeit_roh_zu_utc(staund(z)) OIDA
+    # Vor 1970 ist die Zahl negativ; auch dort zählt die angefangene Sekunde nicht mit.
+    WENN utc < 0 UND utc % 1000 != 0 DAUN
+        GIB ZRUCK utc / 1000 - 1 OIDA
+    PASST SCHO
+    GIB ZRUCK utc / 1000 OIDA
+PASST SCHO
+
+# Die Zeit auf der Uhr am Rechner zu einer Unix-Zeit.
+FUNKTIAUN zeit_aus_unix(sekundn ZOI) GIBT ZRUCK Zeit
+    GIB ZRUCK zeit_aus_staund(zeit_roh_von_utc(sekundn * 1000)) OIDA
+PASST SCHO
+
+# Um wie viele Minuten die Uhr am Rechner zu dieser Zeit der Weltzeit voraus ist
+# (in Österreich 60, in der Sommerzeit 120).
+FUNKTIAUN utc_vasotz(z Zeit) GIBT ZRUCK ZOI
+    GIB ZRUCK (staund(z) - zeit_roh_zu_utc(staund(z))) / 60000 OIDA
+PASST SCHO
+
+# Millisekunden, die seit dem ersten Aufruf vergangen sind. Zum Messen, wie lange etwas dauert:
+#
+#     SOG AU anfang = stoppuhr() OIDA
+#     ...
+#     SCHREIB("des hot", stoppuhr() - anfang, "ms dauert") OIDA
+#
+# Anders als jetzt() läuft sie immer vorwärts, auch wenn jemand die Uhr am Rechner verstellt.
+FUNKTIAUN stoppuhr() GIBT ZRUCK ZOI VON DRAUSSN "oida_zeit_stoppuhr" OIDA

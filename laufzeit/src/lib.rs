@@ -41,6 +41,7 @@ mod netz;
 mod programm;
 mod tabelle;
 mod testlauf;
+mod zeit;
 #[cfg(windows)]
 mod ton;
 

@@ -90,6 +90,8 @@ fn uebersetze(quelle: &Path, exe: &Path, optionen: &[&str]) {
 fn befehl(exe: &Path, quelle: Option<&Path>) -> Command {
     let mut befehl = Command::new(exe);
     befehl.env("OIDA_SOMEN", "1");
+    // Auch die Uhr steht fest: Samstag, 28.11.2026, 22:15:03,250, eine Stunde vor der Weltzeit.
+    befehl.env("OIDA_ZEIT_JETZT", "1795900503250").env("OIDA_ZEIT_VERSATZ", "60");
     // Programme mit Tönen bleiben im Test stumm.
     befehl.env("OIDA_TON_AUS", "1");
     // Programme, die Dateien schreiben, tun das im Arbeitsordner des Tests, nicht im Projekt.
@@ -1520,4 +1522,79 @@ fn editor_erfaehrt_wo_etwas_aus_einer_anderen_datei_angelegt_ist() {
     let lauf = oida().args(["--bibliothek", "gibtsned"]).output().unwrap();
     assert_eq!(lauf.status.code(), Some(2));
     assert!(text(&lauf.stderr).starts_with("Heast! An Teil \"gibtsned\" hot de Bibliothek ned. Es gibt: listen, "), "{}", text(&lauf.stderr));
+}
+
+// ------------------------------------------------------ Datum und Uhrzeit (Schritt 21)
+
+/// Fragt das System, was es zu einer Zeit sagt: unter Windows PowerShell, sonst `date`.
+/// Zurück kommt: (jetzt als "JJJJ-MM-TT hh:mm", Versatz am 15.1.2026 in Minuten, Versatz am
+/// 15.7.2026 um 12 Uhr, Unix-Zeit des 15.7.2026 um 12 Uhr hier).
+fn frag_das_system() -> (String, i64, i64, i64) {
+    let zeilen = if cfg!(windows) {
+        let skript = "Get-Date -Format 'yyyy-MM-dd HH:mm'; \
+            [int][TimeZoneInfo]::Local.GetUtcOffset([datetime]'2026-01-15T00:00:00').TotalMinutes; \
+            [int][TimeZoneInfo]::Local.GetUtcOffset([datetime]'2026-07-15T12:00:00').TotalMinutes; \
+            [DateTimeOffset]::new([datetime]'2026-07-15T12:00:00').ToUnixTimeSeconds()";
+        let lauf = Command::new("powershell.exe").args(["-NoProfile", "-Command", skript]).output().unwrap();
+        text(&lauf.stdout)
+    } else {
+        let skript = "date '+%Y-%m-%d %H:%M'; date -d '2026-01-15 00:00' +%z; date -d '2026-07-15 12:00' +%z; date -d '2026-07-15 12:00' +%s";
+        let lauf = Command::new("sh").args(["-c", skript]).output().unwrap();
+        text(&lauf.stdout)
+    };
+    let zeilen: Vec<&str> = zeilen.lines().map(str::trim).collect();
+    assert_eq!(zeilen.len(), 4, "{zeilen:?}");
+    // Windows sagt "60", date sagt "+0100".
+    let minuten = |z: &str| -> i64 {
+        match z.strip_prefix(['+', '-']).filter(|rest| rest.len() == 4 && !cfg!(windows)) {
+            Some(rest) => {
+                let m = rest[..2].parse::<i64>().unwrap() * 60 + rest[2..].parse::<i64>().unwrap();
+                if z.starts_with('-') { -m } else { m }
+            }
+            None => z.parse().unwrap(),
+        }
+    };
+    (zeilen[0].to_string(), minuten(zeilen[1]), minuten(zeilen[2]), zeilen[3].parse().unwrap())
+}
+
+/// Ohne die feste Uhr der Tests: `jetzt()` ist die Uhr des Rechners, und die Zeitzone samt
+/// Sommerzeit kommt vom System. Verglichen wird mit dem, was das System selbst sagt.
+#[test]
+fn zeit_kommt_von_der_uhr_des_rechners() {
+    let arbeit = arbeitsordner("zeit-echt");
+    let quelle = arbeit.join("uhr.oida");
+    fs::write(
+        &quelle,
+        "BRAUCH zeit OIDA\n\
+         SCHREIB(zeit_text(jetzt(), \"JJJJ-MM-TT hh:mm\")) OIDA\n\
+         SOG AU summa = Zeit(2026, 7, 15, 12, 0, 0, 0) OIDA\n\
+         SCHREIB(utc_vasotz(datum(2026, 1, 15)), utc_vasotz(summa), unix_zeit(summa)) OIDA\n\
+         SCHREIB(zeit_aus_unix(unix_zeit(summa)) == summa, millis_zwischn(jetzt_utc(), jetzt()) / 60000 == utc_vasotz(jetzt())) OIDA\n",
+    )
+    .unwrap();
+    let exe = arbeit.join("uhr.exe");
+    uebersetze(&quelle, &exe, &[]);
+    let davor = frag_das_system();
+    let lauf = Command::new(&exe).env_remove("OIDA_ZEIT_JETZT").env_remove("OIDA_ZEIT_VERSATZ").output().unwrap();
+    let danach = frag_das_system();
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    let ausgabe = text(&lauf.stdout);
+    let zeilen: Vec<&str> = ausgabe.lines().collect();
+    assert_eq!(zeilen.len(), 3, "{ausgabe}");
+    // Die Minute kann gerade umgesprungen sein: Es zählt die davor oder die danach.
+    assert!(zeilen[0] == davor.0 || zeilen[0] == danach.0, "OIDA sagt {}, das System {} bis {}", zeilen[0], davor.0, danach.0);
+    assert_eq!(zeilen[1], format!("{} {} {}", davor.1, davor.2, davor.3), "Zeitzone und Sommerzeit");
+    assert_eq!(zeilen[2], "WOAHR WOAHR");
+
+    // Die Stoppuhr misst wirklich: Wer 300 Millisekunden schläft, hat danach mindestens so viel mehr.
+    let quelle = arbeit.join("stopp.oida");
+    fs::write(
+        &quelle,
+        "BRAUCH zeit OIDA\nBRAUCH nebnbei OIDA\nSOG AU a = stoppuhr() OIDA\nschlof(300) OIDA\nSOG AU dauer = stoppuhr() - a OIDA\n\
+         SCHREIB(dauer >= 300, dauer < 3000) OIDA\n",
+    )
+    .unwrap();
+    let exe = arbeit.join("stopp.exe");
+    uebersetze(&quelle, &exe, &[]);
+    assert_eq!(text(&starte(&exe).stdout), "WOAHR WOAHR\n");
 }

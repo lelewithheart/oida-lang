@@ -1,0 +1,31 @@
+# Der Kalender für diesen Monat, und wie lange es noch bis Silvester ist.
+BRAUCH zeit OIDA
+BRAUCH texte OIDA
+
+SOG AU heit = jetzt() OIDA
+SCHREIB(zeit_text(heit, "MMMM JJJJ")) OIDA
+SCHREIB("Mo Di Mi Do Fr Sa So") OIDA
+
+# Die erste Zeile beginnt unter dem Wochentag, auf den der Erste fällt.
+SOG AU erster = datum(heit.joahr, heit.monat, 1) OIDA
+SOG AU zeile = wiederhoi("   ", wochntog(erster) - 1) OIDA
+FIA tog VON 1 BIS tog_im_monat(heit.joahr, heit.monat) TUA
+    SOG AU wos = datum(heit.joahr, heit.monat, tog) OIDA
+    zeile = zeile + zeit_text(wos, "TT") OIDA
+    # Hinter dem heutigen Tag steht ein Stern.
+    WENN tog == heit.tog DAUN
+        zeile = zeile + "*" OIDA
+    SUNST
+        zeile = zeile + " " OIDA
+    PASST SCHO
+    WENN wochntog(wos) == 7 DAUN
+        SCHREIB(zeile) OIDA
+        zeile = "" OIDA
+    PASST SCHO
+PASST SCHO
+WENN zeile != "" DAUN
+    SCHREIB(zeile) OIDA
+PASST SCHO
+
+SOG AU silvesta = datum(heit.joahr, 12, 31) OIDA
+SCHREIB($"Heit is {zeit_text(heit, "WWWW")}, da {heit.tog}. Bis Silvesta san's nu {tog_zwischn(heit, silvesta)} Tog.") OIDA

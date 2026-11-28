@@ -1,0 +1,60 @@
+# Datum und Uhrzeit. Im Test steht die Uhr fest (OIDA_ZEIT_JETZT, OIDA_ZEIT_VERSATZ):
+# Es ist Samstag, der 28.11.2026, 22:15:03 und eine Viertelsekunde; die Uhr geht der Weltzeit
+# eine Stunde vor.
+BRAUCH zeit OIDA
+
+SOG AU z = jetzt() OIDA
+SCHREIB(z) OIDA
+SCHREIB(z.tog, z.monat, z.joahr, z.stund, z.minutn, z.sekundn, z.millis) OIDA
+SCHREIB(jetzt_utc().stund, utc_vasotz(z), unix_zeit(z)) OIDA
+SCHREIB(zeit_aus_unix(unix_zeit(z)) == plus_millis(z, -250), zeit_aus_unix(0)) OIDA
+
+# Als Text.
+SCHREIB(ois_datum(z), ois_uhrzeit(z), ois_iso(z)) OIDA
+SCHREIB(zeit_text(z, "WWWW, T. MMMM JJJJ, 'um' h 'Uhr' mm")) OIDA
+SCHREIB(zeit_text(z, "WW TT.MM.JJ hh:mm:ss.SSS"), zeit_text(datum(2026, 1, 5), "MMM")) OIDA
+SCHREIB(wochntog(z), wochntog_nom(wochntog(z)), monat_nom(z.monat), tog_im_joahr(z), "[" + monat_nom(13) + "]") OIDA
+
+# Rechnen.
+SCHREIB(ois_datum(plus_tog(z, 7)), ois_datum(plus_tog(z, -28)), ois_datum(plus_tog(z, 34))) OIDA
+SCHREIB(ois_iso(plus_stundn(z, 2)), ois_iso(plus_minutn(z, -16)), ois_iso(plus_sekundn(z, 57))) OIDA
+SCHREIB(ois_datum(plus_monat(datum(2026, 1, 31), 1)), ois_datum(plus_monat(datum(2026, 1, 31), -2)), ois_datum(plus_joahr(datum(2024, 2, 29), 1))) OIDA
+SCHREIB(tog_im_monat(2024, 2), tog_im_monat(2026, 2), is_schoitjoahr(2000), is_schoitjoahr(1900)) OIDA
+
+SOG AU silvesta = datum(2026, 12, 31) OIDA
+SCHREIB(tog_zwischn(z, silvesta), tog_zwischn(silvesta, z), tog_zwischn(z, plus_stundn(z, 2))) OIDA
+SCHREIB(sekundn_zwischn(z, plus_minutn(z, 2)), millis_zwischn(z, nur_datum(z))) OIDA
+SCHREIB(is_vor(z, silvesta), is_noch(z, silvesta), z == jetzt(), staund(datum(1970, 1, 2))) OIDA
+
+# Was es nicht gibt, und was über den Rand geht.
+SCHREIB(gibts_zeit(z), gibts_zeit(datum(2026, 2, 31)), gibts_zeit(Zeit(2026, 1, 1, 25, 0, 0, 0))) OIDA
+SCHREIB(ois_iso(richt_zeit(Zeit(2026, 1, 32, 25, 61, 61, 0))), ois_datum(datum(1969, 7, 20)), wochntog_nom(wochntog(datum(1969, 7, 20)))) OIDA
+
+# Lesen.
+FUNKTIAUN zag(text KETTN)
+    SOG AU glesn = lies_zeit(text) OIDA
+    PROBIER wos = glesn
+        SCHREIB(text, "->", ois_iso(wos), wos.millis) OIDA
+    WONNS SCHIEFGEHT f
+        SCHREIB(f.meldung) OIDA
+    PASST SCHO
+PASST SCHO
+
+zag("14.3.2010") OIDA
+zag("2026-11-28 22:15") OIDA
+zag("2026-11-28T22:15:03.5") OIDA
+zag("2026-11-28T21:15:03Z") OIDA
+zag("2026-11-28T16:15:03-05:00") OIDA
+zag("31.2.2026") OIDA
+zag("moagn") OIDA
+
+SOG AU geburtstog = lies_zeit("14.3.2010") ODA HOID z OIDA
+SCHREIB("oid:", (tog_zwischn(geburtstog, z)) / 365, "Joah") OIDA
+
+# Die Stoppuhr läuft nur vorwärts.
+SOG AU anfang = stoppuhr() OIDA
+SOG AU summe = 0 OIDA
+FIA i VON 1 BIS 100000 TUA
+    summe = summe + i OIDA
+PASST SCHO
+SCHREIB(stoppuhr() >= anfang, stoppuhr() - anfang < 5000) OIDA
