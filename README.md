@@ -2464,8 +2464,11 @@ werden: Klassen, Generics und Funktionen als Werte, aber ohne Abstürze durch `n
 Strukturen als direkten Werten, mit Fehlern ohne Exceptions und weiterhin als kleine `.exe`, die
 sofort startet.
 
-Das zweite Ziel: mit den großen Sprachen mithalten können. Dafür fehlt, was man für Werkzeuge
-und Programme im Netz braucht (die Schritte ab 10).
+Das zweite Ziel: mit den großen Sprachen mithalten können. Dafür fehlte, was man für Werkzeuge
+und Programme im Netz braucht (die Schritte 10 bis 17).
+
+Das dritte: der Abstand dort, wo er jetzt am größten ist. Die Sprache selbst hält in vielem mit;
+es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (die Schritte ab 18).
 
 | Schritt | Was dazukommt | Stand |
 |---|---|---|
@@ -2494,6 +2497,18 @@ und Programme im Netz braucht (die Schritte ab 10).
 | 16 | Ordnung für große Programme: [`GHEIM` und Namensräume](#ordnung-halten-gheim-und-namensräume) (`BRAUCH "datei" OIS name`), [Schnittstellen](#schnittstellen) (`SCHNITTSTÖ`, `KAUN`) | fertig |
 | 16b | [Pakete](#pakete-bibliotheken-von-anderen-holen): `oida hol wer/paket` holt eine Bibliothek von GitHub, `pakete.txt` merkt sich Stand und Prüfsumme | fertig |
 | 17 | [Threads ohne geteilte Daten](#nebenbei-mehrere-dinge-gleichzeitig): `NEBNBEI f()` und `WOAT AUF`, Kanäle zum Austauschen, ein Server für viele zugleich; wenn alle warten, meldet sich das Programm, statt zu hängen | fertig |
+| 18 | Tests in OIDA schreiben und mit `oida test` laufen lassen | offen |
+| 19 | Debugger in VS Code: Haltepunkte, Schritt für Schritt, Variablen ansehen | offen |
+| 20 | Im Editor: Springen zur Definition, Umbenennen, Typ beim Drüberfahren | offen |
+| 21 | Datum und Uhrzeit | offen |
+| 22 | Reguläre Ausdrücke | offen |
+| 23 | Eigene Arten von Fehlern statt nur einer Meldung | offen |
+| 24 | Verweise, die nicht mitzählen: Objekte, die im Kreis aufeinander zeigen, werden freigegeben | offen |
+| 25 | `NIX` auch bei Feldern und Listenstellen merken; Bedingungen an Vorlagen (`VON T KAUN ...`) | offen |
+| 26 | Der Leistungsvergleich neu gemessen (der jetzige ist von v0.4), dazu Programme mit Threads | offen |
 
-Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Offen sind
-dort Springen zur Definition, Umbenennen und ein Debugger.
+Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen
+zur Definition, Umbenennen und der Debugger sind die Schritte 19 und 20.
+
+Später, ohne festen Platz: Fenster und Ton unter Linux (11c), der `oidasql`-Block (9), der Rest
+des Spiels (8c).
