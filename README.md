@@ -232,6 +232,7 @@ target/release/oida beispiele/fizzbuzz.oida -o fizzbuzz
 | `--renn`                | das Programm nach dem Übersetzen gleich starten              |
 | `--ir`                  | das LLVM-IR als `.ll`-Datei daneben speichern (zum Anschauen)|
 | `--ohne-optimierung`    | schneller übersetzen, dafür ein langsameres Programm         |
+| `--debug`               | für den [Debugger](#fehler-suchen-mit-dem-debugger) übersetzen |
 | `--woerterbuch <datei>` | dieses Wörterbuch verwenden                                  |
 | `--woerter`             | die Wörter der Sprache anzeigen                              |
 | `--hilfe`, `--version`  |                                                              |
@@ -248,7 +249,9 @@ Im Ordner [`vscode`](vscode) liegt eine Erweiterung für VS Code. Einmal `vscode
 doppelklicken, das baut sie und installiert sie. Danach in VS Code eine `.oida`-Datei aufmachen:
 
 - Die Wörter sind eingefärbt, Fehler werden schon beim Tippen rot unterstrichen.
-- **F5** (oder der Pfeil rechts oben) übersetzt das Programm und lässt es unten im Terminal laufen.
+- **F5** übersetzt das Programm und startet es mit dem [Debugger](#fehler-suchen-mit-dem-debugger):
+  Es hält an den Haltepunkten, und man sieht, was in den Variablen steht.
+- **Strg+F5** (oder der Pfeil rechts oben) startet es ohne Debugger, unten im Terminal.
 - **Strg+Umschalt+B** legt die `.exe` neben die Datei.
 - **Strg+Umschalt+T** lässt die [Tests](#tests-prüfen-ob-das-programm-tut-was-es-soll) der Datei laufen.
 - Beim Tippen kommen Vorschläge für die Wörter der Sprache, dazu Schnipsel wie `wenn` und `solong`.
@@ -263,8 +266,92 @@ Die Erweiterung fragt für alles den Compiler, sie richtet sich also nach dem W�
 Gebaut und getestet wird sie derzeit nur unter Windows; unter Linux ist sie nicht ausprobiert.
 Mehr dazu in [`vscode/README.md`](vscode/README.md).
 
+### Fehler suchen mit dem Debugger
 
-## Die Sprache (v0.23)
+Mit dem Debugger schaut man einem Programm beim Laufen zu: Es bleibt an einer Zeile stehen, man
+sieht, was in den Variablen steht, und geht Zeile für Zeile weiter.
+
+```
+FUNKTIAUN dopplt(n ZOI) GIBT ZRUCK ZOI
+    SOG AU aus = n * 2 OIDA
+    GIB ZRUCK aus OIDA
+PASST SCHO
+
+SOG AU zoin = [10, 20, 30] OIDA
+SOG AU gruaß = "Grüß di" OIDA
+SOG AU d = dopplt(21) OIDA        # hier der Haltepunkt
+SCHREIB(gruaß, zoin, d) OIDA
+```
+
+1. Links neben die Zeilennummer klicken (oder **F9**): Ein roter Punkt erscheint, der Haltepunkt.
+2. **F5**. Das Programm läuft unten im Terminal (dort schreibt und liest es wie sonst) und bleibt
+   am Haltepunkt stehen.
+3. Links stehen die Variablen, so wie `SCHREIB` sie ausgibt:
+
+   ```
+   zoin: LISTN VON ZOI = [10, 20, 30]
+   gruaß: KETTN = "Grüß di"
+   d: ZOI = 0
+   ```
+
+   Listen, Verzeichnisse, Strukturen und Objekte lassen sich aufklappen. Darunter steht, über
+   welche Funktionen das Programm hierher gekommen ist (`dopplt`, `Hauptprogramm`; eine Methode
+   heißt `Viech.sog`, eine Funktion ohne Namen `FUNKTIAUN aus Zeile 12`).
+
+| Taste | |
+|---|---|
+| **F10** | eine Zeile weiter |
+| **F11** | in die Funktion hinein, die in der Zeile aufgerufen wird |
+| **Umschalt+F11** | aus der Funktion wieder hinaus |
+| **F5** | weiterlaufen bis zum nächsten Haltepunkt |
+| **Umschalt+F5** | aufhören |
+
+Was noch geht:
+
+- **Mit der Maus über einen Namen fahren** zeigt seinen Wert. Bei "Überwachen" kann man Namen,
+  Felder (`hund.nam`), Stellen einer Liste (`zoin[1]`) und einfache Rechnungen mit Zahlen
+  (`d + 1`) eintragen.
+- **Hört das Programm wegen eines Fehlers auf** (durch null geteilt, neben die Liste gegriffen),
+  steht die Meldung im Terminal, und der Debugger bleibt an der Zeile stehen: Man sieht noch,
+  was in den Variablen war. Mit F5 endet das Programm dann.
+- Ein Haltepunkt mit Bedingung (Rechtsklick auf den roten Punkt) hält nur, wenn sie stimmt;
+  die Bedingung ist ein Vergleich mit Zahlen wie `i == 7`.
+- In einer Variable vom Typ `Viech` kann ein `Hund` stecken: Der Debugger zeigt, was es wirklich ist.
+- Auch Funktionen, die `NEBNBEI` in einem eigenen Thread laufen, halten an ihren Haltepunkten.
+
+Der Debugger selbst ist `lldb` aus LLVM. Unter Windows ist er bei llvm-mingw dabei (das der
+Installer mitholt); es braucht nichts Zusätzliches. Unter Linux wäre es `sudo apt install lldb`;
+dort ist der Debugger aber nicht ausprobiert.
+
+Ohne VS Code, im Terminal:
+
+```
+oida programm.oida --debug
+lldb programm.exe
+(lldb) command script import <ordner von OIDA>/vscode/oida_lldb.py
+(lldb) breakpoint set -f programm.oida -l 8
+(lldb) run
+(lldb) frame variable
+```
+
+`--debug` schreibt ins Programm, welcher Befehl zu welcher Zeile gehört, wie die Funktionen und
+Variablen heißen und wie die Werte im Speicher liegen, und lässt die Optimierung weg (sonst
+passen Befehle und Zeilen nicht mehr zusammen). So ein Programm ist größer und langsamer; zum
+Weitergeben übersetzt man ohne `--debug`. Die Datei `oida_lldb.py` sagt dem Debugger, wie ein
+Text, eine Liste oder ein Objekt von OIDA aussieht; die Erweiterung lädt sie von selbst.
+
+Was der Debugger noch nicht kann:
+
+- Er rechnet keine Ausdrücke von OIDA aus: kein Aufruf einer Funktion, kein `w["ans"]`, kein
+  `LÄNGN(zoin)` bei "Überwachen" oder in einer Bedingung.
+- In die Funktionen der Bibliothek geht er nicht hinein (F11 geht über sie hinweg).
+- Eine Variable steht schon da, bevor ihre Zeile dran war; bis dahin ist sie `0`, leer oder `NIX`.
+- Eine Funktion als Wert ist nur eine Adresse.
+- Die [Tests](#tests-prüfen-ob-das-programm-tut-was-es-soll) (`TESTFOI`) laufen noch nicht im Debugger.
+- Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
+
+
+## Die Sprache (v0.24)
 
 ### Typen
 
@@ -2451,6 +2538,7 @@ uebersetzer/           der Compiler (Rust), ergibt oida.exe (unter Linux: oida)
   src/parser.rs          Tokens -> Syntaxbaum (ast.rs)
   src/typen.rs           Typprüfung mit Typerkennung
   src/irgen.rs           Syntaxbaum -> LLVM-IR als Text
+  src/debug.rs           was der Debugger braucht (oida --debug): Zeilen, Namen, Aufbau der Werte
   src/treiber.rs         ruft clang auf, linkt die Laufzeit dazu
   src/fehler.rs          Fehlermeldungen mit Zeile und Spalte
   src/editor.rs          Schnittstelle für Editoren (oida --editor)
@@ -2474,6 +2562,7 @@ laufzeit/              Laufzeitbibliothek (Rust), wird in jedes Programm gelinkt
   src/ton.rs             Töne errechnen, mischen und an Windows geben; nur unter Windows
   src/ton/               Musik aus Dateien: MP3 entpacken, abspielen, wiederholen, überblenden
 vscode/                Erweiterung für VS Code
+  oida_lldb.py           zeigt dem Debugger lldb, wie die Werte von OIDA aussehen
 installer/             die Installer: windows/ (oida-setup.exe, Rust), linux/ (install.sh, .deb),
                        bauen und testen für beide; was herauskommt, liegt in aus/
 leistung/              Leistungsvergleich mit anderen Sprachen
@@ -2582,7 +2671,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 16b | [Pakete](#pakete-bibliotheken-von-anderen-holen): `oida hol wer/paket` holt eine Bibliothek von GitHub, `pakete.txt` merkt sich Stand und Prüfsumme | fertig |
 | 17 | [Threads ohne geteilte Daten](#nebenbei-mehrere-dinge-gleichzeitig): `NEBNBEI f()` und `WOAT AUF`, Kanäle zum Austauschen, ein Server für viele zugleich; wenn alle warten, meldet sich das Programm, statt zu hängen | fertig |
 | 18 | [Tests](#tests-prüfen-ob-das-programm-tut-was-es-soll) in OIDA schreiben (`TESTFOI`, `ERWOAT`) und mit `oida test` laufen lassen; ein Test, der abbricht, hält die anderen nicht auf | fertig |
-| 19 | Debugger in VS Code: Haltepunkte, Schritt für Schritt, Variablen ansehen | offen |
+| 19 | [Debugger](#fehler-suchen-mit-dem-debugger) in VS Code: Haltepunkte, Schritt für Schritt, Variablen ansehen (`oida --debug`, lldb); bei einem Laufzeitfehler bleibt das Programm an der Zeile stehen | fertig |
 | 20 | Im Editor: Springen zur Definition, Umbenennen, Typ beim Drüberfahren | offen |
 | 21 | Datum und Uhrzeit | offen |
 | 22 | Reguläre Ausdrücke | offen |

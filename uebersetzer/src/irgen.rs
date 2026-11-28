@@ -527,6 +527,12 @@ struct Modul<'t> {
     json_typen: Vec<Typ>,
     /// Was Funktionen bei `NEBNBEI` mitbekommen, soweit es dafür schon eine Beschreibung gibt.
     mitgaben: Vec<Vec<Typ>>,
+    /// Nur mit `--debug`: was der Debugger über das Programm wissen muss.
+    debug: Option<crate::debug::Debug<'t>>,
+    /// Die Funktionen, die aus Tests entstanden sind, und wie der Test heißt.
+    test_namen: HashMap<String, String>,
+    /// Das Wort für SÖWA (so heißt das Objekt im Debugger).
+    selbst_wort: String,
 }
 
 /// Ist das die Struktur `Json` aus der Bibliothek (JSON ohne festen Aufbau)?
@@ -955,6 +961,10 @@ impl Modul<'_> {
                 klassen_angaben(k.plaetze),
                 k.plaetze
             );
+            // Für den Debugger: Über diese Nummer erkennt er, von welcher Klasse ein Objekt ist.
+            if let Some(debug) = self.debug.as_mut() {
+                debug.klasse(n as u32);
+            }
         }
 
         for (n, s) in typen.strukturen.iter().enumerate() {
@@ -1075,6 +1085,14 @@ struct FunktionsBau<'m, 't> {
     selbst: Option<usize>,
     /// Was die Funktion zurückgibt (`Nix` auch im Hauptprogramm).
     rueckgabe: Typ,
+    /// Nur mit `--debug` und nur für Funktionen aus einer Datei des Programms: die Bereiche,
+    /// in denen wir gerade stecken (ganz unten die Funktion selbst, darüber ihre Blöcke).
+    dbg_bereiche: Vec<usize>,
+    /// Der Ort im Programm, zu dem die Befehle gerade gehören (kommt an jeden Befehl).
+    dbg_ort: Option<usize>,
+    /// Die Anweisung, die gerade übersetzt wird, und wie tief sie in anderen steckt.
+    dbg_pos: crate::fehler::Position,
+    dbg_tiefe: usize,
 }
 
 /// Was HAU OB und WEIDA über ihre Schleife wissen müssen.
@@ -1127,13 +1145,100 @@ impl<'m, 't> FunktionsBau<'m, 't> {
             schleifen: Vec::new(),
             selbst: None,
             rueckgabe: Typ::Nix,
+            dbg_bereiche: Vec::new(),
+            dbg_ort: None,
+            dbg_pos: crate::fehler::Position::default(),
+            dbg_tiefe: 0,
         }
     }
 
     fn zeile(&mut self, text: &str) {
         self.code.push_str("  ");
         self.code.push_str(text);
+        // Für den Debugger: zu welcher Zeile im Programm der Befehl gehört.
+        if let Some(ort) = self.dbg_ort {
+            let _ = write!(self.code, ", !dbg !{ort}");
+        }
         self.code.push('\n');
+    }
+
+    // ------------------------------------------------- für den Debugger
+
+    /// Am Anfang einer Funktion: Sie bekommt ihren Eintrag für den Debugger. Zurück kommt, was
+    /// hinter ihren Kopf gehört (` !dbg !123`), oder nichts (ohne `--debug`, oder die Funktion
+    /// steht in keiner Datei des Programms).
+    fn dbg_funktion(&mut self, name: &str, pos: crate::fehler::Position) -> String {
+        let Some(debug) = self.modul.debug.as_mut() else { return String::new() };
+        let Some(funktion) = debug.funktion(name, pos) else { return String::new() };
+        self.dbg_bereiche = vec![funktion];
+        self.dbg_pos = pos;
+        self.dbg_ort = Some(debug.ort(pos, funktion));
+        format!(" !dbg !{funktion}")
+    }
+
+    /// Ab hier gehören die Befehle zu dieser Stelle im Programm. Gibt den Ort davor zurück.
+    fn dbg_stelle(&mut self, pos: crate::fehler::Position) -> Option<usize> {
+        let vorher = self.dbg_ort;
+        if let (Some(debug), Some(bereich)) = (self.modul.debug.as_mut(), self.dbg_bereiche.last()) {
+            self.dbg_pos = pos;
+            self.dbg_ort = Some(debug.ort(pos, *bereich));
+        }
+        vorher
+    }
+
+    /// Ein Block geht auf: Was darin angesagt wird, gilt nur bis zu seinem Ende.
+    fn block_auf(&mut self) {
+        self.verwaltet.push(Vec::new());
+        if let (Some(debug), Some(bereich)) = (self.modul.debug.as_mut(), self.dbg_bereiche.last()) {
+            let block = debug.block(*bereich, self.dbg_pos);
+            self.dbg_bereiche.push(block);
+        }
+    }
+
+    fn block_zu(&mut self) {
+        self.verwaltet.pop();
+        if self.dbg_bereiche.len() > 1 {
+            self.dbg_bereiche.pop();
+        }
+    }
+
+    /// Nur für den Debugger: Ab hier beginnt ein eigener Bereich, ohne dass im Programm ein
+    /// Block aufgeht. Was jetzt angesagt wird (die Zählvariable von FIA), gilt für den Debugger
+    /// nur bis [`Self::dbg_bereich_zu`]. Die Befehle der Anweisung an `pos` gehören dazu.
+    fn dbg_bereich_auf(&mut self, pos: crate::fehler::Position) -> bool {
+        let (Some(debug), Some(bereich)) = (self.modul.debug.as_mut(), self.dbg_bereiche.last()) else { return false };
+        let block = debug.block(*bereich, pos);
+        self.dbg_bereiche.push(block);
+        self.dbg_pos = pos;
+        self.dbg_ort = Some(debug.ort(pos, block));
+        true
+    }
+
+    fn dbg_bereich_zu(&mut self, offen: bool, pos: crate::fehler::Position) {
+        if !offen {
+            return;
+        }
+        self.dbg_bereiche.pop();
+        if let (Some(debug), Some(bereich)) = (self.modul.debug.as_mut(), self.dbg_bereiche.last()) {
+            self.dbg_pos = pos;
+            self.dbg_ort = Some(debug.ort(pos, *bereich));
+        }
+    }
+
+    /// Sagt dem Debugger, dass im Platz `%v<id>` eine Variable liegt. Der Platz beginnt leer
+    /// (lauter Nullen), damit der Debugger vor der Zeile, in der sie angesagt wird, keinen
+    /// Unsinn zeigt. `wievielte`: bei einem Parameter, der wievielte er ist (ab 1).
+    fn dbg_variable(&mut self, id: usize, name: &str, typ: Typ, pos: crate::fehler::Position, wievielte: Option<usize>) {
+        // Namen mit # gibt es im Programm nicht: Die legt der Compiler für sich selbst an.
+        if name.starts_with('#') || name.is_empty() {
+            return;
+        }
+        let (Some(debug), Some(bereich)) = (self.modul.debug.as_mut(), self.dbg_bereiche.last()) else { return };
+        let variable = debug.variable(name, typ, *bereich, pos, wievielte);
+        let ort = debug.ort(pos, *bereich);
+        let t = ir_typ(typ);
+        let _ = writeln!(self.plaetze, "    #dbg_declare(ptr %v{id}, !{variable}, !DIExpression(), !{ort})");
+        let _ = writeln!(self.plaetze, "  store {t} zeroinitializer, ptr %v{id}");
     }
 
     fn temp(&mut self) -> String {
@@ -1210,20 +1315,34 @@ impl<'m, 't> FunktionsBau<'m, 't> {
     /// Die Anweisungen eines eigenen Blocks (WENN, SOLONG): Variablen, die
     /// darin angesagt werden, gelten nur bis zu seinem Ende.
     fn block(&mut self, anweisungen: &[Anweisung]) {
-        self.verwaltet.push(Vec::new());
+        self.block_auf();
         for a in anweisungen {
             self.anweisung(a);
         }
         self.lass_variablen(1);
-        self.verwaltet.pop();
+        self.block_zu();
     }
 
     fn anweisung(&mut self, anweisung: &Anweisung) {
+        // Für den Debugger: Die Befehle dieser Anweisung gehören zu ihrer Zeile. Danach geht
+        // es bei einer Anweisung, die in einer anderen steckt, mit deren Zeile weiter (so
+        // zeigt der Debugger am Ende eines Schleifendurchlaufs wieder auf die Schleife).
+        let vorher = self.dbg_stelle(anweisung.pos);
+        self.dbg_tiefe += 1;
+        self.anweisung_innen(anweisung);
+        self.dbg_tiefe -= 1;
+        if self.dbg_tiefe > 0 {
+            self.dbg_ort = vorher;
+        }
+    }
+
+    fn anweisung_innen(&mut self, anweisung: &Anweisung) {
         let zeile = anweisung.pos.zeile;
         match &anweisung.art {
-            AnweisungArt::Deklaration { wert, id, .. } => {
+            AnweisungArt::Deklaration { name, wert, id, .. } => {
                 let w = self.ausdruck(wert);
                 self.platz(*id, wert.typ);
+                self.dbg_variable(*id, name, wert.typ, anweisung.pos, None);
                 self.zeile(&format!("store {} {w}, ptr %v{id}{}", ir_typ(wert.typ), wert_hinweis(wert.typ)));
             }
             AnweisungArt::Zuweisung { ziel, op: None, wert } => {
@@ -1311,10 +1430,13 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                 self.zeile(&format!("br label %{m_kopf}"));
                 self.beginne_block(&m_ende);
             }
-            AnweisungArt::Fia { id, von, bis, schritt, rumpf, .. } => {
+            AnweisungArt::Fia { name, id, von, bis, schritt, rumpf } => {
                 // Anfang, Ende und Schritt werden einmal vor der Schleife ausgerechnet.
                 let anfang = self.ausdruck(von);
+                // Für den Debugger gibt es die Zählvariable nur in der Schleife.
+                let dbg_offen = self.dbg_bereich_auf(anweisung.pos);
                 self.platz(*id, Typ::Zoi);
+                self.dbg_variable(*id, name, Typ::Zoi, anweisung.pos, None);
                 self.zeile(&format!("store i64 {anfang}, ptr %v{id}"));
                 let ende = self.ausdruck(bis);
                 let fest = match schritt {
@@ -1381,8 +1503,9 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                 self.zeile(&format!("store i64 {neu}, ptr %v{id}"));
                 self.zeile(&format!("br i1 {ueber}, label %{m_ende}, label %{m_kopf}"));
                 self.beginne_block(&m_ende);
+                self.dbg_bereich_zu(dbg_offen, anweisung.pos);
             }
-            AnweisungArt::FiaJede { id, liste, rumpf, .. } => self.fia_jede(*id, liste, rumpf),
+            AnweisungArt::FiaJede { name, id, liste, rumpf } => self.fia_jede(name, *id, liste, rumpf),
             AnweisungArt::HauOb | AnweisungArt::Weida => {
                 let schleife = self.schleifen.last().expect("die Typprüfung lässt das nur in Schleifen zu").clone();
                 // Die Werte aus allen Blöcken, die dabei verlassen werden.
@@ -1442,12 +1565,13 @@ impl<'m, 't> FunktionsBau<'m, 't> {
 
                 // Geklappt: Der Wert gehört der neuen Variable (oder niemandem).
                 self.beginne_block(&m_gut);
-                self.verwaltet.push(Vec::new());
+                self.block_auf();
                 if wert_typ != Typ::Nix {
                     let w = self.temp();
                     self.zeile(&format!("{w} = extractvalue {et} {e}, 1"));
-                    if name.is_some() {
+                    if let Some(name) = name {
                         self.platz(*id, wert_typ);
+                        self.dbg_variable(*id, name, wert_typ, anweisung.pos, None);
                         self.zeile(&format!("store {} {w}, ptr %v{id}{}", ir_typ(wert_typ), wert_hinweis(wert_typ)));
                     } else {
                         self.lass(&w, wert_typ);
@@ -1457,14 +1581,15 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                     self.anweisung(a);
                 }
                 self.lass_variablen(1);
-                self.verwaltet.pop();
+                self.block_zu();
                 self.zeile(&format!("br label %{m_ende}"));
 
                 // Schiefgegangen: Der Fehler gehört der neuen Variable (oder niemandem).
                 self.beginne_block(&m_schief);
-                self.verwaltet.push(Vec::new());
-                if fehler_name.is_some() {
+                self.block_auf();
+                if let Some(fehler_name) = fehler_name {
                     self.platz(*fehler_id, Typ::Fehla);
+                    self.dbg_variable(*fehler_id, fehler_name, Typ::Fehla, anweisung.pos, None);
                     self.zeile(&format!("store ptr {f}, ptr %v{fehler_id}, !tbaa !4"));
                 } else {
                     self.lass(&f, Typ::Fehla);
@@ -1473,7 +1598,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                     self.anweisung(a);
                 }
                 self.lass_variablen(1);
-                self.verwaltet.pop();
+                self.block_zu();
                 self.zeile(&format!("br label %{m_ende}"));
                 self.beginne_block(&m_ende);
             }
@@ -1482,7 +1607,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
 
     /// `FIA JEDE x IN liste`: geht die Liste der Reihe nach durch. `x` ist in
     /// jedem Durchlauf eine Kopie des Elements und gilt nur in diesem Durchlauf.
-    fn fia_jede(&mut self, id: usize, liste: &Ausdruck, rumpf: &[Anweisung]) {
+    fn fia_jede(&mut self, name: &str, id: usize, liste: &Ausdruck, rumpf: &[Anweisung]) {
         let typen = self.modul.typen;
         // Bei einem Verzeichnis geht es über die Schlüssel: Die Laufzeit gibt
         // sie als neue Liste her, die danach wie jede Liste durchgegangen wird.
@@ -1505,7 +1630,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
         // Die Liste gehört für die Dauer der Schleife uns, auch wenn die
         // Variable inzwischen eine andere Liste bekommt. Sie liegt in einem
         // versteckten Platz, damit HAU OB und GIB ZRUCK sie mit loslassen.
-        self.verwaltet.push(Vec::new());
+        self.block_auf();
         let l_platz = self.versteckter_platz("ptr");
         self.zeile(&format!("store ptr {l}, ptr {l_platz}"));
         self.verwaltet.last_mut().expect("gerade angelegt").push((l_platz, listen_typ));
@@ -1529,7 +1654,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
 
         self.beginne_block(&m_rumpf);
         self.schleifen.push(Schleife { weiter: m_weiter.clone(), ende: m_ende.clone(), bloecke: self.verwaltet.len() });
-        self.verwaltet.push(Vec::new());
+        self.block_auf();
         let (dp, daten, p, e) = (self.temp(), self.temp(), self.temp(), self.temp());
         self.zeile(&format!("{dp} = getelementptr inbounds %oida.Liste, ptr {l}, i32 0, i32 3"));
         self.zeile(&format!("{daten} = load ptr, ptr {dp}{KOPF_HINWEIS}"));
@@ -1537,12 +1662,13 @@ impl<'m, 't> FunktionsBau<'m, 't> {
         self.zeile(&format!("{e} = load {t}, ptr {p}{}", wert_hinweis(element)));
         self.behalt(&e, element);
         self.platz(id, element);
+        self.dbg_variable(id, name, element, self.dbg_pos, None);
         self.zeile(&format!("store {t} {e}, ptr %v{id}"));
         for a in rumpf {
             self.anweisung(a);
         }
         self.lass_variablen(1);
-        self.verwaltet.pop();
+        self.block_zu();
         self.schleifen.pop();
         self.zeile(&format!("br label %{m_weiter}"));
 
@@ -1555,7 +1681,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
 
         self.beginne_block(&m_ende);
         self.lass_variablen(1);
-        self.verwaltet.pop();
+        self.block_zu();
     }
 
     // -------------------------------------------- Felder und Stellen finden
@@ -2930,8 +3056,22 @@ fn baue_funktion(modul: &mut Modul, f: &Funktion, art: FunktionsArt) -> String {
         return baue_aussen(modul, f, symbol);
     }
     let typen = modul.typen;
+    // Wie die Funktion im Debugger heißt.
+    let anzeige = match &art {
+        FunktionsArt::Frei => match modul.test_namen.get(&f.name) {
+            Some(test) => format!("TESTFOI {test}"),
+            None => anzeige_name(&f.name),
+        },
+        FunktionsArt::Methode(klasse) => format!("{}.{}", anzeige_name(klasse), f.name),
+        FunktionsArt::Lambda { .. } => format!("{} aus Zeile {}", modul.funktion_wort, f.pos.zeile),
+    };
+    let selbst_wort = modul.selbst_wort.clone();
     let mut bau = FunktionsBau::neu(modul);
     bau.rueckgabe = f.rueckgabe;
+    let dbg = bau.dbg_funktion(&anzeige, f.pos);
+    // Was die Funktion am Anfang für sich selbst tut (die Parameter ablegen), gehört zu keiner
+    // Zeile: So bleibt der Debugger beim Hineingehen erst an ihrer ersten Anweisung stehen.
+    let ort_der_funktion = bau.dbg_ort.take();
     let mut kopf = Vec::new();
     let name = match art {
         FunktionsArt::Frei => funktions_name(&f.name),
@@ -2939,6 +3079,9 @@ fn baue_funktion(modul: &mut Modul, f: &Funktion, art: FunktionsArt) -> String {
             // SÖWA ist nur geliehen: Wer die Methode aufruft, hält das Objekt fest.
             kopf.push("ptr %selbst".to_string());
             let _ = writeln!(bau.plaetze, "  %v{} = alloca ptr", f.selbst_id);
+            if let Some(nummer) = typen.klassen.iter().position(|k| k.name == klasse) {
+                bau.dbg_variable(f.selbst_id, &selbst_wort, Typ::Klasse(nummer as u32), f.pos, Some(1));
+            }
             bau.zeile(&format!("store ptr %selbst, ptr %v{}", f.selbst_id));
             bau.selbst = Some(f.selbst_id);
             methoden_name(klasse, &f.name)
@@ -2950,6 +3093,7 @@ fn baue_funktion(modul: &mut Modul, f: &Funktion, art: FunktionsArt) -> String {
             for (i, wert) in fang.iter().enumerate() {
                 let t = ir_typ(wert.typ);
                 let _ = writeln!(bau.plaetze, "  %v{} = alloca {t}", wert.id);
+                bau.dbg_variable(wert.id, &wert.name, wert.typ, f.pos, None);
                 let (p, w) = (bau.temp(), bau.temp());
                 bau.zeile(&format!("{p} = getelementptr inbounds %h{nummer}, ptr %huelle, i32 0, i32 {}", i + 3));
                 bau.zeile(&format!("{w} = load {t}, ptr {p}{}", wert_hinweis(wert.typ)));
@@ -2962,8 +3106,11 @@ fn baue_funktion(modul: &mut Modul, f: &Funktion, art: FunktionsArt) -> String {
         kopf.push(format!("{} %p{i}", ir_typ(p.typ)));
         // Die Funktion besitzt ihre Parameter wie eigene Variablen.
         bau.platz(p.id, p.typ);
+        let wievielte = i + 1 + usize::from(bau.selbst.is_some());
+        bau.dbg_variable(p.id, &p.name, p.typ, f.pos, Some(wievielte));
         bau.zeile(&format!("store {} %p{i}, ptr %v{}", ir_typ(p.typ), p.id));
     }
+    bau.dbg_ort = ort_der_funktion;
     for a in &f.rumpf {
         bau.anweisung(a);
     }
@@ -2979,7 +3126,7 @@ fn baue_funktion(modul: &mut Modul, f: &Funktion, art: FunktionsArt) -> String {
         bau.zeile("unreachable");
     }
     format!(
-        "define internal {} {name}({}) {{\nstart:\n{}{}}}\n\n",
+        "define internal {} {name}({}){dbg} {{\nstart:\n{}{}}}\n\n",
         ir_typ(f.rueckgabe),
         kopf.join(", "),
         bau.plaetze,
@@ -3007,17 +3154,25 @@ pub fn ohne_ueberlaufpruefung(ir: &str) -> String {
 }
 
 pub fn erzeugen(programm: &Programm, wb: &Woerterbuch) -> String {
-    erzeugen_mit(programm, wb, false)
+    erzeugen_mit(programm, wb, false, None)
+}
+
+/// Wie [`erzeugen`], aber für den Debugger (`oida --debug`): Im Programm steht dann auch, welcher
+/// Befehl zu welcher Zeile gehört, wie die Funktionen und Variablen heißen und wie ihre Werte
+/// im Speicher liegen (siehe [`crate::debug`]). `ablagen` sagt zu jeder Datei des Programms,
+/// wo sie liegt.
+pub fn erzeugen_debug(programm: &Programm, wb: &Woerterbuch, ablagen: &[crate::debug::Ablage]) -> String {
+    erzeugen_mit(programm, wb, false, Some(ablagen))
 }
 
 /// Wie [`erzeugen`], aber für `oida test`: Statt des Hauptprogramms laufen die Tests, einer
 /// nach dem anderen. Jeder ist eine Funktion, die einen Fehler zurückgibt, wenn er gescheitert
 /// ist; mitgeschrieben und gemeldet wird in der Laufzeit (`laufzeit/src/testlauf.rs`).
 pub fn erzeugen_tests(programm: &Programm, wb: &Woerterbuch) -> String {
-    erzeugen_mit(programm, wb, true)
+    erzeugen_mit(programm, wb, true, None)
 }
 
-fn erzeugen_mit(programm: &Programm, wb: &Woerterbuch, tests: bool) -> String {
+fn erzeugen_mit(programm: &Programm, wb: &Woerterbuch, tests: bool, ablagen: Option<&[crate::debug::Ablage]>) -> String {
     let mut modul = Modul {
         texte: Vec::new(),
         text_nummer: HashMap::new(),
@@ -3033,6 +3188,9 @@ fn erzeugen_mit(programm: &Programm, wb: &Woerterbuch, tests: bool) -> String {
         klassen: &programm.klassen,
         json_typen: Vec::new(),
         mitgaben: Vec::new(),
+        debug: ablagen.map(|ablagen| crate::debug::Debug::neu(&programm.typen, wb, ablagen)),
+        test_namen: programm.test_laeufe.iter().map(|l| (l.funktion.clone(), l.name.clone())).collect(),
+        selbst_wort: wb.wort(Schluessel::This).to_string(),
     };
     let mut funktionen = String::new();
 
@@ -3101,6 +3259,9 @@ fn erzeugen_mit(programm: &Programm, wb: &Woerterbuch, tests: bool) -> String {
     }
 
     let mut bau = FunktionsBau::neu(&mut modul);
+    // Das Hauptprogramm beginnt für den Debugger bei seiner ersten Anweisung.
+    let anfang = programm.haupt.first().map_or(crate::fehler::Position::neu(1, 1), |a| a.pos);
+    let dbg = if tests { String::new() } else { bau.dbg_funktion("Hauptprogramm", anfang) };
     bau.zeile("call void @oida_start()");
     if tests {
         // Die Laufzeit sagt, bei welchem Test es losgeht (nach einem Abbruch: beim nächsten).
@@ -3135,7 +3296,7 @@ fn erzeugen_mit(programm: &Programm, wb: &Woerterbuch, tests: bool) -> String {
         bau.zeile("call void @oida_ende()");
         bau.zeile("ret i32 0");
     }
-    let _ = write!(funktionen, "define i32 @main() {{\nstart:\n{}{}}}\n", bau.plaetze, bau.code);
+    let _ = write!(funktionen, "define i32 @main(){dbg} {{\nstart:\n{}{}}}\n", bau.plaetze, bau.code);
 
     // Die Hilfsfunktionen je Typ kommen zuletzt dran, weil sie noch feste Texte anlegen.
     let hilfen = modul.hilfsfunktionen();
@@ -3176,6 +3337,9 @@ fn erzeugen_mit(programm: &Programm, wb: &Woerterbuch, tests: bool) -> String {
     aus.push_str(&modul.zusatz);
     aus.push_str(&funktionen);
     aus.push_str(FUSS);
+    if let Some(debug) = &modul.debug {
+        aus.push_str(&debug.fuss());
+    }
     aus
 }
 

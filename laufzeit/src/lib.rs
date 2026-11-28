@@ -1180,10 +1180,43 @@ pub extern "C" fn oida_schreib_zeilenende() {
 
 // ------------------------------------------------------------------- Fehler
 
+/// Für den Debugger: Hier kommt jedes Programm vorbei, das wegen eines Fehlers aufhört, nachdem
+/// die Meldung dasteht und bevor es endet. Schaut ein Debugger zu, hält das Programm an dieser
+/// Stelle an (wie an einem Haltepunkt): Dann sieht man noch, wo es steht und was in den
+/// Variablen ist. Ohne Debugger passiert hier nichts.
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub extern "C" fn oida_debug_abbruch() {
+    if debugger_schaut_zu() {
+        // Der Befehl, mit dem auch ein Debugger selbst ein Programm anhält. Er steht hier und
+        // nicht in einer Funktion des Systems, damit im Aufrufstapel nichts Fremdes obenauf liegt.
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            std::arch::asm!("int3");
+        }
+    }
+}
+
+#[cfg(windows)]
+fn debugger_schaut_zu() -> bool {
+    unsafe extern "system" {
+        fn IsDebuggerPresent() -> i32;
+    }
+    unsafe { IsDebuggerPresent() != 0 }
+}
+
+/// Unter Linux steht in `/proc/self/status`, welcher Prozess diesen hier beobachtet (0: keiner).
+#[cfg(not(windows))]
+fn debugger_schaut_zu() -> bool {
+    let Ok(stand) = std::fs::read_to_string("/proc/self/status") else { return false };
+    stand.lines().filter_map(|z| z.strip_prefix("TracerPid:")).any(|pid| pid.trim() != "0")
+}
+
 /// Bricht das Programm mit einer Meldung ab.
 fn abbruch(zeile: i64, meldung: &str) -> ! {
     leeren();
     eprintln!("Heast! Zeile {zeile}: {meldung}");
+    oida_debug_abbruch();
     std::process::exit(1);
 }
 
@@ -1191,6 +1224,7 @@ fn abbruch(zeile: i64, meldung: &str) -> ! {
 fn abbruch_ohne_zeile(meldung: &str) -> ! {
     leeren();
     eprintln!("Heast! {meldung}");
+    oida_debug_abbruch();
     std::process::exit(1);
 }
 
@@ -1198,6 +1232,7 @@ fn abbruch_ohne_zeile(meldung: &str) -> ! {
 fn abbruch_compiler(meldung: &str) -> ! {
     leeren();
     eprintln!("Heast! Des is a Fehler im OIDA-Compiler, ned in deim Programm: {meldung}.");
+    oida_debug_abbruch();
     std::process::exit(70);
 }
 

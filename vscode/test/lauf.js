@@ -85,6 +85,73 @@ async function laufenLassen(befehl) {
     ]);
 }
 
+/**
+ * Hört bei der nächsten Sitzung des Debuggers mit: was er meldet (angehalten, beendet), und
+ * fragt ihn so, wie VS Code es für die Ansicht "Variablen" tut.
+ */
+function debugSitzung() {
+    const meldungen = [];
+    let sitzung;
+    const abo = vscode.debug.registerDebugAdapterTrackerFactory('oida', {
+        createDebugAdapterTracker(s) {
+            sitzung = s;
+            return {
+                onDidSendMessage(m) {
+                    if (m.type === 'event' && ['stopped', 'exited', 'terminated'].includes(m.event)) {
+                        meldungen.push(m);
+                    }
+                },
+            };
+        },
+    });
+    const naechste = (art, ms = 60000) => bis(`Debugger meldet "${art}"`, () => {
+        const i = meldungen.findIndex((m) => m.event === art);
+        return i >= 0 ? meldungen.splice(i, 1)[0] : null;
+    }, ms);
+    let faden = 0;
+    const angehalten = async () => {
+        const halt = await naechste('stopped');
+        faden = halt.body.threadId;
+        const stapel = await sitzung.customRequest('stackTrace', { threadId: faden });
+        return { grund: halt.body.reason, rahmen: stapel.stackFrames };
+    };
+    return {
+        angehalten,
+        async schritt(art) {
+            await sitzung.customRequest(art, { threadId: faden });
+            return angehalten();
+        },
+        /** Die Variablen eines Rahmens (was dort "Locals" heißt). */
+        async variablen(rahmen) {
+            const bereiche = await sitzung.customRequest('scopes', { frameId: rahmen });
+            const lokal = bereiche.scopes.find((b) => b.name.startsWith('Local'));
+            return (await sitzung.customRequest('variables', { variablesReference: lokal.variablesReference })).variables;
+        },
+        async kinder(variable) {
+            assert.ok(variable && variable.variablesReference > 0, 'lässt sich nicht aufklappen');
+            return (await sitzung.customRequest('variables', { variablesReference: variable.variablesReference })).variables;
+        },
+        async wert(ausdruck, rahmen) {
+            return (await sitzung.customRequest('evaluate', { expression: ausdruck, frameId: rahmen, context: 'hover' })).result;
+        },
+        /** Lässt das Programm weiterlaufen (wenn es steht) und gibt zurück, mit welchem Code es aufhört. */
+        async bisZumEnde() {
+            if (faden) {
+                await sitzung.customRequest('continue', { threadId: faden });
+                faden = 0;
+            }
+            return (await naechste('exited')).body.exitCode;
+        },
+        async aufraeumen() {
+            abo.dispose();
+            if (vscode.debug.activeDebugSession) {
+                await vscode.debug.stopDebugging();
+            }
+            await bis('Debugger ist zu', () => !vscode.debug.activeDebugSession);
+        },
+    };
+}
+
 const pruefungen = {
     async 'Erweiterung wird geladen und .oida erkannt'() {
         const dokument = await oeffne(path.join(wurzel, 'beispiele', 'fizzbuzz.oida'));
@@ -498,6 +565,209 @@ const pruefungen = {
         assert.strictEqual(await laufenLassen('oida.starten'), 0);
         assert.ok(fs.existsSync(exe), `${exe} fehlt`);
         assert.ok(!fs.existsSync(path.join(wurzel, 'beispiele', 'fizzbuzz.exe')), 'die .exe liegt im Projektordner');
+    },
+
+    async 'F5 startet mit dem Debugger, Strg+F5 ohne; Haltepunkte gehen in .oida-Dateien'() {
+        const paket = vscode.extensions.getExtension('lelewithheart.oida').packageJSON.contributes;
+        const taste = (befehl) => paket.keybindings.filter((t) => t.command === befehl).map((t) => t.key);
+        assert.deepStrictEqual(taste('oida.debuggen'), ['f5']);
+        assert.deepStrictEqual(taste('oida.starten'), ['ctrl+f5']);
+        assert.deepStrictEqual(paket.breakpoints, [{ language: 'oida' }]);
+        assert.deepStrictEqual(paket.debuggers.map((d) => [d.type, d.languages]), [['oida', ['oida']]]);
+        const befehle = await vscode.commands.getCommands(true);
+        assert.ok(befehle.includes('oida.debuggen'), 'den Befehl oida.debuggen gibt es nicht');
+    },
+
+    async 'Debugger: hält am Haltepunkt, zeigt die Variablen, geht in eine Funktion'() {
+        if (process.platform !== 'win32') {
+            return; // unter Linux nur, wenn lldb installiert ist; das prüft der Compiler-Test
+        }
+        const datei = schreibe('fehlersuche.oida', [
+            'STRUKTUR Punkt',                                   // 1
+            '    x ZOI',
+            '    nam KETTN',
+            'PASST SCHO',
+            '',                                                 // 5
+            'KLASSE Viech',
+            '    nam KETTN',
+            '    haxn ZOI = 4',
+            'PASST SCHO',
+            '',                                                 // 10
+            'FUNKTIAUN dopplt(n ZOI) GIBT ZRUCK ZOI',
+            '    SOG AU aus = n * 2 OIDA',
+            '    GIB ZRUCK aus OIDA',
+            'PASST SCHO',
+            '',                                                 // 15
+            'SOG AU gruaß = "Grüß di" OIDA',
+            'SOG AU zoin = [10, 20, 30] OIDA',
+            'SOG AU p = Punkt(7, "Hansi") OIDA',
+            'SOG AU v = Viech("Bello") OIDA',
+            'SOG AU w = VAZEICHNIS VON KETTN UND ZOI() OIDA',   // 20
+            'w["ans"] = 1 OIDA',
+            'SOG AU vü VIELLEICHT KETTN = NIX OIDA',
+            'SOG AU d = dopplt(21) OIDA',                       // 23: hier der Haltepunkt
+            'SCHREIB(gruaß, zoin, p, v, w, vü, d) OIDA',
+            '',
+        ].join('\n'));
+        const dokument = await oeffne(datei);
+        const exe = path.join(os.tmpdir(), 'oida-vscode', 'fehlersuche-debug.exe');
+        fs.rmSync(exe, { force: true });
+        const halt = new vscode.SourceBreakpoint(new vscode.Location(dokument.uri, new vscode.Position(22, 0)));
+        vscode.debug.addBreakpoints([halt]);
+        const sitzung = debugSitzung();
+        try {
+            assert.strictEqual(await vscode.commands.executeCommand('oida.debuggen'), true, 'der Debugger ist nicht gestartet');
+            assert.ok(fs.existsSync(exe), `${exe} fehlt`);
+            assert.ok(!fs.existsSync(path.join(arbeit, 'fehlersuche.exe')), 'die .exe liegt neben dem Programm');
+
+            // Am Haltepunkt: Zeile 23, im Hauptprogramm.
+            let wo = await sitzung.angehalten();
+            assert.strictEqual(wo.grund, 'breakpoint');
+            assert.strictEqual(wo.rahmen[0].line, 23);
+            assert.strictEqual(wo.rahmen[0].name, 'Hauptprogramm');
+            assert.strictEqual(path.basename(wo.rahmen[0].source.path), 'fehlersuche.oida');
+
+            // Die Variablen, so wie SCHREIB sie zeigt; Listen und Objekte lassen sich aufklappen.
+            let lokal = await sitzung.variablen(wo.rahmen[0].id);
+            const zeig = (liste) => liste.map((x) => `${x.name}: ${x.type} = ${x.value}`);
+            assert.deepStrictEqual(zeig(lokal).slice(0, 6), [
+                'gruaß: KETTN = "Grüß di"',
+                'zoin: LISTN VON ZOI = [10, 20, 30]',
+                'p: Punkt = Punkt(7, "Hansi")',
+                'v: Viech = Viech("Bello", 4)',
+                'w: VAZEICHNIS VON KETTN UND ZOI = {"ans": 1}',
+                'vü: VIELLEICHT KETTN = NIX',
+            ]);
+            const kinder = async (name) => zeig(await sitzung.kinder(lokal.find((x) => x.name === name)));
+            assert.deepStrictEqual(await kinder('zoin'), ['[0]: ZOI = 10', '[1]: ZOI = 20', '[2]: ZOI = 30']);
+            assert.deepStrictEqual(await kinder('p'), ['x: ZOI = 7', 'nam: KETTN = "Hansi"']);
+            assert.deepStrictEqual(await kinder('v'), ['nam: KETTN = "Bello"', 'haxn: ZOI = 4']);
+            assert.deepStrictEqual(await kinder('w'), ['["ans"]: ZOI = 1']);
+            assert.strictEqual(lokal.find((x) => x.name === 'gruaß').variablesReference, 0, 'ein Text hat nichts zum Aufklappen');
+
+            // Mit der Maus über einen Namen: der Wert.
+            assert.strictEqual(await sitzung.wert('v.nam', wo.rahmen[0].id), '"Bello"');
+            assert.strictEqual(await sitzung.wert('zoin[1]', wo.rahmen[0].id), '20');
+
+            // F11: in die Funktion hinein.
+            wo = await sitzung.schritt('stepIn');
+            assert.strictEqual(wo.rahmen[0].name, 'dopplt');
+            assert.strictEqual(wo.rahmen[0].line, 12);
+            assert.strictEqual(wo.rahmen[1].name, 'Hauptprogramm');
+            assert.strictEqual(wo.rahmen[1].line, 23);
+            lokal = await sitzung.variablen(wo.rahmen[0].id);
+            assert.strictEqual(zeig(lokal)[0], 'n: ZOI = 21');
+
+            // F10: eine Zeile weiter; jetzt ist "aus" ausgerechnet.
+            wo = await sitzung.schritt('next');
+            assert.strictEqual(wo.rahmen[0].line, 13);
+            lokal = await sitzung.variablen(wo.rahmen[0].id);
+            assert.deepStrictEqual(zeig(lokal), ['n: ZOI = 21', 'aus: ZOI = 42']);
+
+            // Umschalt+F11: wieder hinaus; F5: weiter bis zum Ende.
+            wo = await sitzung.schritt('stepOut');
+            assert.strictEqual(wo.rahmen[0].name, 'Hauptprogramm');
+            assert.strictEqual(await sitzung.bisZumEnde(), 0);
+        } finally {
+            vscode.debug.removeBreakpoints([halt]);
+            await sitzung.aufraeumen();
+        }
+    },
+
+    async 'Debugger: Das Programm liest im Terminal, bei einem Laufzeitfehler bleibt es stehen'() {
+        if (process.platform !== 'win32') {
+            return;
+        }
+        const datei = schreibe('eingabe.oida', [
+            'BRAUCH programm OIDA',
+            'SOG AU nam = LIES("Wia haaßt? ") OIDA',
+            'WENN nam == "Hansi" DAUN',
+            '    hea_auf(7) OIDA',
+            'PASST SCHO',
+            'SOG AU zoin = [1, 2] OIDA',
+            'SCHREIB(zoin[5]) OIDA',                            // 7: gibt es nicht
+            '',
+        ].join('\n'));
+        await oeffne(datei);
+        let sitzung = debugSitzung();
+        try {
+            assert.strictEqual(await vscode.commands.executeCommand('oida.debuggen'), true);
+            // Das Programm wartet im Terminal auf die Eingabe.
+            const terminal = await bis('Terminal vom Debugger', () => vscode.window.activeTerminal);
+            await warte(1500);
+            terminal.sendText('Hansi');
+            assert.strictEqual(await sitzung.bisZumEnde(), 7);
+        } finally {
+            await sitzung.aufraeumen();
+        }
+        // Mit einer anderen Eingabe greift es neben die Liste: Das Programm hört mit Code 1 auf.
+        sitzung = debugSitzung();
+        try {
+            assert.strictEqual(await vscode.commands.executeCommand('oida.debuggen'), true);
+            await warte(1500);
+            (await bis('Terminal vom Debugger', () => vscode.window.activeTerminal)).sendText('Sepp');
+            // Die Meldung steht schon im Terminal; der Debugger zeigt, wo das Programm steht.
+            const wo = await sitzung.angehalten();
+            const eigene = wo.rahmen.filter((r) => r.source && /\.oida$/.test(r.source.path || ''));
+            assert.strictEqual(eigene[0].name, 'Hauptprogramm');
+            assert.strictEqual(eigene[0].line, 7);
+            const lokal = await sitzung.variablen(eigene[0].id);
+            assert.deepStrictEqual(lokal.map((x) => `${x.name} = ${x.value}`), ['nam = "Sepp"', 'zoin = [1, 2]']);
+            assert.strictEqual(wo.grund, 'exception');
+            // VS Code zeigt von selbst die Zeile im Programm und nicht den Maschinencode der Laufzeit.
+            const aktiv = await bis('VS Code zeigt die Zeile im Programm', () => {
+                const rahmen = vscode.debug.activeStackItem;
+                return rahmen && rahmen.frameId === eigene[0].id ? vscode.window.activeTextEditor : null;
+            });
+            assert.strictEqual(path.basename(aktiv.document.fileName), 'eingabe.oida');
+            assert.strictEqual(await sitzung.bisZumEnde(), 1);
+        } finally {
+            await sitzung.aufraeumen();
+        }
+    },
+
+    async 'Debugger: launch.json gibt dem Programm Argumente, Ordner und Umgebung mit'() {
+        if (process.platform !== 'win32') {
+            return;
+        }
+        const datei = schreibe('mitgabe.oida', [
+            'BRAUCH programm OIDA',
+            'BRAUCH dateien OIDA',
+            'SOG AU a = argumente() OIDA',
+            'SOG AU wos = umgebung("OIDA_PROBE") ODA HOID "nix" OIDA',
+            'SOG AU gschriebn = schreib_datei("mitgabe.txt", a[0] + " " + a[1] + " " + wos) OIDA',
+            'hea_auf(LÄNGN(a)) OIDA',
+            '',
+        ].join('\n'));
+        const ordner = fs.mkdtempSync(path.join(arbeit, 'ordner-'));
+        const sitzung = debugSitzung();
+        try {
+            const gestartet = await vscode.debug.startDebugging(undefined, {
+                type: 'oida',
+                request: 'launch',
+                name: 'mit Mitgabe',
+                program: datei,
+                args: ['ans', 'zwa drei'],
+                cwd: ordner,
+                env: { OIDA_PROBE: 'jo' },
+                console: 'internalConsole',
+            });
+            assert.strictEqual(gestartet, true);
+            assert.strictEqual(await sitzung.bisZumEnde(), 2);
+            // Die Datei liegt in dem Ordner, der bei "cwd" steht, nicht neben dem Programm.
+            assert.strictEqual(fs.readFileSync(path.join(ordner, 'mitgabe.txt'), 'utf8'), 'ans zwa drei jo');
+        } finally {
+            await sitzung.aufraeumen();
+        }
+    },
+
+    async 'Debugger: Ein Programm mit Fehler wird nicht gestartet'() {
+        if (process.platform !== 'win32') {
+            return;
+        }
+        await oeffne(path.join(wurzel, 'uebersetzer', 'tests', 'fehler', 'falscher_typ.oida'));
+        assert.strictEqual(await vscode.commands.executeCommand('oida.debuggen'), false);
+        assert.strictEqual(vscode.debug.activeDebugSession, undefined);
     },
 
     async 'Ein Programm, das abbricht, meldet Code 1'() {

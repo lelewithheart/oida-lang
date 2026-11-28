@@ -1229,3 +1229,257 @@ fn im_gewoehnlichen_programm_laufen_die_tests_nicht() {
     assert!(drin("des Hauptprogramm rennt beim Testn ned"));
     assert!(!drin("Summe von drei Zoin") && !drin("erwoat: schnitt"), "die Tests stecken im fertigen Programm");
 }
+
+// ------------------------------------------------------------ Debugger (--debug)
+
+/// Mit `--debug` übersetzt, tut jedes Programm genau dasselbe wie sonst und gibt auch alles
+/// wieder frei. Das prüft nebenbei, dass clang die Angaben für den Debugger zu jedem Stück der
+/// Sprache annimmt (fehlt bei einem Aufruf die Zeile, lehnt es das ganze Programm ab).
+#[test]
+fn mit_debug_laufen_alle_programme_wie_sonst() {
+    let arbeit = arbeitsordner("debug-programme");
+    let mut quellen = oida_dateien(&wurzel().join("beispiele"));
+    quellen.extend(oida_dateien(&tests().join("programme")));
+    for quelle in quellen {
+        let exe = arbeit.join(format!("{}.exe", name(&quelle)));
+        uebersetze(&quelle, &exe, &["--debug"]);
+        let lauf = befehl(&exe, Some(&quelle)).env("OIDA_TEXTE_PRUEFEN", "1").output().unwrap();
+        assert!(lauf.status.success(), "{}:\n{}", quelle.display(), text(&lauf.stderr));
+        assert_eq!(text(&lauf.stdout), lies(&quelle.with_extension("erwartet")), "{}", quelle.display());
+        assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n", "{}", quelle.display());
+    }
+    // Auch die Programme, die mit einer Meldung aufhören: Ohne Debugger hält sie nichts an.
+    for quelle in oida_dateien(&tests().join("laufzeitfehler")) {
+        let exe = arbeit.join(format!("{}.exe", name(&quelle)));
+        uebersetze(&quelle, &exe, &["--debug"]);
+        let lauf = befehl(&exe, Some(&quelle)).output().unwrap();
+        assert_eq!(lauf.status.code(), Some(1), "{}", quelle.display());
+        assert_eq!(text(&lauf.stdout), lies(&quelle.with_extension("erwartet")), "{}", quelle.display());
+        assert_eq!(text(&lauf.stderr), lies(&quelle.with_extension("fehler")), "{}", quelle.display());
+    }
+}
+
+/// Was der Debugger braucht, steckt nur mit `--debug` im Programm.
+#[test]
+fn nur_mit_debug_stehen_zeilen_und_namen_im_programm() {
+    let arbeit = arbeitsordner("debug-inhalt");
+    let quelle = arbeit.join("schau.oida");
+    fs::copy(tests().join("debug").join("schau.oida"), &quelle).unwrap();
+    let drin = |exe: &Path, gesucht: &str| {
+        let bytes = fs::read(exe).unwrap();
+        bytes.windows(gesucht.len()).any(|fenster| fenster == gesucht.as_bytes())
+    };
+    let gewoehnlich = arbeit.join("gewoehnlich.exe");
+    uebersetze(&quelle, &gewoehnlich, &["--ohne-optimierung"]);
+    // Mit --debug, und nur mit dem Namen der Datei aufgerufen (so wie man es im Terminal tippt).
+    let debug = arbeit.join("debug.exe");
+    let lauf = oida().current_dir(&arbeit).args(["schau.oida", "--debug", "--ir", "-o", "debug.exe"]).output().unwrap();
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    for gesucht in ["schau.oida", "Hauptprogramm", "bis_wohin", "LISTN VON Punkt", "oida_auf oida_text"] {
+        assert!(drin(&debug, gesucht), "mit --debug fehlt im Programm: {gesucht}");
+        assert!(!drin(&gewoehnlich, gesucht), "ohne --debug steht im Programm: {gesucht}");
+    }
+    // Im IR: jede Funktion des Programms, aber keine aus der Bibliothek (dort hält der Debugger nicht).
+    let ir = lies(&quelle.with_extension("ll"));
+    for name in ["Hauptprogramm", "teil", "z\\C3\\B6h", "Viech.sog", "FUNKTIAUN aus Zeile 72"] {
+        assert_eq!(ir.matches(&format!("!DISubprogram(name: \"{name}\"")).count(), 1, "{name}");
+    }
+    assert!(!ir.contains("!DISubprogram(name: \"summe\""), "eine Funktion der Bibliothek hat Angaben für den Debugger");
+    assert!(ir.contains("!DILocalVariable(name: \"bis_wohin\", arg: 1,"));
+    assert!(ir.contains("!DILocalVariable(name: \"quadrat\","));
+    // Der Ordner der Datei steht ganz ausgeschrieben da: So findet der Debugger sie von überall.
+    let ordner = fs::canonicalize(&arbeit).unwrap();
+    let ordner = ordner.to_string_lossy().trim_start_matches("\\\\?\\").replace('\\', "\\5C");
+    assert!(ir.contains(&format!("!DIFile(filename: \"schau.oida\", directory: \"{ordner}\")")), "{ordner}");
+}
+
+/// `oida --debugger` sagt, wo `lldb-dap` liegt; `OIDA_LLDB_DAP` geht vor allem anderen.
+#[test]
+fn oida_sagt_wo_der_debugger_liegt() {
+    let arbeit = arbeitsordner("debugger-finden");
+    let irgendwas = arbeit.join("mei-lldb-dap");
+    fs::write(&irgendwas, "").unwrap();
+    let lauf = oida().arg("--debugger").env("OIDA_LLDB_DAP", &irgendwas).output().unwrap();
+    assert_eq!(lauf.status.code(), Some(0), "{}", text(&lauf.stderr));
+    assert_eq!(text(&lauf.stdout).trim_end(), irgendwas.display().to_string());
+    let lauf = oida().arg("--debugger").env("OIDA_LLDB_DAP", arbeit.join("gibtsned")).output().unwrap();
+    assert_eq!(lauf.status.code(), Some(2));
+    assert!(text(&lauf.stderr).starts_with("Heast! OIDA_LLDB_DAP zagt auf "), "{}", text(&lauf.stderr));
+    assert!(text(&lauf.stderr).trim_end().ends_with("gibtsned, oba do is nix."), "{}", text(&lauf.stderr));
+    // Ohne Debugger am Rechner: eine Meldung, die sagt, woher man ihn bekommt.
+    let lauf = oida().arg("--debugger").env_remove("OIDA_LLDB_DAP").env("OIDA_CLANG", &irgendwas).env("PATH", &arbeit).output().unwrap();
+    assert_eq!(lauf.status.code(), Some(2));
+    assert!(text(&lauf.stderr).starts_with("Heast! I find kan Debugger (lldb-dap"), "{}", text(&lauf.stderr));
+}
+
+/// Das Programm `lldb` zum Debugger, den `oida --debugger` findet (liegt daneben).
+fn lldb() -> Option<PathBuf> {
+    let lauf = oida().arg("--debugger").output().unwrap();
+    if !lauf.status.success() {
+        return None;
+    }
+    let dap = PathBuf::from(text(&lauf.stdout).trim_end());
+    let name = dap.file_name()?.to_string_lossy().replace("lldb-dap", "lldb");
+    Some(dap.with_file_name(name)).filter(|pfad| pfad.is_file())
+}
+
+/// Lässt `lldb` ein Programm mit diesen Befehlen durchgehen und gibt zurück, was es dabei
+/// schreibt. Selten (einmal in rund hundert Läufen beobachtet) bleibt lldb unter Windows mitten
+/// im Lauf hängen; dann wird es nach einer Minute beendet und der Lauf wiederholt, damit die
+/// Tests nie stehen bleiben. Hängt es dreimal hintereinander, ist das ein Fehler.
+fn lldb_lauf(lldb: &Path, befehle: &[String], exe: &Path, arbeit: &Path) -> String {
+    use std::io::Read;
+    for _ in 0..3 {
+        let mut befehl = Command::new(lldb);
+        for b in befehle {
+            befehl.arg("-o").arg(b);
+        }
+        let mut kind = befehl
+            .arg(exe)
+            .current_dir(arbeit)
+            .env("OIDA_SOMEN", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap_or_else(|e| panic!("{}: {e}", lldb.display()));
+        // Beide Ausgaben nebenher lesen, sonst bleibt lldb stehen, sobald eine Leitung voll ist.
+        let mut aus = kind.stdout.take().unwrap();
+        let mut fehler = kind.stderr.take().unwrap();
+        let leser = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = aus.read_to_end(&mut bytes);
+            bytes
+        });
+        let fehler_leser = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = fehler.read_to_end(&mut bytes);
+            bytes
+        });
+        let ende = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let fertig = loop {
+            if kind.try_wait().unwrap().is_some() {
+                break true;
+            }
+            if std::time::Instant::now() > ende {
+                // Mit dem Debugger endet auch das Programm, das er gestartet hat.
+                let _ = kind.kill();
+                let _ = kind.wait();
+                break false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        let ausgabe = String::from_utf8_lossy(&leser.join().unwrap()).replace("\r\n", "\n");
+        let _ = fehler_leser.join();
+        if fertig {
+            return ausgabe;
+        }
+        eprintln!("lldb ist hängen geblieben, noch ein Versuch. Bis dahin:\n{ausgabe}");
+    }
+    panic!("lldb ist dreimal hintereinander hängen geblieben");
+}
+
+/// Ein Programm im echten Debugger: Er hält an den Zeilen des Programms, kennt die Funktionen
+/// beim Namen und zeigt die Variablen so, wie `SCHREIB` sie ausgibt (dafür sorgt
+/// `vscode/oida_lldb.py`). Am Ende greift das Programm neben eine Liste: Auch dort hält er an.
+///
+/// Unter Windows ist `lldb` bei llvm-mingw dabei. Wo es keines gibt, fällt der Test aus.
+#[test]
+fn debugger_haelt_an_und_zeigt_die_variablen() {
+    let Some(lldb) = lldb() else {
+        assert!(!cfg!(windows), "kein lldb gefunden (bei llvm-mingw liegt es neben clang)");
+        eprintln!("ausgelassen: auf diesem Rechner gibt es kein lldb");
+        return;
+    };
+    let arbeit = arbeitsordner("debugger");
+    let quelle = arbeit.join("schau.oida");
+    fs::copy(tests().join("debug").join("schau.oida"), &quelle).unwrap();
+    let exe = arbeit.join("schau.exe");
+    uebersetze(&quelle, &exe, &["--debug"]);
+    let formen = wurzel().join("vscode").join("oida_lldb.py");
+    let befehle = [
+        format!("command script import \"{}\"", formen.display().to_string().replace('\\', "/")),
+        "breakpoint set -f schau.oida -l 23".to_string(),         // in der Methode Viech.sog
+        "breakpoint set -o true -f schau.oida -l 43".to_string(), // in der Schleife von zöh, nur einmal
+        "breakpoint set -f schau.oida -l 45".to_string(),         // nach der Schleife
+        "breakpoint set -f schau.oida -l 75".to_string(),         // im Hauptprogramm, wenn alles angelegt ist
+        "run".to_string(),
+        "frame variable".to_string(),
+        "continue".to_string(),
+        "frame variable".to_string(),
+        "thread step-over".to_string(),
+        "frame variable".to_string(), // wieder am Kopf der Schleife: quadrat gilt nur in ihrem Rumpf
+        "continue".to_string(),
+        "frame variable".to_string(), // i und quadrat gibt es nach der Schleife nicht mehr
+        "continue".to_string(),
+        "frame variable".to_string(),
+        "frame variable v.nam h.nam h.brav zoin[2] punkte[1].nam p.f vz.wert schlecht.fehla".to_string(), // hinein
+        "breakpoint set -f schau.oida -l 72".to_string(), // die Funktion ohne Namen
+        "continue".to_string(),
+        "frame variable".to_string(),
+        "thread step-out".to_string(),
+        "continue".to_string(), // bis zum Griff neben die Liste
+        "thread backtrace".to_string(),
+        "continue".to_string(),
+    ];
+    let ausgabe = lldb_lauf(&lldb, &befehle, &exe, &arbeit);
+
+    // Aus dem, was lldb schreibt, bleibt, was nicht von Lauf zu Lauf anders ist: wo es anhält
+    // (ohne Adressen), die Variablen und das Ende.
+    let mut gesehen = String::new();
+    for zeile in ausgabe.lines() {
+        let z = zeile.trim_start_matches(['*', ' ']);
+        if let Some(grund) = z.strip_prefix("thread #1, stop reason = ") {
+            // Unter Windows eine "Exception", unter Linux ein Signal: der Befehl aus oida_debug_abbruch.
+            let grund = if grund.starts_with("Exception 0x80000003") || grund.starts_with("signal SIGTRAP") { "Laufzeitfehler" } else { grund };
+            gesehen += &format!("halt: {grund}\n");
+        } else if z.starts_with("frame #") && z.contains(".oida:") {
+            gesehen += &format!("  wo: {}\n", z.split_once('`').map_or(z, |(_, hinten)| hinten));
+        } else if zeile.starts_with('(') && !zeile.starts_with("(lldb)") {
+            // Eine Funktion als Wert ist eine Adresse; die ist jedes Mal eine andere.
+            let wert = match zeile.split_once(" = 0x") {
+                Some((vorne, _)) => format!("{vorne} = 0x..."),
+                None => zeile.to_string(),
+            };
+            gesehen += &format!("{wert}\n");
+        } else if let Some(ende) = z.strip_prefix("Process ").and_then(|rest| rest.split_once(" exited with status = ")) {
+            gesehen += &format!("ende: {}\n", ende.1.split(' ').next().unwrap_or(""));
+        }
+    }
+    let erwartet = lies(&tests().join("debug").join("schau.erwartet"));
+    assert_eq!(gesehen, erwartet, "\n--- gesehen ---\n{gesehen}\n--- alles von lldb ---\n{ausgabe}");
+}
+
+/// Auch eine Funktion, die `NEBNBEI` in einem eigenen Thread läuft, hält an ihrem Haltepunkt.
+#[test]
+fn debugger_haelt_auch_in_einem_thread() {
+    let Some(lldb) = lldb() else {
+        assert!(!cfg!(windows), "kein lldb gefunden (bei llvm-mingw liegt es neben clang)");
+        eprintln!("ausgelassen: auf diesem Rechner gibt es kein lldb");
+        return;
+    };
+    let arbeit = arbeitsordner("debugger-thread");
+    let quelle = arbeit.join("faden.oida");
+    fs::write(
+        &quelle,
+        "BRAUCH nebnbei OIDA\n\
+         FUNKTIAUN rechne(von_wo ZOI, bis_wo ZOI) GIBT ZRUCK ZOI\n    \
+             SOG AU gsamt = von_wo + bis_wo OIDA\n    \
+             GIB ZRUCK gsamt OIDA\n\
+         PASST SCHO\n\
+         SOG AU a = NEBNBEI rechne(1, 100) OIDA\n\
+         SOG AU ergebnis = WOAT AUF a OIDA\n\
+         SCHREIB(ergebnis) OIDA\n",
+    )
+    .unwrap();
+    let exe = arbeit.join("faden.exe");
+    uebersetze(&quelle, &exe, &["--debug"]);
+    let befehle = ["breakpoint set -f faden.oida -l 4", "run", "frame variable", "continue"].map(String::from);
+    let ausgabe = lldb_lauf(&lldb, &befehle, &exe, &arbeit);
+    // Nicht im ersten Thread (dort wartet das Hauptprogramm), und mit den Werten, die mitgegeben wurden.
+    let halt = ausgabe.lines().find(|z| z.contains("stop reason = breakpoint")).unwrap_or_else(|| panic!("hält nicht an:\n{ausgabe}"));
+    assert!(!halt.contains("thread #1,"), "{halt}");
+    assert!(ausgabe.contains("`rechne(von_wo=1, bis_wo=100) at faden.oida:4"), "{ausgabe}");
+    assert!(ausgabe.contains("(ZOI) gsamt = 101"), "{ausgabe}");
+    assert!(ausgabe.contains("exited with status = 0"), "{ausgabe}");
+}

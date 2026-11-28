@@ -6,7 +6,8 @@ Damit schreibt und startet man [OIDA](https://github.com/lelewithheart)-Programm
 
 - **Einfärben** von `.oida`-Dateien: Wörter der Sprache, Typen (auch eigene Strukturen und Klassen), Funktionen und Methoden, Variablen, Felder, Zahlen, Texte, Kommentare.
 - **Fehler beim Tippen**: rot unterstrichen, mit der Meldung vom Compiler (`Heast, wo is des OIDA?`).
-- **Starten mit F5** (oder dem Pfeil rechts oben): übersetzt das Programm und lässt es unten im Terminal laufen.
+- **Debugger mit F5**: übersetzt das Programm (`oida --debug`) und startet es unter dem Debugger `lldb`. Es hält an den Haltepunkten (links neben die Zeilennummer klicken oder F9), geht Zeile für Zeile weiter (F10, F11, Umschalt+F11) und zeigt die Variablen so, wie `SCHREIB` sie ausgibt; Listen, Verzeichnisse, Strukturen und Objekte lassen sich aufklappen. Hört das Programm wegen eines Fehlers auf (durch null, neben die Liste gegriffen), bleibt es an der Zeile stehen. Das Programm schreibt und liest dabei unten im Terminal.
+- **Starten mit Strg+F5** (oder dem Pfeil rechts oben): übersetzt das Programm und lässt es unten im Terminal laufen, ohne Debugger.
 - **Übersetzen mit Strg+Umschalt+B**: legt die `.exe` neben die `.oida`-Datei.
 - **Tests mit Strg+Umschalt+T**: lässt die `TESTFOI`-Blöcke der Datei laufen (`oida test`) und zeigt unten, welche passen.
 - **Vorschläge** für die Wörter der Sprache und **Schnipsel** (`wenn`, `wennsunst`, `solong`, `fia`, `fiajede`, `struktur`, `funktiaun`, `sogau`, `schreib`).
@@ -23,7 +24,8 @@ Wer in `woerterbuch.txt` ein Wort ändert und speichert, sieht es sofort im Edit
 
 | Befehl                                   | Taste              |
 |------------------------------------------|--------------------|
-| OIDA: Programm starten                   | F5                 |
+| OIDA: Programm mit dem Debugger starten  | F5                 |
+| OIDA: Programm starten                   | Strg+F5            |
 | OIDA: Programm übersetzen (.exe erzeugen)| Strg+Umschalt+B    |
 | OIDA: Tests laufen lassen (TESTFOI)      | Strg+Umschalt+T    |
 | OIDA: Wörterbuch öffnen                  |                    |
@@ -38,6 +40,47 @@ Wer in `woerterbuch.txt` ein Wort ändert und speichert, sieht es sofort im Edit
 
 Die `oida.exe` wird in dieser Reihenfolge gesucht: Einstellung `oida.compiler`, im geöffneten Ordner
 unter `target\release` und `target\debug`, dort, wo sie beim Bauen der Erweiterung lag, im `PATH`.
+
+## Der Debugger
+
+Der Debugger ist `lldb` aus LLVM; VS Code redet mit ihm über das Programm `lldb-dap`. Wo es liegt,
+fragt die Erweiterung den Compiler (`oida --debugger`): neben `clang` (bei llvm-mingw ist es
+dabei), sonst im `PATH`; die Umgebungsvariable `OIDA_LLDB_DAP` geht vor. Findet sich keines,
+startet F5 das Programm ohne Debugger und sagt das einmal dazu.
+
+Bei F5 wird die Datei mit `oida --debug` in den Temp-Ordner übersetzt (neben die `.oida`-Datei
+kommt nichts) und unter dem Debugger gestartet. Die Datei `oida_lldb.py` aus der Erweiterung
+sagt ihm, wie Texte, Listen, Verzeichnisse und Objekte von OIDA aussehen.
+
+Wer dem Programm etwas mitgeben oder es in einem anderen Ordner laufen lassen will, legt eine
+`.vscode/launch.json` an (im Bereich "Ausführen und Debuggen": "launch.json-Datei erstellen"):
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "oida",
+      "request": "launch",
+      "name": "OIDA: de Datei, de grod offn is",
+      "program": "${file}",
+      "args": ["ans", "zwa"],
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
+```
+
+| Angabe    | Bedeutung                                                                                  |
+|-----------|--------------------------------------------------------------------------------------------|
+| `program` | die `.oida`-Datei (`${file}`: die gerade offene)                                           |
+| `args`    | was dem Programm mitgegeben wird (im Programm: `argumente()` aus `BRAUCH programm`)        |
+| `cwd`     | der Ordner, in dem es läuft; ohne Angabe der Ordner der Datei                              |
+| `env`     | Umgebungsvariablen für das Programm                                                        |
+| `console` | `integratedTerminal` (ohne Angabe), `internalConsole` (kann nichts lesen), `externalTerminal` |
+
+Was der Debugger kann und was noch nicht, steht in der README des Projekts unter
+"Fehler suchen mit dem Debugger". Ausprobiert ist er nur unter Windows.
 
 ## Bauen und installieren
 
@@ -60,4 +103,4 @@ powershell -ExecutionPolicy Bypass -File vscode\testen.ps1
 ```
 
 Es geht kurz ein eigenes VS-Code-Fenster auf, in dem die Prüfungen aus `test\lauf.js` laufen
-(Fehler, Farben, Vorschläge, Starten). Mit `-Vsix` wird die fertig gepackte Erweiterung getestet.
+(Fehler, Farben, Vorschläge, Starten, Debugger). Mit `-Vsix` wird die fertig gepackte Erweiterung getestet.

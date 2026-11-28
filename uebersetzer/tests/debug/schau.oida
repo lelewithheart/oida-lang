@@ -1,0 +1,77 @@
+# Für den Test mit dem Debugger: von jedem Typ eine Variable, dazu eine Funktion, eine Methode,
+# eine Funktion als Wert und am Ende ein Griff neben die Liste. Die Zeilennummern stehen im Test
+# (uebersetzer/tests/ende_zu_ende.rs); wer hier Zeilen verschiebt, muss sie dort nachziehen.
+BRAUCH listen OIDA
+
+AUFZÖHLUNG Foab
+    ROT, GRÜN, BLAU
+PASST SCHO
+
+STRUKTUR Punkt
+    x KOMMAZOI
+    do JONA
+    nam KETTN
+    f Foab
+PASST SCHO
+
+KLASSE Viech
+    nam KETTN
+    haxn ZOI = 4
+    wo VIELLEICHT Punkt = NIX
+
+    FUNKTIAUN sog(wia_oft ZOI) GIBT ZRUCK KETTN
+        SOG AU aus = MEI.nam OIDA
+        GIB ZRUCK aus OIDA
+    PASST SCHO
+PASST SCHO
+
+KLASSE Hund ERBT VON Viech
+    brav JONA = WOAHR
+PASST SCHO
+
+FUNKTIAUN teil(a ZOI, b ZOI) GIBT ZRUCK ZOI ODA FEHLA
+    WENN b == 0 DAUN
+        GIB ZRUCK FEHLA("Durch nix geht ned") OIDA
+    PASST SCHO
+    GIB ZRUCK a / b OIDA
+PASST SCHO
+
+FUNKTIAUN zöh(bis_wohin ZOI) GIBT ZRUCK ZOI
+    SOG AU gsamt = 0 OIDA
+    FIA i VON 1 BIS bis_wohin TUA
+        SOG AU quadrat = i * i OIDA
+        gsamt = gsamt + quadrat OIDA
+    PASST SCHO
+    GIB ZRUCK gsamt OIDA
+PASST SCHO
+
+SOG AU zoi_ = 42 OIDA
+SOG AU komma = 2.5 OIDA
+SOG AU jo = WOAHR OIDA
+SOG AU gruaß = "Grüß di, \"Oida\"" OIDA
+SOG AU laar = "" OIDA
+SOG AU f = Foab.GRÜN OIDA
+SOG AU p = Punkt(1.5, WOAHR, "Hansi", f) OIDA
+SOG AU v = Viech("Bello") OIDA
+SOG AU h Viech = Hund("Rex") OIDA
+SOG AU vz VIELLEICHT ZOI = 5 OIDA
+SOG AU vn VIELLEICHT ZOI = NIX OIDA
+SOG AU vk VIELLEICHT KETTN = NIX OIDA
+SOG AU vt VIELLEICHT KETTN = "do" OIDA
+SOG AU zoin = [10, 20] OIDA
+HAU EINE(zoin, 30) OIDA
+SOG AU punkte = [p, Punkt(0.5, FOISCH, "Sepp", Foab.ROT)] OIDA
+SOG AU w = VAZEICHNIS VON KETTN UND ZOI() OIDA
+w["ans"] = 1 OIDA
+w["zwa"] = 2 OIDA
+SOG AU nummern = VAZEICHNIS VON ZOI UND KETTN() OIDA
+nummern[7] = "siebn" OIDA
+SOG AU guat = teil(6, 3) OIDA
+SOG AU schlecht = teil(1, 0) OIDA
+SOG AU mal = 3 OIDA
+SOG AU dreifoch = FUNKTIAUN(n ZOI) => n * mal OIDA
+SOG AU gsogt = v.sog(2) OIDA
+SOG AU gsamt = zöh(3) OIDA
+SCHREIB(zoi_, komma, jo, gruaß, laar, f, p, v, h, vz, vn, vk, vt) OIDA
+SCHREIB(zoin, punkte, w, nummern, dreifoch(2), gsogt, gsamt, summe(zoin)) OIDA
+SCHREIB(zoin[zoi_]) OIDA

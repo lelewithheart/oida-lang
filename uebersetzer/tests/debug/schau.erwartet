@@ -1,0 +1,63 @@
+halt: breakpoint 1.1
+  wo: Viech.sog(SÖWA=Viech("Bello", 4, NIX), wia_oft=2) at schau.oida:23:9
+(Viech) SÖWA = Viech("Bello", 4, NIX)
+(ZOI) wia_oft = 2
+(KETTN) aus = NIX
+halt: one-shot breakpoint 2
+  wo: zöh(bis_wohin=3) at schau.oida:43:9
+(ZOI) bis_wohin = 3
+(ZOI) gsamt = 0
+(ZOI) i = 1
+(ZOI) quadrat = 1
+halt: step over
+  wo: zöh(bis_wohin=3) at schau.oida:41:5
+(ZOI) bis_wohin = 3
+(ZOI) gsamt = 1
+(ZOI) i = 1
+halt: breakpoint 3.1
+  wo: zöh(bis_wohin=3) at schau.oida:45:5
+(ZOI) bis_wohin = 3
+(ZOI) gsamt = 14
+halt: breakpoint 4.1
+  wo: Hauptprogramm at schau.oida:75:1
+(ZOI) zoi_ = 42
+(KOMMAZOI) komma = 2.5
+(JONA) jo = WOAHR
+(KETTN) gruaß = "Grüß di, \"Oida\""
+(KETTN) laar = ""
+(Foab) f = GRÜN
+(Punkt) p = Punkt(1.5, WOAHR, "Hansi", GRÜN)
+(Viech) v = Viech("Bello", 4, NIX)
+(Viech) h = Hund("Rex", 4, NIX, WOAHR)
+(VIELLEICHT ZOI) vz = 5
+(VIELLEICHT ZOI) vn = NIX
+(VIELLEICHT KETTN) vk = NIX
+(VIELLEICHT KETTN) vt = "do"
+(LISTN VON ZOI) zoin = [10, 20, 30]
+(LISTN VON Punkt) punkte = [Punkt(1.5, WOAHR, "Hansi", GRÜN), Punkt(0.5, FOISCH, "Sepp", ROT)]
+(VAZEICHNIS VON KETTN UND ZOI) w = {"ans": 1, "zwa": 2}
+(VAZEICHNIS VON ZOI UND KETTN) nummern = {7: "siebn"}
+(ZOI ODA FEHLA) guat = 2
+(ZOI ODA FEHLA) schlecht = FEHLA("Durch nix geht ned")
+(ZOI) mal = 3
+(FUNKTIAUN(ZOI) GIBT ZRUCK ZOI) dreifoch = 0x...
+(KETTN) gsogt = "Bello"
+(ZOI) gsamt = 14
+(KETTN) v.nam = "Bello"
+(KETTN) h.nam = "Rex"
+(JONA) h.brav = WOAHR
+(ZOI) zoin[2] = 30
+(KETTN) punkte[1].nam = "Sepp"
+(Foab) p.f = GRÜN
+(ZOI) vz.wert = 5
+(FEHLA) schlecht.fehla = "Durch nix geht ned"
+halt: breakpoint 5.1
+  wo: FUNKTIAUN aus Zeile 72(n=2) at schau.oida:72:36
+(ZOI) n = 2
+(ZOI) mal = 3
+halt: step out
+  wo: Hauptprogramm at schau.oida:76:1
+halt: Laufzeitfehler
+halt: Laufzeitfehler
+  wo: Hauptprogramm at schau.oida:77:1
+ende: 1

@@ -20,6 +20,8 @@ Optionen:
   --renn                  des Programm noch'm Übersetzn glei startn
   --ir                    des LLVM-IR ois .ll-Datei danebn speichern
   --ohne-optimierung      schnölla übersetzn, dafia a langsamers Programm
+  --debug                 fia'n Debugger übersetzn: mit Zeilen, Nomen und Variablen drin und
+                          ohne Optimierung (in VS Code mocht des F5 von söwa)
   --mit-zoinprüfung       beim Rechnen prüfn, ob a gaunze Zoi z'groß wird (mehr ois 64 Bit),
                           und daun mit ana Mödung aufhean; kost beim Rechnen Zeit
   --woerterbuch <datei>   des Wörterbuch nehma
@@ -44,6 +46,8 @@ Fia Editoren (so redt de VS-Code-Erweiterung mit'm Compiler):
                           (de Datei sogt nur, wo des Programm liegt, fia BRAUCH)
   --editor-dateien <ordner>
                           Grammatik, Einrückregln und Schnipsel fia VS Code erzeugn
+  --debugger              sogn, wo da Debugger liegt (lldb-dap, des Programm, üba des a Editor
+                          mit'm Debugger redt)
 ";
 
 struct Optionen {
@@ -53,6 +57,8 @@ struct Optionen {
     ir: bool,
     optimieren: bool,
     zoin_pruefen: bool,
+    /// `--debug`: für den Debugger übersetzen.
+    debug: bool,
     woerterbuch: Option<PathBuf>,
     woerter: bool,
     editor: bool,
@@ -67,6 +73,7 @@ fn optionen_lesen(argumente: &[String]) -> Result<Optionen, String> {
         ir: false,
         optimieren: true,
         zoin_pruefen: false,
+        debug: false,
         woerterbuch: None,
         woerter: false,
         editor: false,
@@ -86,6 +93,7 @@ fn optionen_lesen(argumente: &[String]) -> Result<Optionen, String> {
             "--ir" => o.ir = true,
             "--ohne-optimierung" => o.optimieren = false,
             "--mit-zoinprüfung" | "--mit-zoinpruefung" => o.zoin_pruefen = true,
+            "--debug" => o.debug = true,
             "--woerter" => o.woerter = true,
             "--editor" => o.editor = true,
             "--editor-dateien" => o.editor_dateien = Some(wert("--editor-dateien")?),
@@ -126,6 +134,11 @@ fn hauptprogramm() -> Result<ExitCode, String> {
         return Ok(ExitCode::from(u8::from(!alles_passt)));
     }
     // oida hol ...: ein Paket holen (siehe pakete.rs).
+    // oida --debugger: wo liegt lldb-dap? (Das fragt die VS-Code-Erweiterung vor F5.)
+    if argumente[0] == "--debugger" {
+        println!("{}", treiber::finde_debugger()?.display());
+        return Ok(ExitCode::SUCCESS);
+    }
     if argumente[0] == "hol" {
         oida_uebersetzer::pakete::hol(&argumente[1..])?;
         return Ok(ExitCode::SUCCESS);
@@ -164,7 +177,11 @@ fn hauptprogramm() -> Result<ExitCode, String> {
     let quelltext = String::from_utf8(bytes)
         .map_err(|_| format!("{name} is ka UTF-8. Speicher de Datei im Editor ois UTF-8 o."))?;
 
-    let (quellen, ergebnis) = treiber::uebersetze(Some(&datei), &quelltext, &wb);
+    let (quellen, ergebnis) = if optionen.debug {
+        treiber::uebersetze_debug(Some(&datei), &quelltext, &wb)
+    } else {
+        treiber::uebersetze(Some(&datei), &quelltext, &wb)
+    };
     let ir = match ergebnis {
         Ok(ir) => ir,
         Err(fehler) => {
@@ -188,7 +205,11 @@ fn hauptprogramm() -> Result<ExitCode, String> {
     if ausgabe == datei {
         return Err(format!("Des Programm tät genauso haaßn wia de Datei {name}. Gib mit -o an aundan Nom au."));
     }
-    treiber::baue_exe(&ir, &ausgabe, optionen.optimieren)?;
+    if optionen.debug {
+        treiber::baue_exe_debug(&ir, &ausgabe)?;
+    } else {
+        treiber::baue_exe(&ir, &ausgabe, optionen.optimieren)?;
+    }
 
     if optionen.renn {
         return starten(&ausgabe);

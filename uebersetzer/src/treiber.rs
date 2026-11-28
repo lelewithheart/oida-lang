@@ -460,6 +460,31 @@ pub fn uebersetze(pfad: Option<&Path>, quelltext: &str, wb: &Woerterbuch) -> (Ve
     (quellen, ir)
 }
 
+/// Wie [`uebersetze`], aber für den Debugger (`oida --debug`): Im IR steht dann auch, welcher
+/// Befehl zu welcher Zeile gehört und wie die Variablen heißen (siehe [`crate::debug`]).
+pub fn uebersetze_debug(pfad: Option<&Path>, quelltext: &str, wb: &Woerterbuch) -> (Vec<Quelle>, Result<String, Vec<Fehler>>) {
+    let (quellen, programm) = lade(pfad, quelltext, wb);
+    let ablagen: Vec<crate::debug::Ablage> = quellen.iter().map(ablage).collect();
+    let ir = programm.and_then(|mut programm| {
+        typen::pruefen(&mut programm, wb)?;
+        Ok(irgen::erzeugen_debug(&programm, wb, &ablagen))
+    });
+    (quellen, ir)
+}
+
+/// Wo eine Datei des Programms liegt: ihr Name und ihr Ordner, beide ganz ausgeschrieben, damit
+/// der Debugger sie findet, egal von wo er gestartet wird. Was es nicht als Datei gibt (die
+/// eingebaute Bibliothek, ein Programm von der Eingabe), hat keine Ablage.
+fn ablage(quelle: &Quelle) -> crate::debug::Ablage {
+    let pfad = std::path::absolute(&quelle.name).ok()?;
+    if !pfad.is_file() {
+        return None;
+    }
+    let name = pfad.file_name()?.to_string_lossy().into_owned();
+    let ordner = pfad.parent()?.to_string_lossy().into_owned();
+    Some((name, ordner))
+}
+
 /// Wie [`uebersetze`], aber für `oida test`: Das Programm lässt statt seines Hauptprogramms
 /// seine Tests laufen. Dazu kommt zurück, wie viele es sind.
 pub fn uebersetze_tests(
@@ -582,6 +607,53 @@ fn im_pfad(name: &str) -> Option<PathBuf> {
     env::split_paths(&pfad).map(|ordner| ordner.join(name)).find(|datei| datei.is_file())
 }
 
+/// Sucht `lldb-dap`: das Programm, über das ein Editor mit dem Debugger lldb redet
+/// (`oida --debugger` gibt den Pfad aus; so findet ihn die VS-Code-Erweiterung).
+/// 1. Umgebungsvariable `OIDA_LLDB_DAP`,
+/// 2. neben `clang` (bei llvm-mingw liegt es dort; unter Linux auch dort, wohin `clang` zeigt),
+/// 3. `lldb-dap` im PATH, dann das neueste `lldb-dap-<nummer>` im PATH.
+pub fn finde_debugger() -> Result<PathBuf, String> {
+    if let Some(gesetzt) = env::var_os("OIDA_LLDB_DAP").filter(|w| !w.is_empty()) {
+        let pfad = PathBuf::from(gesetzt);
+        return if pfad.is_file() { Ok(pfad) } else { Err(format!("OIDA_LLDB_DAP zagt auf {}, oba do is nix.", pfad.display())) };
+    }
+    let name = format!("lldb-dap{}", env::consts::EXE_SUFFIX);
+    if let Ok(clang) = finde_clang() {
+        // clang ist unter Linux oft nur ein Verweis (/usr/bin/clang -> /usr/lib/llvm-21/bin/clang).
+        for ort in [Some(clang.clone()), fs::canonicalize(&clang).ok()].into_iter().flatten() {
+            if let Some(pfad) = ort.parent().map(|ordner| ordner.join(&name)).filter(|p| p.is_file()) {
+                return Ok(pfad);
+            }
+        }
+    }
+    if let Some(pfad) = im_pfad(&name) {
+        return Ok(pfad);
+    }
+    let mut nummeriert: Vec<(u32, PathBuf)> = Vec::new();
+    for ordner in env::split_paths(&env::var_os("PATH").unwrap_or_default()) {
+        for eintrag in fs::read_dir(ordner).into_iter().flatten().flatten() {
+            let datei = eintrag.file_name().to_string_lossy().into_owned();
+            if let Some(nummer) = datei.strip_prefix("lldb-dap-").and_then(|n| n.parse::<u32>().ok()) {
+                nummeriert.push((nummer, eintrag.path()));
+            }
+        }
+    }
+    nummeriert.sort();
+    if let Some((_, pfad)) = nummeriert.pop() {
+        return Ok(pfad);
+    }
+    Err(if cfg!(windows) {
+        "I find kan Debugger (lldb-dap.exe). Bei llvm-mingw is er dabei, im bin-Ordner neben clang.exe; \
+         oda setz OIDA_LLDB_DAP auf de lldb-dap.exe."
+            .to_string()
+    } else {
+        "I find kan Debugger (lldb-dap). Installier'n mit da Paketverwoitung, zum Beispü: sudo apt install lldb \
+         (Ubuntu, Debian), sudo dnf install lldb (Fedora), sudo pacman -S lldb (Arch). \
+         Oda setz OIDA_LLDB_DAP auf des Programm."
+            .to_string()
+    })
+}
+
 /// Wo der Compiler seine eigenen Dateien ablegt (die Laufzeitbibliothek, das IR
 /// für clang). Unter Windows hat jeder seinen eigenen Temp-Ordner. Unter Linux
 /// teilen sich alle `/tmp`; dort nimmt jeder Benutzer seinen eigenen Ordner,
@@ -627,6 +699,16 @@ fn eindeutig() -> String {
 
 /// Übersetzt LLVM-IR mit `clang` und linkt die Laufzeitbibliothek dazu.
 pub fn baue_exe(ir: &str, ausgabe: &Path, optimieren: bool) -> Result<(), String> {
+    baue(ir, ausgabe, optimieren, false)
+}
+
+/// Wie [`baue_exe`], für den Debugger: ohne Optimierung (sonst passen Befehle und Zeilen nicht
+/// mehr zusammen), und was der Debugger braucht, bleibt im Programm.
+pub fn baue_exe_debug(ir: &str, ausgabe: &Path) -> Result<(), String> {
+    baue(ir, ausgabe, false, true)
+}
+
+fn baue(ir: &str, ausgabe: &Path, optimieren: bool, debug: bool) -> Result<(), String> {
     // Sonst scheitert erst der Linker, und das sähe aus wie ein Fehler im Compiler.
     if let Some(ordner) = ausgabe.parent().filter(|o| !o.as_os_str().is_empty() && !o.is_dir()) {
         return Err(format!("Den Ordner {} gibt's ned: Durt kaun i des Programm ned hinlegn.", ordner.display()));
@@ -646,8 +728,8 @@ pub fn baue_exe(ir: &str, ausgabe: &Path, optimieren: bool) -> Result<(), String
         // Unter Windows alles in die .exe hinein, damit sie ohne zusätzliche DLLs läuft.
         // Unter Linux bleibt die C-Bibliothek des Systems draußen, wie bei jedem anderen Programm.
         .args(if cfg!(windows) { &["-static"][..] } else { &[][..] })
-        // Was vom Programm nicht gebraucht wird, fliegt raus.
-        .args(["-Wl,--gc-sections", "-Wl,-s"])
+        // Was vom Programm nicht gebraucht wird, fliegt raus (für den Debugger bleiben die Namen drin).
+        .args(if debug { &["-g", "-Wl,--gc-sections"][..] } else { &["-Wl,--gc-sections", "-Wl,-s"][..] })
         .args(SYSTEM_BIBLIOTHEKEN)
         .output();
     let _ = fs::remove_file(&ir_datei);

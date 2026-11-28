@@ -334,6 +334,7 @@ unsafe fn hole<F: Copy>(bibliothek: &str, name: &str) -> F {
 fn stopp(meldung: &str) -> ! {
     super::leeren();
     eprintln!("Heast! {meldung}");
+    super::oida_debug_abbruch();
     std::process::exit(1);
 }
 

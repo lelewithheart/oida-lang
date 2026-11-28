@@ -77,7 +77,7 @@ $manifest = @"
 
 $inhaltsarten = @"
 <?xml version="1.0" encoding="utf-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json" /><Default Extension=".js" ContentType="application/javascript" /><Default Extension=".md" ContentType="text/markdown" /><Default Extension=".txt" ContentType="text/plain" /><Default Extension=".vsixmanifest" ContentType="text/xml" /></Types>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json" /><Default Extension=".js" ContentType="application/javascript" /><Default Extension=".md" ContentType="text/markdown" /><Default Extension=".py" ContentType="text/x-python" /><Default Extension=".txt" ContentType="text/plain" /><Default Extension=".vsixmanifest" ContentType="text/xml" /></Types>
 "@
 
 $dateien = @(
@@ -85,6 +85,7 @@ $dateien = @(
     'extension.js',
     'README.md',
     'language-configuration.json',
+    'oida_lldb.py',
     'syntaxes/oida.tmLanguage.json',
     'snippets/oida.json'
 )

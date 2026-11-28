@@ -12,6 +12,7 @@
 //! Daneben gibt es [`editor`]: die Schnittstelle für die VS-Code-Erweiterung.
 
 pub mod ast;
+pub mod debug;
 pub mod editor;
 pub mod fehler;
 pub mod irgen;

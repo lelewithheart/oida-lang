@@ -1,14 +1,15 @@
 {
   "name": "oida",
   "displayName": "OIDA",
-  "description": "Die Programmiersprache OIDA in VS Code: Einfärben, Fehler beim Tippen, Vorschläge, Übersetzen und Starten.",
-  "version": "0.23.0",
+  "description": "Die Programmiersprache OIDA in VS Code: Einfärben, Fehler beim Tippen, Vorschläge, Übersetzen, Starten und der Debugger.",
+  "version": "0.24.0",
   "publisher": "lelewithheart",
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Debuggers"
   ],
   "main": "./extension.js",
   "capabilities": {
@@ -70,6 +71,11 @@
         "icon": "$(play)"
       },
       {
+        "command": "oida.debuggen",
+        "title": "OIDA: Programm mit dem Debugger starten",
+        "icon": "$(debug-alt)"
+      },
+      {
         "command": "oida.uebersetzen",
         "title": "OIDA: Programm übersetzen (.exe erzeugen)",
         "icon": "$(tools)"
@@ -96,19 +102,28 @@
           "group": "navigation@1"
         },
         {
-          "command": "oida.uebersetzen",
+          "command": "oida.debuggen",
           "when": "resourceLangId == oida",
           "group": "navigation@2"
         },
         {
-          "command": "oida.testen",
+          "command": "oida.uebersetzen",
           "when": "resourceLangId == oida",
           "group": "navigation@3"
+        },
+        {
+          "command": "oida.testen",
+          "when": "resourceLangId == oida",
+          "group": "navigation@4"
         }
       ],
       "commandPalette": [
         {
           "command": "oida.starten",
+          "when": "editorLangId == oida"
+        },
+        {
+          "command": "oida.debuggen",
           "when": "editorLangId == oida"
         },
         {
@@ -123,8 +138,13 @@
     },
     "keybindings": [
       {
-        "command": "oida.starten",
+        "command": "oida.debuggen",
         "key": "f5",
+        "when": "editorTextFocus && editorLangId == oida && !inDebugMode"
+      },
+      {
+        "command": "oida.starten",
+        "key": "ctrl+f5",
         "when": "editorTextFocus && editorLangId == oida && !inDebugMode"
       },
       {
@@ -181,6 +201,83 @@
         "editor.insertSpaces": true,
         "editor.tabSize": 4
       }
-    }
+    },
+    "breakpoints": [
+      {
+        "language": "oida"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "oida",
+        "label": "OIDA",
+        "languages": [
+          "oida"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Die .oida-Datei, die gestartet wird. ${file} ist die Datei, die gerade offen ist.",
+                "default": "${file}"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Was dem Programm beim Start mitgegeben wird (im Programm: argumente() aus BRAUCH programm).",
+                "default": []
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Der Ordner, in dem das Programm läuft. Ohne Angabe: der Ordner der Datei."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Umgebungsvariablen für das Programm."
+              },
+              "console": {
+                "type": "string",
+                "enum": [
+                  "integratedTerminal",
+                  "internalConsole",
+                  "externalTerminal"
+                ],
+                "description": "Wo das Programm schreibt und liest: im Terminal von VS Code (so ist es ohne Angabe), in der Debug-Konsole (dort kann es nichts lesen) oder in einem eigenen Fenster.",
+                "default": "integratedTerminal"
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "oida",
+            "request": "launch",
+            "name": "OIDA: de Datei, de grod offn is",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "OIDA: Programm mit dem Debugger starten",
+            "description": "Übersetzt eine .oida-Datei für den Debugger und startet sie.",
+            "body": {
+              "type": "oida",
+              "request": "launch",
+              "name": "OIDA: ${1:de Datei, de grod offn is}",
+              "program": "^\"\\${file}\""
+            }
+          }
+        ]
+      }
+    ]
   }
 }

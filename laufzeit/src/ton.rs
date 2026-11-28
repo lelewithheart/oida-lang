@@ -306,6 +306,7 @@ unsafe fn neue_stimme(art: *const TextKopf, von: f64, bis: f64, dauer: f64, laut
             "Heast! An Ton von da Oat \"{}\" gibt's ned. Es gibt: sinus, eckig, säge, dreieck, rauschn.",
             String::from_utf8_lossy(name)
         );
+        super::oida_debug_abbruch();
         std::process::exit(1);
     };
     if std::env::var_os("OIDA_TON_AUS").is_some_and(|w| !w.is_empty()) {

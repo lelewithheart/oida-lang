@@ -739,6 +739,151 @@ async function ausfuehren(nurUebersetzen, testen = false) {
     return vscode.tasks.executeTask(aufgabe);
 }
 
+// ------------------------------------------------------------------- Debugger
+//
+// F5 übersetzt die Datei mit  oida --debug  (dann stehen Zeilen, Namen und Variablen im
+// Programm) und startet sie unter lldb-dap: dem Programm, über das VS Code mit dem Debugger
+// lldb redet. Wo es liegt, weiß der Compiler (oida --debugger); bei llvm-mingw ist es dabei.
+// Wie die Werte von OIDA aussehen (Texte, Listen, Objekte), sagt dem Debugger oida_lldb.py.
+
+/** Wo lldb-dap liegt; steht fest, bevor VS Code den Debugger startet (siehe debugEinstellungen). */
+let debuggerPfad = '';
+
+/** Startet den Compiler und sammelt, was er sagt: { code, ausgabe, meldungen }. */
+function frage(compiler, argumente, arbeitsordner) {
+    return new Promise((fertig) => {
+        cp.execFile(compiler, argumente, { cwd: arbeitsordner, windowsHide: true, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+            (fehler, ausgabe, meldungen) => {
+                const code = !fehler ? 0 : typeof fehler.code === 'number' ? fehler.code : -1;
+                fertig({ code, ausgabe: String(ausgabe || ''), meldungen: String(meldungen || '') || (code === -1 ? fehler.message : '') });
+            });
+    });
+}
+
+/** Der Pfad von lldb-dap, oder `{ fehlt: "warum" }`. */
+async function findeDebugger(compiler) {
+    const antwort = await frage(compiler, ['--debugger']);
+    const pfad = antwort.ausgabe.trim();
+    if (antwort.code === 0 && istDatei(pfad)) {
+        return { pfad };
+    }
+    return { fehlt: antwort.meldungen.trim() || 'Heast! I find kan Debugger (lldb-dap).' };
+}
+
+/** Wohin das Programm für den Debugger kommt: in den Temp-Ordner, neben das von "Starten". */
+function debugProgramm(datei) {
+    const ordner = path.join(os.tmpdir(), 'oida-vscode');
+    fs.mkdirSync(ordner, { recursive: true });
+    return path.join(ordner, path.basename(datei, path.extname(datei)) + '-debug' + (process.platform === 'win32' ? '.exe' : ''));
+}
+
+const debugEinstellungen = {
+    /** F5 ohne launch.json: die Datei, die gerade offen ist. */
+    resolveDebugConfiguration(ordner, einstellungen) {
+        if (!einstellungen.type && !einstellungen.request && !einstellungen.name) {
+            const editor = vscode.window.activeTextEditor;
+            if (!editor || editor.document.languageId !== 'oida') {
+                vscode.window.showInformationMessage('Moch zerst a .oida-Datei auf.');
+                return undefined;
+            }
+            return { type: 'oida', request: 'launch', name: path.basename(editor.document.fileName), program: editor.document.fileName };
+        }
+        return einstellungen;
+    },
+
+    /** Vor dem Start: übersetzen, und aus der .oida-Datei wird das, was lldb-dap braucht. */
+    async resolveDebugConfigurationWithSubstitutedVariables(ordner, einstellungen) {
+        const datei = einstellungen.program;
+        if (!datei || !istDatei(datei)) {
+            vscode.window.showErrorMessage(`Heast! De Datei ${datei || ''} gibt's ned. Bei "program" ghört a .oida-Datei hin.`);
+            return undefined;
+        }
+        for (const dokument of vscode.workspace.textDocuments) {
+            if (dokument.languageId === 'oida' && dokument.isDirty && !dokument.isUntitled && !(await dokument.save())) {
+                return undefined;
+            }
+        }
+        const compiler = findeCompiler();
+        if (!compiler) {
+            await compilerFehlt(true);
+            return undefined;
+        }
+        const gefunden = await findeDebugger(compiler);
+        if (!gefunden.pfad) {
+            vscode.window.showWarningMessage(gefunden.fehlt);
+            return undefined;
+        }
+        const programm = debugProgramm(datei);
+        const gebaut = await vscode.window.withProgress(
+            { location: vscode.ProgressLocation.Window, title: 'OIDA: übersetz fia\'n Debugger ...' },
+            () => frage(compiler, [datei, '--debug', '-o', programm, ...woerterbuchArgumente()], path.dirname(datei)));
+        if (gebaut.code !== 0) {
+            // Die Fehler stehen auch im Editor (rot unterstrichen); hier, was der Compiler dazu sagt.
+            const meldungen = gebaut.meldungen.trim() || `Der Compiler hot mit Code ${gebaut.code} aufghört.`;
+            protokoll.appendLine(meldungen);
+            protokoll.show(true);
+            const zeilen = meldungen.split(/\r?\n/);
+            vscode.window.showErrorMessage(`OIDA: ${zeilen[zeilen.length - 1]} (Schau ins Protokoll "OIDA".)`);
+            return undefined;
+        }
+        debuggerPfad = gefunden.pfad;
+        const formen = path.join(ordnerDerErweiterung, 'oida_lldb.py').replace(/\\/g, '/');
+        return {
+            type: 'oida',
+            request: 'launch',
+            name: einstellungen.name || path.basename(datei),
+            program: programm,
+            args: einstellungen.args || [],
+            cwd: einstellungen.cwd || path.dirname(datei),
+            env: einstellungen.env || {},
+            // Im Terminal, damit das Programm aussieht wie sonst und LIES etwas zu lesen bekommt.
+            console: einstellungen.console || 'integratedTerminal',
+            stopOnEntry: false,
+            initCommands: [`command script import "${formen}"`],
+        };
+    },
+};
+
+const debugAdapter = {
+    createDebugAdapterDescriptor() {
+        return new vscode.DebugAdapterExecutable(debuggerPfad, []);
+    },
+};
+
+/** F5: mit dem Debugger starten. Gibt es keinen, startet das Programm ohne. */
+async function debuggen() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'oida') {
+        vscode.window.showInformationMessage('Moch zerst a .oida-Datei auf.');
+        return false;
+    }
+    const dokument = editor.document;
+    if (dokument.isUntitled || dokument.uri.scheme !== 'file') {
+        vscode.window.showInformationMessage('Speicher de Datei zerst o (mit .oida am End).');
+        return false;
+    }
+    const compiler = findeCompiler();
+    if (!compiler) {
+        await compilerFehlt(true);
+        return false;
+    }
+    const gefunden = await findeDebugger(compiler);
+    if (!gefunden.pfad) {
+        if (!gezeigt.has('debugger')) {
+            gezeigt.add('debugger');
+            vscode.window.showWarningMessage(`${gefunden.fehlt} I start des Programm ohne Debugger.`);
+        }
+        await ausfuehren(false);
+        return false;
+    }
+    return vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(dokument.uri), {
+        type: 'oida',
+        request: 'launch',
+        name: path.basename(dokument.fileName),
+        program: dokument.fileName,
+    });
+}
+
 async function woerterbuchOeffnen() {
     const editor = vscode.window.activeTextEditor;
     const antwort = editor && editor.document.languageId === 'oida'
@@ -775,6 +920,9 @@ function activate(kontext) {
         vscode.commands.registerCommand('oida.starten', () => ausfuehren(false)),
         vscode.commands.registerCommand('oida.uebersetzen', () => ausfuehren(true)),
         vscode.commands.registerCommand('oida.testen', () => ausfuehren(false, true)),
+        vscode.commands.registerCommand('oida.debuggen', debuggen),
+        vscode.debug.registerDebugConfigurationProvider('oida', debugEinstellungen),
+        vscode.debug.registerDebugAdapterDescriptorFactory('oida', debugAdapter),
         vscode.commands.registerCommand('oida.compilerAussuchen', compilerAussuchen),
         vscode.commands.registerCommand('oida.woerterbuchOeffnen', woerterbuchOeffnen),
         vscode.workspace.onDidOpenTextDocument(zeigeFehler),
