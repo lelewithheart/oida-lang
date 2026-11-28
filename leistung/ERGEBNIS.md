@@ -1,6 +1,6 @@
 # Leistungsvergleich
 
-Erzeugt mit `cargo run --release -p oida-messen` am 2026-11-18. Nicht von Hand ändern.
+Erzeugt mit `cargo run --release -p oida-messen` am 2026-11-28. Nicht von Hand ändern.
 
 ![Laufzeit je Programm und Sprache](ergebnis.svg)
 
@@ -8,7 +8,7 @@ Rechner: AMD Ryzen 5 8645HS w/ Radeon 760M Graphics, 14 GB Arbeitsspeicher, Micr
 
 | Sprache | Art | Version |
 |---|---|---|
-| OIDA | übersetzt (LLVM) | oida 0.4.0 |
+| OIDA | übersetzt (LLVM) | oida 0.25.0 |
 | C | übersetzt (LLVM, clang -O2) | clang version 23.1.5 |
 | Rust | übersetzt (LLVM, opt-level 3) | rustc 1.100.0 (0ef1bc386 2026-11-09) |
 | C# | Bytecode + JIT (.NET) | .NET SDK 10.0.403 |
@@ -22,15 +22,15 @@ Kleiner ist besser. Der mittlere Wert (Median) von mehreren Runden, samt Starten
 
 | Programm | OIDA | C | Rust | C# | Java | JavaScript | Python |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| hallo | 26 ms | 23 ms | 22 ms | 118 ms | 119 ms | 102 ms | 187 ms |
-| fib | 419 ms | 485 ms | 392 ms | 716 ms | 734 ms | 1,81 s | 21,53 s |
-| primzahlen | 498 ms | 499 ms | 502 ms | 669 ms | 681 ms | 631 ms | 20,00 s |
-| collatz | 203 ms | 199 ms | 207 ms | 394 ms | 451 ms | 2,95 s | 30,73 s |
-| mandelbrot | 264 ms | 395 ms | 256 ms | 350 ms | 368 ms | 324 ms | 30,90 s |
-| teilchen | 110 ms | 107 ms | 86 ms | 235 ms | 302 ms | 283 ms | 13,18 s |
-| objekte | 239 ms | 210 ms | 199 ms | 328 ms | 638 ms | 285 ms | 13,50 s |
-| texte | 172 ms | 122 ms | 235 ms | 153 ms | 184 ms | 143 ms | 624 ms |
-| ausgabe | 118 ms | 518 ms | 198 ms | 283 ms | 462 ms | 391 ms | 5,37 s |
+| hallo | 14 ms | 13 ms | 12 ms | 99 ms | 115 ms | 83 ms | 174 ms |
+| fib | 397 ms | 467 ms | 370 ms | 628 ms | 559 ms | 1,66 s | 19,09 s |
+| primzahlen | 478 ms | 491 ms | 491 ms | 654 ms | 680 ms | 573 ms | 18,81 s |
+| collatz | 189 ms | 189 ms | 195 ms | 382 ms | 441 ms | 2,91 s | 25,83 s |
+| mandelbrot | 245 ms | 366 ms | 234 ms | 315 ms | 469 ms | 301 ms | 30,83 s |
+| teilchen | 96 ms | 75 ms | 73 ms | 206 ms | 291 ms | 247 ms | 11,48 s |
+| objekte | 277 ms | 184 ms | 169 ms | 297 ms | 622 ms | 274 ms | 12,45 s |
+| texte | 172 ms | 103 ms | 190 ms | 127 ms | 156 ms | 137 ms | 620 ms |
+| ausgabe | 102 ms | 529 ms | 147 ms | 226 ms | 417 ms | 321 ms | 4,57 s |
 
 ## Überblick: Zeit im Verhältnis zu OIDA
 
@@ -38,16 +38,16 @@ Kleiner ist besser. Der mittlere Wert (Median) von mehreren Runden, samt Starten
 
 | Programm | OIDA | C | Rust | C# | Java | JavaScript | Python |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| hallo | 1,00× | 0,91× | 0,87× | 4,62× | 4,67× | 4,00× | 7,32× |
-| fib | 1,00× | 1,16× | 0,94× | 1,71× | 1,75× | 4,33× | 51× |
-| primzahlen | 1,00× | 1,00× | 1,01× | 1,34× | 1,37× | 1,27× | 40× |
-| collatz | 1,00× | 0,98× | 1,02× | 1,94× | 2,22× | 15× | 152× |
-| mandelbrot | 1,00× | 1,49× | 0,97× | 1,32× | 1,39× | 1,23× | 117× |
-| teilchen | 1,00× | 0,97× | 0,79× | 2,13× | 2,75× | 2,57× | 120× |
-| objekte | 1,00× | 0,88× | 0,83× | 1,38× | 2,67× | 1,19× | 57× |
-| texte | 1,00× | 0,71× | 1,37× | 0,89× | 1,07× | 0,83× | 3,64× |
-| ausgabe | 1,00× | 4,41× | 1,69× | 2,40× | 3,93× | 3,32× | 46× |
-| **Mittel** | **1,00×** | **1,17×** | **1,02×** | **1,77×** | **2,17×** | **2,46×** | **41×** |
+| hallo | 1,00× | 0,91× | 0,90× | 7,20× | 8,33× | 6,01× | 13× |
+| fib | 1,00× | 1,18× | 0,93× | 1,58× | 1,41× | 4,17× | 48× |
+| primzahlen | 1,00× | 1,03× | 1,03× | 1,37× | 1,42× | 1,20× | 39× |
+| collatz | 1,00× | 1,00× | 1,03× | 2,02× | 2,33× | 15× | 137× |
+| mandelbrot | 1,00× | 1,50× | 0,96× | 1,29× | 1,91× | 1,23× | 126× |
+| teilchen | 1,00× | 0,78× | 0,77× | 2,15× | 3,04× | 2,58× | 120× |
+| objekte | 1,00× | 0,66× | 0,61× | 1,07× | 2,24× | 0,99× | 45× |
+| texte | 1,00× | 0,60× | 1,10× | 0,74× | 0,91× | 0,80× | 3,61× |
+| ausgabe | 1,00× | 5,19× | 1,44× | 2,22× | 4,09× | 3,15× | 45× |
+| **Mittel** | **1,00×** | **1,11×** | **0,95×** | **1,75×** | **2,31×** | **2,49×** | **41×** |
 
 ## Überblick: Speicher
 
@@ -57,15 +57,15 @@ Der höchste Arbeitsspeicher, den das Programm gebraucht hat. Kleiner ist besser
 
 | Programm | OIDA | C | Rust | C# | Java | JavaScript | Python |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| hallo | 4,9 MB | 4,8 MB | 4,9 MB | 23,5 MB | 56,7 MB | 34,6 MB | 23,5 MB |
-| fib | 4,9 MB | 4,8 MB | 4,9 MB | 23,5 MB | 57,1 MB | 36,3 MB | 23,4 MB |
-| primzahlen | 4,9 MB | 4,8 MB | 4,9 MB | 23,5 MB | 57,4 MB | 37,2 MB | 23,5 MB |
-| collatz | 4,9 MB | 4,8 MB | 4,9 MB | 24,4 MB | 57,9 MB | 37,4 MB | 22,8 MB |
-| mandelbrot | 4,9 MB | 4,8 MB | 4,9 MB | 23,6 MB | 57,9 MB | 39,2 MB | 23,4 MB |
-| teilchen | 9,2 MB | 7,4 MB | 9,5 MB | 30,4 MB | 64,2 MB | 82,1 MB | 47,2 MB |
-| objekte | 10,4 MB | 9,8 MB | 9,8 MB | 29,7 MB | 63,8 MB | 62,8 MB | 38,5 MB |
-| texte | 4,9 MB | 4,8 MB | 5,0 MB | 33,5 MB | 97,0 MB | 45,1 MB | 23,5 MB |
-| ausgabe | 5,0 MB | 4,8 MB | 4,9 MB | 34,5 MB | 127,1 MB | 80,9 MB | 25,0 MB |
+| hallo | 4,7 MB | 4,6 MB | 4,7 MB | 22,2 MB | 54,9 MB | 33,5 MB | 23,5 MB |
+| fib | 4,7 MB | 4,7 MB | 4,7 MB | 22,2 MB | 55,4 MB | 35,4 MB | 23,4 MB |
+| primzahlen | 4,9 MB | 4,6 MB | 4,7 MB | 22,2 MB | 55,8 MB | 36,1 MB | 23,4 MB |
+| collatz | 4,7 MB | 4,6 MB | 4,7 MB | 23,1 MB | 56,2 MB | 36,2 MB | 23,3 MB |
+| mandelbrot | 4,7 MB | 4,6 MB | 4,7 MB | 22,3 MB | 56,3 MB | 38,2 MB | 23,4 MB |
+| teilchen | 9,2 MB | 7,2 MB | 9,2 MB | 29,1 MB | 62,5 MB | 72,6 MB | 47,0 MB |
+| objekte | 10,3 MB | 9,5 MB | 9,6 MB | 28,6 MB | 62,3 MB | 61,5 MB | 38,4 MB |
+| texte | 4,7 MB | 4,6 MB | 4,7 MB | 32,2 MB | 95,2 MB | 44,0 MB | 23,5 MB |
+| ausgabe | 4,8 MB | 4,6 MB | 4,7 MB | 33,0 MB | 129,4 MB | 79,2 MB | 25,0 MB |
 
 ## Die Programme im Einzelnen
 
@@ -75,13 +75,13 @@ Nur eine Zeile ausgeben. Misst, wie lange ein Programm zum Starten braucht.
 
 | Sprache | Zeit | zu OIDA | Runden | Speicher | Bauen | Größe |
 |---|---:|---:|---:|---:|---:|---:|
-| OIDA | 26 ms | 1,00× | 7 | 4,9 MB | 496 ms | 294 KB |
-| C | 23 ms | 0,91× | 7 | 4,8 MB | 517 ms | 60 KB |
-| Rust | 22 ms | 0,87× | 7 | 4,9 MB | 991 ms | 412 KB |
-| C# | 118 ms | 4,62× | 7 | 23,5 MB | 1,33 s | 4 KB |
-| Java | 119 ms | 4,67× | 7 | 56,7 MB | 848 ms | 0 KB |
-| JavaScript | 102 ms | 4,00× | 7 | 34,6 MB | – | – |
-| Python | 187 ms | 7,32× | 7 | 23,5 MB | – | – |
+| OIDA | 14 ms | 1,00× | 7 | 4,7 MB | 351 ms | 330 KB |
+| C | 13 ms | 0,91× | 7 | 4,6 MB | 505 ms | 60 KB |
+| Rust | 12 ms | 0,90× | 7 | 4,7 MB | 440 ms | 412 KB |
+| C# | 99 ms | 7,20× | 7 | 22,2 MB | 1,69 s | 4 KB |
+| Java | 115 ms | 8,33× | 7 | 54,9 MB | 1,09 s | 0 KB |
+| JavaScript | 83 ms | 6,01× | 7 | 33,5 MB | – | – |
+| Python | 174 ms | 13× | 7 | 23,5 MB | – | – |
 
 ### fib
 
@@ -89,13 +89,13 @@ Fibonacci-Zahl 40, rekursiv. Misst Funktionsaufrufe (rund 330 Millionen).
 
 | Sprache | Zeit | zu OIDA | Runden | Speicher | Bauen | Größe |
 |---|---:|---:|---:|---:|---:|---:|
-| OIDA | 419 ms | 1,00× | 7 | 4,9 MB | 400 ms | 294 KB |
-| C | 485 ms | 1,16× | 7 | 4,8 MB | 405 ms | 61 KB |
-| Rust | 392 ms | 0,94× | 7 | 4,9 MB | 661 ms | 414 KB |
-| C# | 716 ms | 1,71× | 7 | 23,5 MB | 1,04 s | 4 KB |
-| Java | 734 ms | 1,75× | 7 | 57,1 MB | 1,12 s | 1 KB |
-| JavaScript | 1,81 s | 4,33× | 5 | 36,3 MB | – | – |
-| Python | 21,53 s | 51× | 1 | 23,4 MB | – | – |
+| OIDA | 397 ms | 1,00× | 7 | 4,7 MB | 351 ms | 330 KB |
+| C | 467 ms | 1,18× | 7 | 4,7 MB | 395 ms | 61 KB |
+| Rust | 370 ms | 0,93× | 7 | 4,7 MB | 464 ms | 414 KB |
+| C# | 628 ms | 1,58× | 7 | 22,2 MB | 979 ms | 4 KB |
+| Java | 559 ms | 1,41× | 7 | 55,4 MB | 819 ms | 1 KB |
+| JavaScript | 1,66 s | 4,17× | 5 | 35,4 MB | – | – |
+| Python | 19,09 s | 48× | 3 | 23,4 MB | – | – |
 
 ### primzahlen
 
@@ -103,13 +103,13 @@ Primzahlen unter 2 Millionen zählen, durch Probeteilen. Misst Schleifen und Tei
 
 | Sprache | Zeit | zu OIDA | Runden | Speicher | Bauen | Größe |
 |---|---:|---:|---:|---:|---:|---:|
-| OIDA | 498 ms | 1,00× | 7 | 4,9 MB | 803 ms | 294 KB |
-| C | 499 ms | 1,00× | 7 | 4,8 MB | 474 ms | 61 KB |
-| Rust | 502 ms | 1,01× | 7 | 4,9 MB | 1,20 s | 414 KB |
-| C# | 669 ms | 1,34× | 7 | 23,5 MB | 1,12 s | 4 KB |
-| Java | 681 ms | 1,37× | 7 | 57,4 MB | 859 ms | 1 KB |
-| JavaScript | 631 ms | 1,27× | 7 | 37,2 MB | – | – |
-| Python | 20,00 s | 40× | 3 | 23,5 MB | – | – |
+| OIDA | 478 ms | 1,00× | 7 | 4,9 MB | 377 ms | 330 KB |
+| C | 491 ms | 1,03× | 7 | 4,6 MB | 296 ms | 61 KB |
+| Rust | 491 ms | 1,03× | 7 | 4,7 MB | 419 ms | 414 KB |
+| C# | 654 ms | 1,37× | 7 | 22,2 MB | 998 ms | 4 KB |
+| Java | 680 ms | 1,42× | 7 | 55,8 MB | 813 ms | 1 KB |
+| JavaScript | 573 ms | 1,20× | 7 | 36,1 MB | – | – |
+| Python | 18,81 s | 39× | 3 | 23,4 MB | – | – |
 
 ### collatz
 
@@ -117,13 +117,13 @@ Längste Collatz-Folge für Startwerte unter 1 Million. Misst Schleifen, Verzwei
 
 | Sprache | Zeit | zu OIDA | Runden | Speicher | Bauen | Größe |
 |---|---:|---:|---:|---:|---:|---:|
-| OIDA | 203 ms | 1,00× | 7 | 4,9 MB | 660 ms | 294 KB |
-| C | 199 ms | 0,98× | 7 | 4,8 MB | 489 ms | 61 KB |
-| Rust | 207 ms | 1,02× | 7 | 4,9 MB | 1,18 s | 414 KB |
-| C# | 394 ms | 1,94× | 7 | 24,4 MB | 1,17 s | 4 KB |
-| Java | 451 ms | 2,22× | 7 | 57,9 MB | 808 ms | 1 KB |
-| JavaScript | 2,95 s | 15× | 5 | 37,4 MB | – | – |
-| Python | 30,73 s | 152× | 1 | 22,8 MB | – | – |
+| OIDA | 189 ms | 1,00× | 7 | 4,7 MB | 370 ms | 330 KB |
+| C | 189 ms | 1,00× | 7 | 4,6 MB | 363 ms | 61 KB |
+| Rust | 195 ms | 1,03× | 7 | 4,7 MB | 482 ms | 414 KB |
+| C# | 382 ms | 2,02× | 7 | 23,1 MB | 1,04 s | 4 KB |
+| Java | 441 ms | 2,33× | 7 | 56,2 MB | 817 ms | 1 KB |
+| JavaScript | 2,91 s | 15× | 5 | 36,2 MB | – | – |
+| Python | 25,83 s | 137× | 1 | 23,3 MB | – | – |
 
 ### mandelbrot
 
@@ -131,13 +131,13 @@ Mandelbrot-Menge auf 1000 x 1000 Punkten. Höchstens 300 Schritte je Punkt; miss
 
 | Sprache | Zeit | zu OIDA | Runden | Speicher | Bauen | Größe |
 |---|---:|---:|---:|---:|---:|---:|
-| OIDA | 264 ms | 1,00× | 7 | 4,9 MB | 835 ms | 294 KB |
-| C | 395 ms | 1,49× | 7 | 4,8 MB | 819 ms | 62 KB |
-| Rust | 256 ms | 0,97× | 7 | 4,9 MB | 1,30 s | 414 KB |
-| C# | 350 ms | 1,32× | 7 | 23,6 MB | 1,05 s | 4 KB |
-| Java | 368 ms | 1,39× | 7 | 57,9 MB | 857 ms | 1 KB |
-| JavaScript | 324 ms | 1,23× | 7 | 39,2 MB | – | – |
-| Python | 30,90 s | 117× | 1 | 23,4 MB | – | – |
+| OIDA | 245 ms | 1,00× | 7 | 4,7 MB | 356 ms | 330 KB |
+| C | 366 ms | 1,50× | 7 | 4,6 MB | 312 ms | 62 KB |
+| Rust | 234 ms | 0,96× | 7 | 4,7 MB | 466 ms | 414 KB |
+| C# | 315 ms | 1,29× | 7 | 22,3 MB | 949 ms | 4 KB |
+| Java | 469 ms | 1,91× | 7 | 56,3 MB | 753 ms | 1 KB |
+| JavaScript | 301 ms | 1,23× | 7 | 38,2 MB | – | – |
+| Python | 30,83 s | 126× | 1 | 23,4 MB | – | – |
 
 ### teilchen
 
@@ -145,13 +145,13 @@ Hunderttausend Teilchen in einer Liste, 300 Runden lang bewegt. Misst Listen von
 
 | Sprache | Zeit | zu OIDA | Runden | Speicher | Bauen | Größe |
 |---|---:|---:|---:|---:|---:|---:|
-| OIDA | 110 ms | 1,00× | 7 | 9,2 MB | 714 ms | 300 KB |
-| C | 107 ms | 0,97× | 7 | 7,4 MB | 482 ms | 62 KB |
-| Rust | 86 ms | 0,79× | 7 | 9,5 MB | 1,01 s | 414 KB |
-| C# | 235 ms | 2,13× | 7 | 30,4 MB | 1,12 s | 4 KB |
-| Java | 302 ms | 2,75× | 7 | 64,2 MB | 956 ms | 1 KB |
-| JavaScript | 283 ms | 2,57× | 7 | 82,1 MB | – | – |
-| Python | 13,18 s | 120× | 3 | 47,2 MB | – | – |
+| OIDA | 96 ms | 1,00× | 7 | 9,2 MB | 357 ms | 334 KB |
+| C | 75 ms | 0,78× | 7 | 7,2 MB | 407 ms | 62 KB |
+| Rust | 73 ms | 0,77× | 7 | 9,2 MB | 516 ms | 414 KB |
+| C# | 206 ms | 2,15× | 7 | 29,1 MB | 955 ms | 4 KB |
+| Java | 291 ms | 3,04× | 7 | 62,5 MB | 929 ms | 1 KB |
+| JavaScript | 247 ms | 2,58× | 7 | 72,6 MB | – | – |
+| Python | 11,48 s | 120× | 3 | 47,0 MB | – | – |
 
 ### objekte
 
@@ -159,13 +159,13 @@ Hunderttausend Objekte aus drei Klassen, 200 Runden lang bewegt. Misst Klassen u
 
 | Sprache | Zeit | zu OIDA | Runden | Speicher | Bauen | Größe |
 |---|---:|---:|---:|---:|---:|---:|
-| OIDA | 239 ms | 1,00× | 7 | 10,4 MB | 792 ms | 302 KB |
-| C | 210 ms | 0,88× | 7 | 9,8 MB | 424 ms | 62 KB |
-| Rust | 199 ms | 0,83× | 7 | 9,8 MB | 946 ms | 417 KB |
-| C# | 328 ms | 1,38× | 7 | 29,7 MB | 1,00 s | 5 KB |
-| Java | 638 ms | 2,67× | 7 | 63,8 MB | 912 ms | 3 KB |
-| JavaScript | 285 ms | 1,19× | 7 | 62,8 MB | – | – |
-| Python | 13,50 s | 57× | 3 | 38,5 MB | – | – |
+| OIDA | 277 ms | 1,00× | 7 | 10,3 MB | 338 ms | 338 KB |
+| C | 184 ms | 0,66× | 7 | 9,5 MB | 312 ms | 62 KB |
+| Rust | 169 ms | 0,61× | 7 | 9,6 MB | 648 ms | 417 KB |
+| C# | 297 ms | 1,07× | 7 | 28,6 MB | 948 ms | 5 KB |
+| Java | 622 ms | 2,24× | 7 | 62,3 MB | 899 ms | 3 KB |
+| JavaScript | 274 ms | 0,99× | 7 | 61,5 MB | – | – |
+| Python | 12,45 s | 45× | 3 | 38,4 MB | – | – |
 
 ### texte
 
@@ -173,13 +173,13 @@ Eine Million kurze Texte zusammenbauen und vergleichen. Misst Texte und den Spei
 
 | Sprache | Zeit | zu OIDA | Runden | Speicher | Bauen | Größe |
 |---|---:|---:|---:|---:|---:|---:|
-| OIDA | 172 ms | 1,00× | 7 | 4,9 MB | 405 ms | 298 KB |
-| C | 122 ms | 0,71× | 7 | 4,8 MB | 404 ms | 63 KB |
-| Rust | 235 ms | 1,37× | 7 | 5,0 MB | 714 ms | 416 KB |
-| C# | 153 ms | 0,89× | 7 | 33,5 MB | 1,44 s | 4 KB |
-| Java | 184 ms | 1,07× | 7 | 97,0 MB | 832 ms | 1 KB |
-| JavaScript | 143 ms | 0,83× | 7 | 45,1 MB | – | – |
-| Python | 624 ms | 3,64× | 7 | 23,5 MB | – | – |
+| OIDA | 172 ms | 1,00× | 7 | 4,7 MB | 298 ms | 333 KB |
+| C | 103 ms | 0,60× | 7 | 4,6 MB | 389 ms | 63 KB |
+| Rust | 190 ms | 1,10× | 7 | 4,7 MB | 502 ms | 416 KB |
+| C# | 127 ms | 0,74× | 7 | 32,2 MB | 913 ms | 4 KB |
+| Java | 156 ms | 0,91× | 7 | 95,2 MB | 848 ms | 1 KB |
+| JavaScript | 137 ms | 0,80× | 7 | 44,0 MB | – | – |
+| Python | 620 ms | 3,61× | 7 | 23,5 MB | – | – |
 
 ### ausgabe
 
@@ -187,11 +187,11 @@ Zwei Millionen Zeilen ausgeben. Misst die Ausgabe.
 
 | Sprache | Zeit | zu OIDA | Runden | Speicher | Bauen | Größe |
 |---|---:|---:|---:|---:|---:|---:|
-| OIDA | 118 ms | 1,00× | 7 | 5,0 MB | 413 ms | 294 KB |
-| C | 518 ms | 4,41× | 7 | 4,8 MB | 368 ms | 61 KB |
-| Rust | 198 ms | 1,69× | 7 | 4,9 MB | 778 ms | 420 KB |
-| C# | 283 ms | 2,40× | 7 | 34,5 MB | 1,06 s | 4 KB |
-| Java | 462 ms | 3,93× | 7 | 127,1 MB | 841 ms | 1 KB |
-| JavaScript | 391 ms | 3,32× | 7 | 80,9 MB | – | – |
-| Python | 5,37 s | 46× | 3 | 25,0 MB | – | – |
+| OIDA | 102 ms | 1,00× | 7 | 4,8 MB | 300 ms | 330 KB |
+| C | 529 ms | 5,19× | 7 | 4,6 MB | 279 ms | 61 KB |
+| Rust | 147 ms | 1,44× | 7 | 4,7 MB | 624 ms | 420 KB |
+| C# | 226 ms | 2,22× | 7 | 33,0 MB | 951 ms | 4 KB |
+| Java | 417 ms | 4,09× | 7 | 129,4 MB | 814 ms | 1 KB |
+| JavaScript | 321 ms | 3,15× | 7 | 79,2 MB | – | – |
+| Python | 4,57 s | 45× | 3 | 25,0 MB | – | – |
 

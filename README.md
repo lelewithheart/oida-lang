@@ -2551,18 +2551,21 @@ rechnet (siehe [Wie schnell ist das?](#wie-schnell-ist-das)). Zum Ausprobieren u
 
 ## Wie schnell ist das?
 
-So schnell wie C und Rust, und ein Programm braucht zum Laufen rund 5 MB. Gemessen an neun
-Programmen gegen C, Rust, C#, Java, JavaScript und Python:
+Beim Rechnen so schnell wie C und Rust, und ein Programm braucht zum Laufen rund 5 MB. Bei
+Listen von Strukturen sind C und Rust um ein Fünftel schneller, bei Objekten derzeit um ein
+Drittel. Im Mittel braucht C# 1,75-mal so lang wie OIDA, Java 2,3-mal, JavaScript 2,5-mal.
+Gemessen an neun Programmen gegen C, Rust, C#, Java, JavaScript und Python (zuletzt am
+28.11.2026 mit OIDA 0.25):
 
 ![Laufzeit je Programm und Sprache](leistung/ergebnis.svg)
 
-Die Programme kommen mit dem aus, was OIDA schon kann; was der Vergleich zeigt und was nicht,
-steht samt Messweise und Speicher-Grafik in [`leistung/`](leistung/README.md).
+Es sind dieselben neun Programme wie bei der ersten Messung; was der Vergleich zeigt und was
+nicht, steht samt Messweise und Speicher-Grafik in [`leistung/`](leistung/README.md).
 
 **Mit `--mit-zoinprüfung`** prüft OIDA bei jedem Plus, Minus und Mal mit ganzen Zahlen, ob das
 Ergebnis noch in 64 Bit passt, und bricht sonst mit einer Meldung ab. Das kostet dort Zeit, wo
 ein Programm fast nur mit ganzen Zahlen rechnet. An denselben neun Programmen gemessen (mit
-gegen ohne Prüfung, bester von sieben Läufen):
+gegen ohne Prüfung, bester von sieben Läufen, mit OIDA 0.19):
 
 | Programm | mit Prüfung |
 |---|---|
@@ -2570,7 +2573,7 @@ gegen ohne Prüfung, bester von sieben Läufen):
 | `collatz` (enge Schleife mit Mal und Plus) | um rund 50 % langsamer |
 | die anderen sieben | zwischen 3 % schneller und 6 % langsamer, also im Rahmen der Messung gleich |
 
-Darum ist die Prüfung nicht die Vorgabe. Die Grafik oben ist ohne sie gemessen (mit v0.4).
+Darum ist die Prüfung nicht die Vorgabe. Die Grafik oben ist ohne sie gemessen.
 
 
 ## Aufbau
@@ -2727,7 +2730,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 23 | Eigene Arten von Fehlern statt nur einer Meldung | offen |
 | 24 | Verweise, die nicht mitzählen: Objekte, die im Kreis aufeinander zeigen, werden freigegeben | offen |
 | 25 | `NIX` auch bei Feldern und Listenstellen merken; Bedingungen an Vorlagen (`VON T KAUN ...`) | offen |
-| 26 | Der Leistungsvergleich neu gemessen (der jetzige ist von v0.4), dazu Programme mit Threads | offen |
+| 26 | Der [Leistungsvergleich](#wie-schnell-ist-das) neu gemessen: mit v0.25 erledigt (davor war er von v0.4), noch einmal nach Schritt 25; dazu Programme mit Threads | zum Teil |
 
 Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen
 zur Definition, Umbenennen und der Debugger sind die Schritte 19 und 20.

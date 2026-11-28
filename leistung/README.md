@@ -80,42 +80,52 @@ Damit es fair bleibt:
 
 ## Was die Zahlen sagen
 
-Stand der Messung vom 18.11.2026 (Ryzen 5 8645HS, Windows 11). Die genauen Werte ändern sich
-von Lauf zu Lauf um ein paar Prozent.
+Stand der Messung vom 28.11.2026 mit OIDA 0.25 (Ryzen 5 8645HS, Windows 11). Die genauen Werte
+ändern sich von Lauf zu Lauf um ein paar Prozent. Die Messung davor war vom 18.11.2026 mit
+OIDA 0.4; wo sich etwas verschoben hat, steht es dabei.
 
 **Beim Rechnen ist OIDA so schnell wie C und Rust.** Bei `fib`, `primzahlen`, `collatz` und
-`mandelbrot` liegen OIDA und Rust innerhalb von 6 %. Das ist keine Überraschung: Alle drei
+`mandelbrot` liegen OIDA und Rust innerhalb von 7 %. Das ist keine Überraschung: Alle drei
 lassen LLVM den Maschinencode erzeugen, und die Typen stehen in OIDA beim Übersetzen fest.
-C# braucht 1,3- bis 1,9-mal so lang, Java 1,4- bis 2,2-mal, JavaScript 1,2- bis 15-mal,
-Python 40- bis 152-mal.
+C# braucht 1,3- bis 2,0-mal so lang, Java 1,4- bis 2,3-mal, JavaScript 1,2- bis 15-mal,
+Python 39- bis 137-mal.
 
-**Listen von Strukturen:** `teilchen` läuft in 110 ms, C in 107 ms, Rust in 86 ms. OIDA prüft
-bei jedem Zugriff, ob es die Stelle in der Liste gibt. C#, Java und JavaScript brauchen 2,1- bis
-2,8-mal so lang wie OIDA. Der Grund steht in der Speicher-Spalte: In OIDA liegen die Teilchen
-als Werte dicht hintereinander in der Liste (9 MB), dort ist jedes ein eigenes Objekt (30 bis 82 MB).
+**Listen von Strukturen:** `teilchen` läuft in 96 ms, C in 75 ms, Rust in 73 ms; die beiden sind
+hier um gut ein Fünftel schneller. OIDA prüft bei jedem Zugriff, ob es die Stelle in der Liste
+gibt. C#, Java und JavaScript brauchen 2,2- bis 3,0-mal so lang wie OIDA. Der Grund steht in der
+Speicher-Spalte: In OIDA liegen die Teilchen als Werte dicht hintereinander in der Liste (9 MB),
+dort ist jedes ein eigenes Objekt (29 bis 73 MB).
 
-**Klassen:** `objekte` läuft in 239 ms. C (210 ms) und Rust (199 ms) sind um 12 bis 17 % schneller.
-Gut die Hälfte davon ist die Referenzzählung: OIDA zählt bei jedem Objekt mit, das die Schleife
-aus der Liste nimmt, damit es nicht verschwindet, während damit gearbeitet wird; C und Rust tun
-das hier nicht. (Nachgemessen: Nimmt man das Mitzählen von Hand aus dem erzeugten Code, sind es
-208 statt 231 ms, bei 192 ms für C.) Woher der Rest kommt, ist nicht untersucht. JavaScript braucht 1,2-mal so lang wie OIDA, C# 1,4-mal, Java 2,7-mal, Python 57-mal;
-beim Speicher sind es 10 MB gegen 30 bis 64 MB.
+**Klassen: Hier ist OIDA langsamer geworden.** `objekte` läuft in 277 ms, C in 184 ms, Rust in
+169 ms; die beiden brauchen also nur rund zwei Drittel der Zeit. Bei der Messung mit OIDA 0.4
+waren es 239 ms gegen 210 und 199 ms. Alle anderen Sprachen sind in dieser Messung etwas
+schneller als damals, OIDA bei diesem Programm aber um 16 % langsamer: Zwischen 0.4 und 0.25 ist
+etwas dazugekommen, das bei Objekten Zeit kostet. Was es ist, ist noch nicht untersucht.
+Bekannt ist von damals nur ein Teil des Abstands: OIDA zählt bei jedem Objekt mit, das die
+Schleife aus der Liste nimmt, damit es nicht verschwindet, während damit gearbeitet wird; C und
+Rust tun das hier nicht (mit OIDA 0.4 nachgemessen: ohne das Mitzählen 208 statt 231 ms).
+C# braucht 1,07-mal so lang wie OIDA, JavaScript gleich lang, Java 2,2-mal, Python 45-mal; beim
+Speicher sind es 10 MB gegen 29 bis 62 MB.
 
-**Starten und Speicher:** Ein OIDA-Programm startet in rund 25 ms und braucht 5 MB, wie C und
-Rust. C# braucht 118 ms und 24 MB, Java 119 ms und 57 MB, Node 102 ms und 35 MB, Python 187 ms
+**Starten und Speicher:** Ein OIDA-Programm startet in rund 14 ms und braucht 5 MB, wie C und
+Rust. C# braucht 99 ms und 22 MB, Java 115 ms und 55 MB, Node 83 ms und 34 MB, Python 174 ms
 und 24 MB, bevor überhaupt etwas gerechnet ist.
 
-**Texte:** 172 ms und 5 MB. Das ist schneller als Rust und Java, etwas langsamer als C# und
-JavaScript, und langsamer als C (122 ms), das hier ohne Heap auskommt.
+**Texte:** 172 ms und 5 MB, genau wie mit OIDA 0.4. Das ist schneller als Rust (190 ms) und
+langsamer als Java (156 ms), JavaScript (137 ms), C# (127 ms) und C (103 ms), das hier ohne Heap
+auskommt. Die anderen sind bei diesem Programm seit der letzten Messung schneller geworden,
+OIDA nicht.
 
-**Ausgabe:** 118 ms, am schnellsten von allen. `SCHREIB` schreibt Zahlen direkt in einen Puffer.
+**Ausgabe:** 102 ms, am schnellsten von allen. `SCHREIB` schreibt Zahlen direkt in einen Puffer.
 
-**Im Mittel über alle neun Programme** (geometrisches Mittel, OIDA = 1): Rust 1,02, C 1,17,
+**Im Mittel über alle neun Programme** (geometrisches Mittel, OIDA = 1): Rust 0,95, C 1,11,
+C# 1,75, Java 2,31, JavaScript 2,49, Python 41. Mit OIDA 0.4 waren es Rust 1,02, C 1,17,
 C# 1,77, Java 2,17, JavaScript 2,46, Python 41.
 
 ### Was die Optimierung gebracht hat
 
-Die erste Messung hatte zwei Schwächen gezeigt, die danach behoben wurden:
+Die allererste Messung (noch vor OIDA 0.4) hatte Schwächen gezeigt, die danach behoben wurden.
+Die Werte in der Spalte "nachher" sind die mit OIDA 0.4:
 
 | Programm  | vorher                  | nachher           | Was geändert wurde                                   |
 |-----------|-------------------------|-------------------|------------------------------------------------------|
@@ -133,17 +143,22 @@ Die erste Messung hatte zwei Schwächen gezeigt, die danach behoben wurden:
   dieser Vergleich die Schwächen gezeigt hatte. Die Programme der anderen Sprachen sind normal
   geschrieben und nicht nachgeschärft. Der Vergleich ist also für OIDA eher freundlich.
 - **Kleine Unterschiede sind Zufall.** Bis etwa 15 % zwischen OIDA, C und Rust hängen von
-  Kleinigkeiten im erzeugten Code ab. Das C-Programm zu `teilchen` etwa lief in der Messung davor
-  in 80 ms, diesmal in 107 ms, ohne dass es jemand angefasst hat. Bei `fib` lief das OIDA-Programm in einem Messlauf sogar
-  einmal in 260 ms statt 410 ms, ohne dass sich etwas geändert hatte.
-- **Die Sprachen sind nicht gleich weit.** Die Programme hier kommen mit Zahlen, Texten,
-  Strukturen, Listen, Klassen, Schleifen und Funktionen aus, weil OIDA noch nicht mehr kann.
+  Kleinigkeiten im erzeugten Code und vom Zustand des Rechners ab. Das C-Programm zu `teilchen`
+  etwa lief in drei Messungen in 80 ms, in 107 ms und in 75 ms, ohne dass es jemand angefasst hat.
+  Bei `fib` lief das OIDA-Programm in einem Messlauf sogar einmal in 260 ms statt 410 ms, ohne
+  dass sich etwas geändert hatte.
+- **Die Programme sind dieselben neun wie am Anfang.** Sie kommen mit Zahlen, Texten,
+  Strukturen, Listen, Klassen, Schleifen und Funktionen aus, weil OIDA damals nicht mehr konnte.
+  Was seither dazugekommen ist (Vorlagen, Verzeichnisse, JSON, Dateien, Netzwerk, Threads), ist
+  hier nicht gemessen.
 
 ## Was der Vergleich nicht zeigt
 
-Geschwindigkeit ist nur ein Teil davon, wie gut eine Sprache ist. Nicht gemessen ist alles,
-was OIDA noch fehlt: Generics, Dateien, mehrere Kerne, eine Standardbibliothek. Ehrlich
-zusammengefasst: Was OIDA kann, kann es etwa so schnell wie C und Rust. Es kann nur noch nicht alles.
+Geschwindigkeit ist nur ein Teil davon, wie gut eine Sprache ist, und diese neun Programme sind
+nur ein Teil der Sprache. Ehrlich zusammengefasst: Beim Rechnen, beim Starten und beim Speicher
+hält OIDA mit C und Rust mit; bei Listen von Strukturen fehlt ein Fünftel, bei Objekten derzeit
+ein Drittel. Vor C#, Java und JavaScript liegt es im Mittel deutlich, bei Objekten nur noch knapp.
 
-Die Referenzzählung kostet bei `objekte` rund 10 % der Zeit (siehe oben). Offen ist, was sie bei
-großen Mengen von Texten und Listen in Listen kostet; das belasten die Programme hier kaum.
+Die Referenzzählung kostete bei `objekte` mit OIDA 0.4 rund 10 % der Zeit (siehe oben). Offen ist,
+was sie bei großen Mengen von Texten und Listen in Listen kostet (das belasten die Programme
+hier kaum) und was Threads, Verzeichnisse und JSON kosten.
