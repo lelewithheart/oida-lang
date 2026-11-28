@@ -96,6 +96,9 @@ pub enum Schluessel {
     // Nebenbei: Threads
     Spawn,
     Await,
+    // Tests
+    Test,
+    Expect,
     // JSON
     ToJson,
     ToJsonPretty,
@@ -112,7 +115,7 @@ pub enum Schluessel {
 
 impl Schluessel {
     /// Alle Schlüsselwörter mit dem festen Wort, das links im Wörterbuch steht.
-    pub const ALLE: [(Schluessel, &'static str); 86] = [
+    pub const ALLE: [(Schluessel, &'static str); 88] = [
         (Schluessel::Oida, "OIDA"),
         (Schluessel::Declare, "DECLARE"),
         (Schluessel::If, "IF"),
@@ -192,6 +195,8 @@ impl Schluessel {
         (Schluessel::Implements, "IMPLEMENTS"),
         (Schluessel::Spawn, "SPAWN"),
         (Schluessel::Await, "AWAIT"),
+        (Schluessel::Test, "TEST"),
+        (Schluessel::Expect, "EXPECT"),
         (Schluessel::ToJson, "TOJSON"),
         (Schluessel::ToJsonPretty, "TOJSONPRETTY"),
         (Schluessel::FromJson, "FROMJSON"),
@@ -238,6 +243,7 @@ impl Schluessel {
                 | Fixed
                 | ToJson
                 | ToJsonPretty
+                | Expect
         )
     }
 

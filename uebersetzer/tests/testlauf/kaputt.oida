@@ -1,0 +1,3 @@
+TESTFOI "do stimmt da Typ ned"
+    ERWOAT(1 + "ans" == 2) OIDA
+PASST SCHO

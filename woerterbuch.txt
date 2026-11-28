@@ -189,3 +189,11 @@ IMPLEMENTS = KAUN
 #     (dazu:  BRAUCH nebnbei OIDA)
 SPAWN     = NEBNBEI, NEBENBEI
 AWAIT     = WOAT AUF, WART AUF
+
+# --- Tests: prüfen, ob das Programm tut, was es soll -----------------------------
+#     TESTFOI "Summe von drei Zoin"
+#         ERWOAT(summe([1, 2, 3]) == 6) OIDA
+#     PASST SCHO
+#     Laufen lassen:  oida test datei.oida      (im fertigen Programm sind sie nicht drin)
+TEST      = TESTFOI, TESTFALL
+EXPECT    = ERWOAT, ERWART

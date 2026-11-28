@@ -431,7 +431,8 @@ function elementVon(typ) {
 
 /** Die Funktion oder Methode dieser Datei, in der die Zeile liegt. */
 function funktionUm(w, zeile) {
-    return w.namen.find((n) => (n.art === 'funktion' || n.art === 'methode') && n.aus === '' && n.von <= zeile && zeile <= n.bis);
+    // (Ein TESTFOI zählt hier wie eine Funktion: Auch er sieht nichts vom Hauptprogramm.)
+    return w.namen.find((n) => ['funktion', 'methode', 'test'].includes(n.art) && n.aus === '' && n.von <= zeile && zeile <= n.bis);
 }
 
 /**
@@ -691,7 +692,7 @@ const vorschlaege = {
 
 // ----------------------------------------------------- Übersetzen und Starten
 
-async function ausfuehren(nurUebersetzen) {
+async function ausfuehren(nurUebersetzen, testen = false) {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'oida') {
         vscode.window.showInformationMessage('Moch zerst a .oida-Datei auf.');
@@ -712,8 +713,9 @@ async function ausfuehren(nurUebersetzen) {
     }
 
     const datei = dokument.uri.fsPath;
-    const argumente = [datei, ...woerterbuchArgumente()];
-    if (!nurUebersetzen) {
+    // Tests: "oida test datei" lässt die TESTFOI-Blöcke der Datei laufen (und baut nichts in den Ordner).
+    const argumente = testen ? ['test', datei, ...woerterbuchArgumente()] : [datei, ...woerterbuchArgumente()];
+    if (!nurUebersetzen && !testen) {
         // Beim Starten kommt das Programm in den Temp-Ordner, damit der eigene Ordner sauber bleibt.
         const ordner = path.join(os.tmpdir(), 'oida-vscode');
         fs.mkdirSync(ordner, { recursive: true });
@@ -722,7 +724,7 @@ async function ausfuehren(nurUebersetzen) {
     const aufgabe = new vscode.Task(
         { type: 'oida' },
         vscode.TaskScope.Workspace,
-        nurUebersetzen ? 'Übersetzen' : path.basename(datei),
+        testen ? 'Tests' : nurUebersetzen ? 'Übersetzen' : path.basename(datei),
         'OIDA',
         new vscode.ProcessExecution(compiler, argumente, { cwd: path.dirname(datei) }),
         [],
@@ -772,6 +774,7 @@ function activate(kontext) {
         vscode.languages.registerCompletionItemProvider(sprache, vorschlaege, '.'),
         vscode.commands.registerCommand('oida.starten', () => ausfuehren(false)),
         vscode.commands.registerCommand('oida.uebersetzen', () => ausfuehren(true)),
+        vscode.commands.registerCommand('oida.testen', () => ausfuehren(false, true)),
         vscode.commands.registerCommand('oida.compilerAussuchen', compilerAussuchen),
         vscode.commands.registerCommand('oida.woerterbuchOeffnen', woerterbuchOeffnen),
         vscode.workspace.onDidOpenTextDocument(zeigeFehler),

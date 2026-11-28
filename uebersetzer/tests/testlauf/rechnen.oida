@@ -1,0 +1,150 @@
+# Für den Test von "oida test": Tests, die passen, und alle Arten, auf die einer scheitern kann.
+BRAUCH listen OIDA
+
+STRUKTUR Punkt
+    x ZOI
+    y ZOI
+PASST SCHO
+
+AUFZÖHLUNG Foab
+    ROT, GRÜN
+PASST SCHO
+
+FUNKTIAUN schnitt(zoin LISTN VON ZOI) GIBT ZRUCK KOMMAZOI
+    WENN LÄNGN(zoin) == 0 DAUN
+        GIB ZRUCK 0.0 OIDA
+    PASST SCHO
+    # (Mit Absicht falsch: Es wird durch eins zu viel geteilt.)
+    GIB ZRUCK KOMMAZOI(summe(zoin)) / KOMMAZOI(LÄNGN(zoin) + 1) OIDA
+PASST SCHO
+
+FUNKTIAUN teil_durch(a ZOI, b ZOI) GIBT ZRUCK ZOI ODA FEHLA
+    WENN b == 0 DAUN
+        GIB ZRUCK FEHLA("Durch nix geht ned") OIDA
+    PASST SCHO
+    GIB ZRUCK a / b OIDA
+PASST SCHO
+
+FUNKTIAUN gruaß(nam KETTN) GIBT ZRUCK KETTN
+    GIB ZRUCK "Servas " + nam OIDA
+PASST SCHO
+
+FUNKTIAUN such(zoin LISTN VON ZOI, wos ZOI) GIBT ZRUCK VIELLEICHT ZOI
+    FIA JEDE z IN zoin TUA
+        WENN z == wos DAUN
+            GIB ZRUCK z OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK NIX OIDA
+PASST SCHO
+
+# Das Hauptprogramm läuft beim Testen nicht.
+SOG AU draußn = 5 OIDA
+SCHREIB("des Hauptprogramm rennt beim Testn ned") OIDA
+
+TESTFOI "Summe von drei Zoin"
+    ERWOAT(summe([1, 2, 3]) == 6) OIDA
+    ERWOAT(summe([]) == 0) OIDA
+    ERWOAT(summe([1, 2]) < 4) OIDA
+    ERWOAT(summe([1, 2]) != 4 UND WOAHR) OIDA
+PASST SCHO
+
+TESTFOI "Durchschnitt"
+    ERWOAT(schnitt([]) == 0.0) OIDA
+    ERWOAT(schnitt([2, 4]) == 3.0) OIDA
+    SCHREIB("do kummt ma nimma hi") OIDA
+PASST SCHO
+
+TESTFOI "a Text mit an Leerzeichn z'vü"
+    ERWOAT(gruaß("Hansi") == "Servas Hansi ") OIDA
+PASST SCHO
+
+TESTFOI "a Fehla kummt ausse"
+    SOG AU x = PROBIER teil_durch(4, 0) OIDA
+    ERWOAT(x == 2) OIDA
+PASST SCHO
+
+TESTFOI "a Fehla wird erwoat"
+    PROBIER x = teil_durch(4, 0)
+        ERWOAT(FOISCH) OIDA
+    WONNS SCHIEFGEHT f
+        ERWOAT(f.meldung == "Durch nix geht ned") OIDA
+    PASST SCHO
+PASST SCHO
+
+TESTFOI "a Listn, de z'kuaz is"
+    SOG AU l = [1, 2] OIDA
+    ERWOAT(l[5] == 1) OIDA
+PASST SCHO
+
+TESTFOI "noch'm Obbruch geht's weida"
+    SOG AU v = such([4, 5], 5) OIDA
+    ERWOAT(v != NIX) OIDA
+    ERWOAT(v + 1 == 6) OIDA
+    ERWOAT(LÄNGN("obc") > 5) OIDA
+PASST SCHO
+
+TESTFOI "NIX, Listn und Struktuan"
+    ERWOAT(such([1], 2) == NIX) OIDA
+    ERWOAT([1, 2] == zoin(1, 2)) OIDA
+    ERWOAT(Punkt(1, 2) == Punkt(1, 2)) OIDA
+    ERWOAT(Foab.ROT != Foab.GRÜN) OIDA
+    ERWOAT(such([7], 7) == NIX) OIDA
+PASST SCHO
+
+TESTFOI "a Listn, de ned stimmt"
+    SOG AU erwoatet = [1, 2, 3] OIDA
+    ERWOAT(umdraht([1, 2, 3]) == erwoatet) OIDA
+PASST SCHO
+
+TESTFOI "a Struktur, de ned stimmt"
+    ERWOAT(Punkt(1, 2) ==
+           Punkt(1, 3)) OIDA
+PASST SCHO
+
+TESTFOI "a Bedingung ohne Vergleich"
+    ERWOAT(hot([1, 2], 3)) OIDA
+PASST SCHO
+
+TESTFOI "in ana Schleifn und frühzeitig fertig"
+    FIA i VON 1 BIS 5 TUA
+        WENN i == 4 DAUN
+            GIB ZRUCK OIDA
+        PASST SCHO
+        ERWOAT(i < 4) OIDA
+    PASST SCHO
+    ERWOAT(FOISCH) OIDA
+PASST SCHO
+
+TESTFOI "in ana Schleifn danebn"
+    FIA i VON 1 BIS 5 TUA
+        ERWOAT(i * 2 <= 6) OIDA
+    PASST SCHO
+PASST SCHO
+
+TESTFOI "gaunze Zoi gegn Kommazoi"
+    ERWOAT(schnitt([]) == 0) OIDA
+    ERWOAT(1.5 > 1) OIDA
+PASST SCHO
+
+TESTFOI "ungleich, wos gleich is"
+    ERWOAT(summe([2, 2]) != 4) OIDA
+PASST SCHO
+
+TESTFOI "kleina, wos größa is"
+    ERWOAT(summe([2, 3]) < 4) OIDA
+PASST SCHO
+
+TESTFOI "größa oda gleich, wos kleina is"
+    ERWOAT(summe([1]) >= 2) OIDA
+PASST SCHO
+
+FUNKTIAUN heikl(numma ZOI) GIBT ZRUCK ZOI ODA FEHLA
+    GIB ZRUCK FEHLA("Numma " + KETTN(numma) + " geht ned") OIDA
+PASST SCHO
+
+# Die Meldung dieses Fehlers entsteht erst beim Laufen: Auch sie wird wieder freigegeben.
+TESTFOI "a Fehla mit ana Mödung, de erst beim Laufn entsteht"
+    SOG AU x = PROBIER heikl(7) OIDA
+    ERWOAT(x == 1) OIDA
+PASST SCHO

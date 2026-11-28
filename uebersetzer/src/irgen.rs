@@ -108,6 +108,10 @@ declare ptr @oida_json_schreiben(ptr, ptr, i1 zeroext, i64)
 declare zeroext i1 @oida_gleich(ptr, ptr, ptr, i64)
 declare i64 @oida_nebnbei_start(ptr, ptr, ptr, i64)
 declare void @oida_nebnbei_warten(i64, ptr, i64, i64)
+declare i64 @oida_test_anfang(i64)
+declare void @oida_test_beginn(i64, ptr)
+declare void @oida_test_ende(i64, ptr, ptr)
+declare i32 @oida_test_schluss()
 declare void @oida_fehler_durch_null(i64) noreturn
 declare void @oida_fehler_ueberlauf(i64) cold noreturn
 declare void @oida_fehler_schritt_null(i64) noreturn
@@ -1270,6 +1274,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                     self.anweisung(teil);
                 }
             }
+            AnweisungArt::Erwarte { .. } => unreachable!("die Typprüfung macht daraus eine Folge"),
             AnweisungArt::JeNachdem { .. } => unreachable!("die Typprüfung macht daraus eine Folge"),
             AnweisungArt::Wenn { bedingung, dann, sunst } => {
                 let b = self.ausdruck(bedingung);
@@ -3002,6 +3007,17 @@ pub fn ohne_ueberlaufpruefung(ir: &str) -> String {
 }
 
 pub fn erzeugen(programm: &Programm, wb: &Woerterbuch) -> String {
+    erzeugen_mit(programm, wb, false)
+}
+
+/// Wie [`erzeugen`], aber für `oida test`: Statt des Hauptprogramms laufen die Tests, einer
+/// nach dem anderen. Jeder ist eine Funktion, die einen Fehler zurückgibt, wenn er gescheitert
+/// ist; mitgeschrieben und gemeldet wird in der Laufzeit (`laufzeit/src/testlauf.rs`).
+pub fn erzeugen_tests(programm: &Programm, wb: &Woerterbuch) -> String {
+    erzeugen_mit(programm, wb, true)
+}
+
+fn erzeugen_mit(programm: &Programm, wb: &Woerterbuch, tests: bool) -> String {
     let mut modul = Modul {
         texte: Vec::new(),
         text_nummer: HashMap::new(),
@@ -3022,6 +3038,10 @@ pub fn erzeugen(programm: &Programm, wb: &Woerterbuch) -> String {
 
     // Erst die Funktionen (ohne Klasse), dann die Methoden jeder Klasse.
     for f in &programm.funktionen {
+        // Die Tests kommen nur für `oida test` ins Programm: Im fertigen Programm sind sie nicht drin.
+        if !tests && f.name.starts_with(crate::typen::TEST_VORSATZ) {
+            continue;
+        }
         let code = baue_funktion(&mut modul, f, FunktionsArt::Frei);
         funktionen.push_str(&code);
     }
@@ -3082,12 +3102,39 @@ pub fn erzeugen(programm: &Programm, wb: &Woerterbuch) -> String {
 
     let mut bau = FunktionsBau::neu(&mut modul);
     bau.zeile("call void @oida_start()");
-    for a in &programm.haupt {
-        bau.anweisung(a);
+    if tests {
+        // Die Laufzeit sagt, bei welchem Test es losgeht (nach einem Abbruch: beim nächsten).
+        let ab = bau.temp();
+        bau.zeile(&format!("{ab} = call i64 @oida_test_anfang(i64 {})", programm.test_laeufe.len()));
+        for (nummer, lauf) in programm.test_laeufe.iter().enumerate() {
+            let funktion = programm.funktionen.iter().find(|f| f.name == lauf.funktion).expect("die Typprüfung legt sie an");
+            let rt = ir_typ(funktion.rueckgabe);
+            let name = bau.modul.text(&lauf.name);
+            let (aus, ergebnis, fehler) = (bau.temp(), bau.temp(), bau.temp());
+            let (m_lauf, m_weiter) = (bau.marke("test_lauf"), bau.marke("test_weida"));
+            bau.zeile(&format!("{aus} = icmp slt i64 {nummer}, {ab}"));
+            bau.zeile(&format!("br i1 {aus}, label %{m_weiter}, label %{m_lauf}"));
+            bau.beginne_block(&m_lauf);
+            bau.zeile(&format!("call void @oida_test_beginn(i64 {nummer}, ptr {name})"));
+            bau.zeile(&format!("{ergebnis} = call {rt} {}()", funktions_name(&lauf.funktion)));
+            // NIX ODA FEHLA: vorne der Fehler, null heißt "hat gepasst".
+            bau.zeile(&format!("{fehler} = extractvalue {rt} {ergebnis}, 0"));
+            bau.zeile(&format!("call void @oida_test_ende(i64 {nummer}, ptr {name}, ptr {fehler})"));
+            bau.zeile(&format!("br label %{m_weiter}"));
+            bau.beginne_block(&m_weiter);
+        }
+        let code = bau.temp();
+        bau.zeile(&format!("{code} = call i32 @oida_test_schluss()"));
+        bau.zeile("call void @oida_ende()");
+        bau.zeile(&format!("ret i32 {code}"));
+    } else {
+        for a in &programm.haupt {
+            bau.anweisung(a);
+        }
+        bau.lass_variablen(1);
+        bau.zeile("call void @oida_ende()");
+        bau.zeile("ret i32 0");
     }
-    bau.lass_variablen(1);
-    bau.zeile("call void @oida_ende()");
-    bau.zeile("ret i32 0");
     let _ = write!(funktionen, "define i32 @main() {{\nstart:\n{}{}}}\n", bau.plaetze, bau.code);
 
     // Die Hilfsfunktionen je Typ kommen zuletzt dran, weil sie noch feste Texte anlegen.
@@ -3271,6 +3318,40 @@ mod tests {
     fn namen_mit_umlauten() {
         let ir = ir("KLASSE Bär\n FUNKTIAUN grüß()\n PASST SCHO\nPASST SCHO\nBär().grüß() OIDA");
         assert!(ir.contains("define internal void @\"oida.m.B\\C3\\A4r.gr\\C3\\BC\\C3\\9F\"(ptr %selbst)"), "{ir}");
+    }
+
+    #[test]
+    fn tests_kommen_nur_fuer_den_testlauf_ins_programm() {
+        let quelle = "FUNKTIAUN dopplt(n ZOI) GIBT ZRUCK ZOI\n GIB ZRUCK n * 2 OIDA\nPASST SCHO\n\
+             SCHREIB(dopplt(1)) OIDA\n\
+             TESTFOI \"da erste\"\n ERWOAT(dopplt(2) == 4) OIDA\nPASST SCHO\n\
+             TESTFOI \"da zweite\"\nPASST SCHO";
+        // Gewöhnlich übersetzt: Von den Tests ist nichts da, weder Code noch Namen.
+        let ir = ir(quelle);
+        assert!(!ir.contains("oida.f.testfoi") && !ir.contains("da erste") && !ir.contains("FOISCH"), "{ir}");
+        assert!(!haupt(&ir).contains("oida_test") && haupt(&ir).contains("@\"oida.f.dopplt\"(i64 1)"));
+
+        // Für `oida test`: Statt des Hauptprogramms laufen die Tests, einer nach dem anderen.
+        let (_, ergebnis) = crate::treiber::uebersetze_tests(None, quelle, &Woerterbuch::eingebaut());
+        let (ir, anzahl) = ergebnis.unwrap_or_else(|f| panic!("unerwartete Fehler: {f:?}"));
+        assert_eq!(anzahl, 2);
+        let haupt = haupt(&ir);
+        assert!(!haupt.contains("oida.f.dopplt"), "das Hauptprogramm läuft beim Testen nicht:\n{haupt}");
+        assert!(haupt.contains("= call i64 @oida_test_anfang(i64 2)"), "{haupt}");
+        // Jeder Test: überspringen, wenn es erst später losgeht; sonst beginnen, aufrufen, den Fehler
+        // (null: keiner) aus dem NIX ODA FEHLA nehmen und der Laufzeit geben.
+        assert_eq!(haupt.matches("= icmp slt i64 ").count(), 2, "{haupt}");
+        assert_eq!(haupt.matches("call void @oida_test_beginn(i64 ").count(), 2, "{haupt}");
+        assert!(haupt.contains("= call %e0 @\"oida.f.testfoi\\230\"()"), "{haupt}");
+        assert!(haupt.contains("= call %e0 @\"oida.f.testfoi\\231\"()"), "{haupt}");
+        assert_eq!(haupt.matches("= extractvalue %e0 %t").count(), 2, "{haupt}");
+        assert!(haupt.contains("call void @oida_test_ende(i64 1, ptr @.text."), "{haupt}");
+        let schluss = haupt.find("= call i32 @oida_test_schluss()").expect("am Ende wird zusammengezählt");
+        assert!(haupt[schluss..].contains("call void @oida_ende()") && haupt.trim_end().ends_with("ret i32 %t" ) == false, "{haupt}");
+        assert!(haupt[schluss..].contains("ret i32 %t"), "{haupt}");
+        // Die Namen der Tests und was eine Erwartung zu melden hat, stehen als feste Texte im Programm.
+        assert!(ir.contains("c\"da erste\"") && ir.contains("FOISCH  da erste (Zeile 6)"), "{ir}");
+        assert!(ir.contains("define internal %e0 @\"oida.f.testfoi\\230\"()"), "{ir}");
     }
 
     #[test]

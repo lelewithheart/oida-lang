@@ -1,0 +1,7 @@
+TESTFOI "zwa moi zwa"
+    ERWOAT(2 * 2 == 4) OIDA
+PASST SCHO
+
+TESTFOI "zwa moi drei"
+    ERWOAT(2 * 3 == 7) OIDA
+PASST SCHO

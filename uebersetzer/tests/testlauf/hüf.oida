@@ -1,0 +1,13 @@
+# Wird von passt.oida dazugeholt. Der Test hier würde scheitern: Er läuft aber nur, wenn man
+# diese Datei selbst testet.
+GHEIM FUNKTIAUN dopplt(n ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK n * 2 OIDA
+PASST SCHO
+
+FUNKTIAUN vierfoch(n ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK dopplt(dopplt(n)) OIDA
+PASST SCHO
+
+TESTFOI "der scheitert mit Obsicht"
+    ERWOAT(vierfoch(2) == 9) OIDA
+PASST SCHO

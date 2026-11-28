@@ -8,6 +8,7 @@ Damit schreibt und startet man [OIDA](https://github.com/lelewithheart)-Programm
 - **Fehler beim Tippen**: rot unterstrichen, mit der Meldung vom Compiler (`Heast, wo is des OIDA?`).
 - **Starten mit F5** (oder dem Pfeil rechts oben): übersetzt das Programm und lässt es unten im Terminal laufen.
 - **Übersetzen mit Strg+Umschalt+B**: legt die `.exe` neben die `.oida`-Datei.
+- **Tests mit Strg+Umschalt+T**: lässt die `TESTFOI`-Blöcke der Datei laufen (`oida test`) und zeigt unten, welche passen.
 - **Vorschläge** für die Wörter der Sprache und **Schnipsel** (`wenn`, `wennsunst`, `solong`, `fia`, `fiajede`, `struktur`, `funktiaun`, `sogau`, `schreib`).
 - **Vorschläge für das eigene Programm:** Funktionen (mit ihren Parametern zum Überschreiben und dem Kommentar, der über ihnen steht), Klassen, Strukturen, Aufzählungen, Variablen und feste Werte, auch aus Dateien und Teilen der Bibliothek, die mit `BRAUCH` dazugeholt sind. Hinter einem Punkt kommen genau die Felder und Methoden von dem, was davor steht, samt den geerbten (`hund.ort.` zeigt die Felder des Punkts, `MEI.` die der eigenen Klasse), hinter dem Namen einer Aufzählung ihre Werte (`Ampl.` zeigt `ROT`, `GRÜN`). Variablen kommen nur dort, wo sie gelten: die einer Funktion nur in ihr, die des Hauptprogramms nicht in Funktionen. Das geht auch, während die Zeile noch unfertig ist.
 - **Groß oder klein:** Der Compiler nimmt `WENN` genauso wie `wenn`. Vorschläge und Schnipsel richten sich danach, wie man tippt: Wer klein tippt, bekommt `wenn ... daun`. Mit der Einstellung `oida.schreibweise` (`wie getippt`, `GROSS`, `klein`) lässt es sich festlegen.
@@ -24,6 +25,7 @@ Wer in `woerterbuch.txt` ein Wort ändert und speichert, sieht es sofort im Edit
 |------------------------------------------|--------------------|
 | OIDA: Programm starten                   | F5                 |
 | OIDA: Programm übersetzen (.exe erzeugen)| Strg+Umschalt+B    |
+| OIDA: Tests laufen lassen (TESTFOI)      | Strg+Umschalt+T    |
 | OIDA: Wörterbuch öffnen                  |                    |
 | OIDA: Compiler (oida.exe) aussuchen      |                    |
 

@@ -593,6 +593,11 @@ pub enum AnweisungArt {
     Schreib { argumente: Vec<Ausdruck> },
     /// Ein Ausdruck als Anweisung, z.B. ein Funktionsaufruf.
     Ausdruck(Ausdruck),
+    /// `ERWOAT(bedingung) OIDA`, in einem Test: Stimmt die Bedingung nicht, ist der Test hier
+    /// gescheitert. `text` ist die Bedingung, wie sie im Programm steht (für die Meldung).
+    /// Die Typprüfung macht daraus eine [`AnweisungArt::Folge`] aus dem, was man sonst von
+    /// Hand schriebe: vergleichen, melden, aufhören.
+    Erwarte { bedingung: Ausdruck, text: String },
     /// `PROBIER [name =] wert ... WONNS SCHIEFGEHT [fehler_name] ... PASST SCHO`
     /// Hat `wert` geklappt, läuft `dann` (mit dem Wert in `name`), sonst
     /// `sunst` (mit dem Fehler in `fehler_name`).
@@ -739,6 +744,24 @@ pub struct Konstante {
     pub gheim: bool,
 }
 
+/// `TESTFOI "name" ... PASST SCHO`: ein Test. Er läuft nur mit `oida test`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TestDef {
+    pub name: String,
+    pub rumpf: Vec<Anweisung>,
+    pub pos: Position,
+}
+
+/// Ein Test, wie die Code-Erzeugung ihn braucht: Die Typprüfung hat aus seinem Block eine
+/// Funktion gemacht, die `NIX ODA FEHLA` zurückgibt (ein Fehler heißt: gescheitert).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TestLauf {
+    /// Der Name der Funktion.
+    pub funktion: String,
+    /// Wie der Test heißt (der Text hinter TESTFOI).
+    pub name: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Programm {
     /// Was mit BRAUCH dazugeholt wird. Der Treiber lädt die Dateien und hängt
@@ -751,6 +774,10 @@ pub struct Programm {
     pub funktionen: Vec<Funktion>,
     /// Die Anweisungen außerhalb von Funktionen: das Hauptprogramm.
     pub haupt: Vec<Anweisung>,
+    /// Die Tests der Datei, die übersetzt wird (die aus dazugeholten Dateien fallen weg).
+    pub tests: Vec<TestDef>,
+    /// Dieselben Tests nach der Typprüfung, in der Reihenfolge, in der sie dastehen.
+    pub test_laeufe: Vec<TestLauf>,
     /// Namen, die es gibt, aber nicht so oder nicht hier (GHEIM in einer anderen Datei, oder nur
     /// in einem Namensraum): der Name, wie er fälschlich dasteht, und was die Meldung dazu sagt.
     pub hinweise: std::collections::HashMap<String, String>,

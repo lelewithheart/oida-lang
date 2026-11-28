@@ -593,6 +593,13 @@ fn sammle_namen(
                     drin = Some((name, *art));
                 }
             }
+            // TESTFOI "...": Was darin angelegt wird, gilt nur dort, wie in einer Funktion; und vom
+            // Hauptprogramm sieht ein Test nichts. (Der Eintrag selbst wird nie vorgeschlagen.)
+            TokenArt::Schluessel(S::Test) if haupt => {
+                let ende = ende_des_blocks(tokens, i);
+                funktion_bis = Some(ende);
+                neu(Eintrag { art: "test", von: token.pos.zeile - 1, bis: ende - 1, ..Eintrag::default() });
+            }
             TokenArt::Schluessel(S::Function) => {
                 let Some(name) = name_bei(i + 1) else { continue };
                 // Bis zur Klammer (dazwischen kann "VON T" stehen), dann die Parameter: der Name
@@ -1100,6 +1107,17 @@ fn schnipsel(wb: &Woerterbuch) -> String {
                 format!("{} ${{4:ergebnis}} = {} ${{1:aufgab}} {}", w(Declare), w(Await), w(Oida)),
             ],
             "Eine Funktion in einem eigenen Thread laufen lassen und auf ihr Ergebnis warten",
+        ),
+        (
+            w(Test).to_string(),
+            w(Test).to_string(),
+            vec![
+                format!("{} \"${{1:wos do geprüft wird}}\"", w(Test)),
+                format!("\t{}(${{2:1 + 1}} == ${{3:2}}) {}", w(Expect), w(Oida)),
+                "\t$0".into(),
+                w(End).to_string(),
+            ],
+            "Ein Test: läuft mit 'oida test' (im fertigen Programm ist er nicht drin)",
         ),
         (
             w(Print).to_string(),

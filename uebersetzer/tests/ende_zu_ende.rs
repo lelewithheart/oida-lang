@@ -1131,3 +1131,101 @@ fn musik_aus_einer_mp3_datei() {
     assert_eq!(text(&lauf.stdout), lies(&quelle.with_extension("erwartet")));
     assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n");
 }
+
+/// `oida test` im Ordner `tests/testlauf` (oder einem darunter), mit Speicherprüfung.
+fn oida_test(ordner: &str, argumente: &[&str]) -> Output {
+    let wo = if ordner.is_empty() { tests().join("testlauf") } else { tests().join("testlauf").join(ordner) };
+    oida().arg("test").args(argumente).current_dir(wo).env("OIDA_TEXTE_PRUEFEN", "1").output().unwrap()
+}
+
+#[test]
+fn oida_test_laesst_die_tests_laufen_und_meldet_was_nicht_stimmt() {
+    // Eine Datei mit allem: Tests, die passen, und jede Art zu scheitern (eine Erwartung mit
+    // beiden Werten, ein FEHLA, ein Abbruch mitten im Test: Danach laufen die übrigen weiter).
+    let lauf = oida_test("", &["rechnen.oida"]);
+    assert_eq!(lauf.status.code(), Some(1));
+    assert_eq!(text(&lauf.stdout), lies(&tests().join("testlauf").join("rechnen.erwartet")));
+    // Der Abbruch meldet sich wie in jedem Programm; nach dem zweiten Start ist am Ende nichts übrig.
+    assert_eq!(text(&lauf.stderr), lies(&tests().join("testlauf").join("rechnen.fehler")));
+
+    // Alles passt: Code 0. Das Hauptprogramm läuft dabei nicht, und der Test aus der Datei,
+    // die mit BRAUCH dazukommt, auch nicht (der würde scheitern).
+    let lauf = oida_test("", &["passt.oida"]);
+    assert_eq!(lauf.status.code(), Some(0), "{}", text(&lauf.stderr));
+    assert_eq!(
+        text(&lauf.stdout),
+        "passt.oida:\n  passt   vierfoch aus da aundan Datei\n  passt   achtfoch, GHEIM in dera Datei\nOlle 2 Tests passn.\n"
+    );
+    assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n");
+
+    // Mehrere Dateien: Jede für sich, am Ende zusammengezählt.
+    let lauf = oida_test("", &["passt.oida", "hüf.oida"]);
+    assert_eq!(lauf.status.code(), Some(1));
+    assert_eq!(
+        text(&lauf.stdout),
+        "passt.oida:\n  passt   vierfoch aus da aundan Datei\n  passt   achtfoch, GHEIM in dera Datei\n\
+         hüf.oida:\n  FOISCH  der scheitert mit Obsicht (Zeile 12)\n          erwoat: vierfoch(2) == 9\n          woa:    8 == 9\n\
+         2 von 3 Tests passn.\n"
+    );
+
+    // Ohne Datei: alle im Ordner und darunter, in denen ein Test steht. Geholte Pakete und was
+    // beim Bauen entsteht, bleiben aus (dort stünden zwei Tests, die scheitern).
+    let lauf = oida_test("olle", &[]);
+    assert_eq!(lauf.status.code(), Some(1));
+    assert_eq!(
+        text(&lauf.stdout),
+        "a.oida:\n  passt   ans und ans\n\
+         drunta/b.oida:\n  passt   zwa moi zwa\n  FOISCH  zwa moi drei (Zeile 6)\n          erwoat: 2 * 3 == 7\n          woa:    6 == 7\n\
+         2 von 3 Tests passn.\n"
+    );
+    let lauf = oida_test("olle/pakete", &[]);
+    assert_eq!(lauf.status.code(), Some(1), "ausdrücklich dort gestartet, laufen sie schon");
+    assert!(text(&lauf.stdout).contains("  FOISCH  fremda Test, der scheitern tät"), "{}", text(&lauf.stdout));
+
+    // Ein Fehler beim Übersetzen: die Meldung wie sonst, Code 1, kein Test läuft.
+    let lauf = oida_test("", &["kaputt.oida", "passt.oida"]);
+    assert_eq!(lauf.status.code(), Some(1));
+    assert!(text(&lauf.stderr).contains("kaputt.oida:2:14: A ZOI + a KETTN? Des geht si ned aus."), "{}", text(&lauf.stderr));
+    assert!(text(&lauf.stderr).contains("Na, des wird nix: 1 Fehler."), "{}", text(&lauf.stderr));
+    // Die andere Datei läuft trotzdem; dass alles passt, heißt es dann aber nicht.
+    assert!(text(&lauf.stdout).ends_with("  passt   achtfoch, GHEIM in dera Datei\nOlle 2 Tests passn.\n"), "{}", text(&lauf.stdout));
+
+    // Keine Tests: Das ist kein Fehler.
+    let lauf = oida_test("", &["ohne.oida"]);
+    assert_eq!(lauf.status.code(), Some(0));
+    assert_eq!(text(&lauf.stdout), "ohne.oida:\n  (do steht ka TESTFOI drin)\nKane Tests gloffn.\n");
+    let lauf = oida_test("olle/drunta/..", &["ohne.oida"]);
+    assert_eq!(lauf.status.code(), Some(0));
+
+    // Was es nicht gibt.
+    let lauf = oida_test("", &["gibtsned.oida"]);
+    assert_eq!(lauf.status.code(), Some(2));
+    assert!(text(&lauf.stderr).starts_with("Heast! I kaun gibtsned.oida ned lesn:"), "{}", text(&lauf.stderr));
+    let lauf = oida_test("", &["--schnö"]);
+    assert_eq!(lauf.status.code(), Some(2));
+    assert_eq!(text(&lauf.stderr), "Heast! De Option --schnö kenn i bei 'test' ned. Es gibt: --woerterbuch <datei>.\n");
+
+    // Das Beispiel aus der Sammlung: Seine Tests passen alle (auch der, der 3999 Zahlen hin und zurück rechnet).
+    let lauf = oida().arg("test").arg("beispiele/römisch.oida").current_dir(wurzel()).env("OIDA_TEXTE_PRUEFEN", "1").output().unwrap();
+    assert_eq!(lauf.status.code(), Some(0), "{}{}", text(&lauf.stdout), text(&lauf.stderr));
+    assert!(text(&lauf.stdout).ends_with("  passt   wos ned geht, gibt an FEHLA\nOlle 4 Tests passn.\n"), "{}", text(&lauf.stdout));
+    assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n");
+}
+
+#[test]
+fn im_gewoehnlichen_programm_laufen_die_tests_nicht() {
+    // Dieselbe Datei gewöhnlich übersetzt: Das Hauptprogramm läuft, von den Tests ist nichts zu sehen.
+    let arbeit = arbeitsordner("testlauf");
+    let exe = arbeit.join("rechnen.exe");
+    // (Ohne Optimierung: Da räumt auch clang nichts weg, was nur zufällig niemand braucht.)
+    uebersetze(&tests().join("testlauf").join("rechnen.oida"), &exe, &["--ohne-optimierung"]);
+    let lauf = befehl(&exe, None).env("OIDA_TEXTE_PRUEFEN", "1").output().unwrap();
+    assert_eq!(lauf.status.code(), Some(0));
+    assert_eq!(text(&lauf.stdout), "des Hauptprogramm rennt beim Testn ned\n");
+    assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n");
+    // Im Programm selbst steckt von den Tests nichts: nicht einmal ihre Namen.
+    let bytes = fs::read(&exe).unwrap();
+    let drin = |gesucht: &str| bytes.windows(gesucht.len()).any(|fenster| fenster == gesucht.as_bytes());
+    assert!(drin("des Hauptprogramm rennt beim Testn ned"));
+    assert!(!drin("Summe von drei Zoin") && !drin("erwoat: schnitt"), "die Tests stecken im fertigen Programm");
+}

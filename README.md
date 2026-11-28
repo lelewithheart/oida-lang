@@ -34,7 +34,7 @@ Der Compiler heißt `oida`, ist in Rust geschrieben und erzeugt über LLVM ein n
 für Windows oder Linux (rund 340 KB; unter Windows eine `.exe`, die ohne zusätzliche DLLs läuft). OIDA ist die große Schwester von
 [OIDA-SQL](https://github.com/lelewithheart/oida-sql).
 
-**Stand: v0.22.** Zahlen, Texte, Strukturen, Listen, Verzeichnisse, Klassen mit Vererbung, Vorlagen
+**Stand: v0.23.** Zahlen, Texte, Strukturen, Listen, Verzeichnisse, Klassen mit Vererbung, Vorlagen
 (Generics), Funktionen als Werte, fehlende Werte (`NIX`), Fehler ohne Absturz, Programme aus
 mehreren Dateien, eine mitgelieferte Bibliothek, ein eigenes
 [Fenster](#ein-fenster-zeichnen-tasten-und-maus) zum Zeichnen mit Tasten und Maus,
@@ -236,6 +236,9 @@ target/release/oida beispiele/fizzbuzz.oida -o fizzbuzz
 | `--woerter`             | die Wörter der Sprache anzeigen                              |
 | `--hilfe`, `--version`  |                                                              |
 
+Daneben gibt es `oida test` (lässt die [Tests](#tests-prüfen-ob-das-programm-tut-was-es-soll)
+laufen) und `oida hol` (holt [Pakete](#pakete-bibliotheken-von-anderen-holen)).
+
 `.oida`-Dateien müssen als UTF-8 gespeichert sein.
 
 
@@ -247,6 +250,7 @@ doppelklicken, das baut sie und installiert sie. Danach in VS Code eine `.oida`-
 - Die Wörter sind eingefärbt, Fehler werden schon beim Tippen rot unterstrichen.
 - **F5** (oder der Pfeil rechts oben) übersetzt das Programm und lässt es unten im Terminal laufen.
 - **Strg+Umschalt+B** legt die `.exe` neben die Datei.
+- **Strg+Umschalt+T** lässt die [Tests](#tests-prüfen-ob-das-programm-tut-was-es-soll) der Datei laufen.
 - Beim Tippen kommen Vorschläge für die Wörter der Sprache, dazu Schnipsel wie `wenn` und `solong`.
 - Vorgeschlagen werden auch die eigenen Funktionen (samt Parametern), Klassen, Strukturen, Aufzählungen und
   Variablen (nur dort, wo sie gelten), und alles aus Dateien und Bibliotheken, die mit `BRAUCH` dazugeholt
@@ -260,7 +264,7 @@ Gebaut und getestet wird sie derzeit nur unter Windows; unter Linux ist sie nich
 Mehr dazu in [`vscode/README.md`](vscode/README.md).
 
 
-## Die Sprache (v0.22)
+## Die Sprache (v0.23)
 
 ### Typen
 
@@ -1151,6 +1155,80 @@ kleines Beispiel zum Ausprobieren und zum Abschauen, wie ein Paket aufgebaut ist
 
 **Vorsicht:** Ein Paket ist fremder Code, der Teil des eigenen Programms wird und alles darf,
 was das Programm darf. Hol nur Pakete von Leuten, denen du traust, und schau hinein.
+
+### Tests: prüfen, ob das Programm tut, was es soll
+
+Ein Test ist ein Block mit einem Namen, in dem steht, was herauskommen muss:
+
+```
+BRAUCH listen OIDA
+
+FUNKTIAUN schnitt(zoin LISTN VON ZOI) GIBT ZRUCK KOMMAZOI
+    GIB ZRUCK KOMMAZOI(summe(zoin)) / KOMMAZOI(LÄNGN(zoin) + 1) OIDA    # da steckt ein Fehler
+PASST SCHO
+
+TESTFOI "Summe von drei Zoin"
+    ERWOAT(summe([1, 2, 3]) == 6) OIDA
+    ERWOAT(summe([]) == 0) OIDA
+PASST SCHO
+
+TESTFOI "Durchschnitt"
+    ERWOAT(schnitt([2, 4]) == 3.0) OIDA
+PASST SCHO
+```
+
+`oida test` lässt die Tests laufen und sagt bei jedem, ob er gepasst hat. Stimmt eine Erwartung
+nicht, stehen die Zeile, die Bedingung und die beiden Werte da:
+
+```
+> oida test rechnen.oida
+rechnen.oida:
+  passt   Summe von drei Zoin
+  FOISCH  Durchschnitt (Zeile 13)
+          erwoat: schnitt([2, 4]) == 3.0
+          woa:    2.0 == 3.0
+1 von 2 Tests passn.
+```
+
+| Befehl | was er tut |
+|---|---|
+| `oida test datei.oida` | die Tests aus dieser Datei (auch mehrere Dateien hintereinander) |
+| `oida test` | alle Dateien im Ordner und darunter, in denen ein `TESTFOI` steht |
+
+Der Befehl hört mit 0 auf, wenn alles gepasst hat, sonst mit 1. In VS Code: **Strg+Umschalt+T**.
+
+- **Wo Tests stehen:** überall ganz außen, gleich neben dem, was sie prüfen, oder in einer
+  eigenen Datei. Im fertigen Programm sind sie nicht drin: `oida datei.oida` lässt sie weg (geprüft
+  werden sie trotzdem, ein Tippfehler in einem Test fällt also gleich auf).
+- **Beim Testen läuft das Hauptprogramm nicht**, nur die Tests. Ein Test sieht darum auch keine
+  Variablen von dort; er legt an, was er braucht.
+- **`ERWOAT(bedingung)`**: Stimmt sie nicht, ist der Test hier zu Ende und gescheitert; die
+  anderen laufen weiter. Bei einem Vergleich (`==`, `!=`, `<` ...) zeigt die Meldung beide
+  Seiten; Texte stehen dabei in Anführungszeichen, damit man auch ein Leerzeichen am Rand sieht.
+- Nach `ERWOAT(x != NIX)` gilt `x` als da, wie nach einem `WENN` (siehe
+  [Fehlende Werte](#fehlende-werte-vielleicht-und-nix)).
+- **Fehler:** In einem Test geht `PROBIER`. Kommt dabei ein `FEHLA`, ist der Test gescheitert,
+  und die Meldung steht da (`FEHLA: Durch nix geht ned`). Wer prüfen will, *dass* etwas
+  schiefgeht, fängt den Fehler auf:
+
+  ```
+  TESTFOI "durch nix geht ned"
+      PROBIER x = teil_durch(4, 0)
+          ERWOAT(FOISCH) OIDA                                   # hierher darf es nicht kommen
+      WONNS SCHIEFGEHT f
+          ERWOAT(f.meldung == "Durch nix geht ned") OIDA
+      PASST SCHO
+  PASST SCHO
+  ```
+
+- **Bricht ein Test das Programm ab** (eine Stelle, die es in der Liste nicht gibt, durch 0
+  geteilt), zählt er als gescheitert, und die Tests danach laufen trotzdem.
+- `GIB ZRUCK OIDA` beendet einen Test vorzeitig (er hat dann gepasst).
+- Die Tests einer Datei, die mit `BRAUCH` dazukommt, laufen nicht mit: nur, wenn man sie selbst
+  testet. `oida test` ohne etwas dahinter lässt geholte Pakete (`pakete/`) aus.
+- `ERWOAT` ist nur ein Wort der Sprache, wenn eine Klammer folgt; `TESTFOI` kann kein Name mehr sein.
+
+Ein Beispiel mit Hauptprogramm und Tests in einer Datei: [`beispiele/römisch.oida`](beispiele/römisch.oida).
 
 ### Die Bibliothek
 
@@ -2376,6 +2454,8 @@ uebersetzer/           der Compiler (Rust), ergibt oida.exe (unter Linux: oida)
   src/treiber.rs         ruft clang auf, linkt die Laufzeit dazu
   src/fehler.rs          Fehlermeldungen mit Zeile und Spalte
   src/editor.rs          Schnittstelle für Editoren (oida --editor)
+  src/testlauf.rs        der Befehl oida test
+  src/pakete.rs          der Befehl oida hol
   src/main.rs            der Befehl oida
   build.rs               baut die Laufzeit und packt sie in die oida.exe
   tests/                 Tests von Anfang bis Ende (.oida -> Programm -> Ausgabe)
@@ -2388,6 +2468,7 @@ laufzeit/              Laufzeitbibliothek (Rust), wird in jedes Programm gelinkt
   src/netz.rs            TCP; HTTP und HTTPS (Windows: WinHTTP, Linux: selbst, mit OpenSSL)
   src/nebnbei.rs         Threads, Kanäle und die Kopie, die von einem Thread zum anderen geht
   src/tabelle.rs         die offenen Dateien und Verbindungen, für alle Threads zusammen
+  src/testlauf.rs        was beim Testen mitschreibt und meldet
   src/fenster.rs         Fenster, Zeichnen (Direct2D, DirectWrite), Tasten und Maus; nur unter Windows
   src/fenster/           Farbverläufe, Leuchten, Mischen; freie Formen, Ausschnitte; Bilder
   src/ton.rs             Töne errechnen, mischen und an Windows geben; nur unter Windows
@@ -2421,6 +2502,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Bei `JE NOCHDEM` gehen als Fälle Werte und Bereiche, aber noch keine Klassen (`BEI Gegner ...`)
   und keine eigenen Bedingungen. Die Werte einer Aufzählung tragen keine eigenen Daten.
 - Im Netz: kein Server für `https`, kein UDP, keine WebSockets, kein gzip; unter Linux kein Proxy.
+- Tests: `ERWOAT` geht nur direkt im `TESTFOI`, nicht in einer Funktion, die er aufruft. Es
+  gibt nichts, das vor oder nach jedem Test läuft, und keine Zeitgrenze: Ein Test, der nie
+  fertig wird, hält alles auf. Die Tests einer Datei laufen hintereinander, nicht gleichzeitig.
 - Threads: Zu einem anderen Thread kann nur, was sich kopieren lässt, also keine Objekte und
   keine Funktionen als Werte; große Listen kosten dabei ihre Kopie. Ein Kanal nimmt beliebig
   viel auf (wer schneller schickt, als geholt wird, braucht immer mehr Speicher), und ein
@@ -2497,7 +2581,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 16 | Ordnung für große Programme: [`GHEIM` und Namensräume](#ordnung-halten-gheim-und-namensräume) (`BRAUCH "datei" OIS name`), [Schnittstellen](#schnittstellen) (`SCHNITTSTÖ`, `KAUN`) | fertig |
 | 16b | [Pakete](#pakete-bibliotheken-von-anderen-holen): `oida hol wer/paket` holt eine Bibliothek von GitHub, `pakete.txt` merkt sich Stand und Prüfsumme | fertig |
 | 17 | [Threads ohne geteilte Daten](#nebenbei-mehrere-dinge-gleichzeitig): `NEBNBEI f()` und `WOAT AUF`, Kanäle zum Austauschen, ein Server für viele zugleich; wenn alle warten, meldet sich das Programm, statt zu hängen | fertig |
-| 18 | Tests in OIDA schreiben und mit `oida test` laufen lassen | offen |
+| 18 | [Tests](#tests-prüfen-ob-das-programm-tut-was-es-soll) in OIDA schreiben (`TESTFOI`, `ERWOAT`) und mit `oida test` laufen lassen; ein Test, der abbricht, hält die anderen nicht auf | fertig |
 | 19 | Debugger in VS Code: Haltepunkte, Schritt für Schritt, Variablen ansehen | offen |
 | 20 | Im Editor: Springen zur Definition, Umbenennen, Typ beim Drüberfahren | offen |
 | 21 | Datum und Uhrzeit | offen |

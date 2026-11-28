@@ -115,6 +115,12 @@ struct Pruefer<'a> {
     /// Die festen Werte (FIX), fertig geprüft, und die, die noch niemand gebraucht hat.
     konstanten: HashMap<String, Ausdruck>,
     konstanten_offen: HashMap<String, Konstante>,
+    /// Die Funktionen, die aus Tests entstanden sind: ihr Name und wie der Test heißt.
+    test_namen: HashMap<String, String>,
+    /// Wird gerade ein Test geprüft? Dann sein Name (nur dort geht ERWOAT).
+    test: Option<String>,
+    /// Das nächste WENN stammt aus einem ERWOAT: In einer Meldung heißt es dann so.
+    wenn_wort: Option<Schluessel>,
     konstanten_in_arbeit: Vec<(String, Position)>,
 }
 
@@ -209,9 +215,20 @@ fn binaer_ergebnis(op: BinaerOp, l: Typ, r: Typ) -> Option<Typ> {
 }
 
 /// Prüft das Programm und ergänzt den Syntaxbaum um Typen und Variablennummern.
+/// So fangen die Namen der Funktionen an, die aus Tests entstehen (dahinter eine Nummer). Das
+/// `#` kann in einem Programm nicht in einem Namen stehen.
+pub const TEST_VORSATZ: &str = "testfoi#";
+
+/// Das gibt ein Test zurück, dessen Erwartung nicht gestimmt hat: Die Meldung dazu hat er da
+/// schon selbst geschrieben. (Jeder andere Fehler wird beim Testlauf als FEHLA gemeldet.)
+pub const TEST_GEMELDET: &str = "\u{1}oida: scho gmödt";
+
 pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehler>> {
     let mut p = Pruefer {
         wb,
+        test_namen: HashMap::new(),
+        test: None,
+        wenn_wort: None,
         fehler: Vec::new(),
         signaturen: HashMap::new(),
         bereiche: Vec::new(),
@@ -260,6 +277,28 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
         } else {
             p.konstanten_offen.insert(k.name.clone(), k);
         }
+    }
+
+    // Aus jedem Test wird eine Funktion ohne Werte, die NIX ODA FEHLA zurückgibt: Kommt ein
+    // Fehler heraus, ist der Test gescheitert. So gilt in einem Test alles, was in einer
+    // Funktion gilt (auch PROBIER), und die Code-Erzeugung braucht dafür nichts Eigenes.
+    for (nummer, test) in std::mem::take(&mut programm.tests).into_iter().enumerate() {
+        let funktion = format!("{TEST_VORSATZ}{nummer}");
+        p.test_namen.insert(funktion.clone(), test.name.clone());
+        programm.test_laeufe.push(TestLauf { funktion: funktion.clone(), name: test.name });
+        programm.funktionen.push(Funktion {
+            name: funktion,
+            parameter: Vec::new(),
+            rueckgabe_angabe: Some(TypAngabe::OderFehler { wert: None, pos: test.pos }),
+            rueckgabe: Typ::Nix,
+            rumpf: test.rumpf,
+            pos: test.pos,
+            selbst_id: 0,
+            typ_parameter: Vec::new(),
+            aussen: None,
+            gheim: false,
+            per_zeiger: Vec::new(),
+        });
     }
 
     // Alle Funktionen kennenlernen, damit die Reihenfolge egal ist.
@@ -319,6 +358,7 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
 
     p.bereiche = vec![HashMap::new()];
     p.funktion = None;
+    p.test = None;
     p.selbst = None;
     p.schleifen = 0;
     p.sicher.clear();
@@ -916,6 +956,155 @@ impl Pruefer<'_> {
         }
         let mut teile = vec![deklaration];
         teile.extend(rest);
+        anweisung.art = AnweisungArt::Folge(teile);
+    }
+
+    /// `ERWOAT(bedingung) OIDA` in einem Test. Daraus wird, was man sonst von Hand schriebe:
+    ///
+    /// ```text
+    /// SOG AU links = ... OIDA                  # bei einem Vergleich: beide Seiten einmal ausrechnen
+    /// SOG AU rechts = ... OIDA
+    /// WENN links == rechts DAUN
+    /// SUNST
+    ///     SCHREIB("  FOISCH  <Test> (Zeile 12)") OIDA
+    ///     SCHREIB("          erwoat: <die Bedingung, wie sie dasteht>") OIDA
+    ///     SCHREIB("          woa:   ", links, "==", rechts) OIDA
+    ///     GIB ZRUCK FEHLA(<schon gemeldet>) OIDA
+    /// PASST SCHO
+    /// ```
+    ///
+    /// Eine Variable und ein `NIX` bleiben stehen, wie sie sind: So weiß die Prüfung nach
+    /// `ERWOAT(x != NIX)`, dass `x` da ist, genau wie nach einem `WENN` mit `GIB ZRUCK`.
+    fn erwarte(&mut self, anweisung: &mut Anweisung) {
+        let pos = anweisung.pos;
+        let alt = std::mem::replace(&mut anweisung.art, AnweisungArt::Folge(Vec::new()));
+        let AnweisungArt::Erwarte { mut bedingung, text } = alt else { unreachable!() };
+        let test = match &self.test {
+            Some(test) if self.lambdas.is_empty() => test.clone(),
+            _ => {
+                let meldung = format!(
+                    "{} geht nur direkt in an {}, ned in ana {} und ned im Hauptprogramm.",
+                    self.wort(Schluessel::Expect),
+                    self.wort(Schluessel::Test),
+                    self.wort(Schluessel::Function)
+                );
+                self.melde(pos, meldung);
+                self.ausdruck(&mut bedingung);
+                return;
+            }
+        };
+        let text_wert = |inhalt: String, wo: Position| Ausdruck::neu(AusdruckArt::Text(inhalt), wo);
+        let schreib = |argumente: Vec<Ausdruck>| Anweisung { art: AnweisungArt::Schreib { argumente }, pos };
+        let mut teile: Vec<Anweisung> = Vec::new();
+        // Was neben "woa:" steht: die Werte der beiden Seiten und das Zeichen dazwischen.
+        let mut gewesen: Vec<Ausdruck> = Vec::new();
+
+        let vergleich = matches!(
+            &bedingung.art,
+            AusdruckArt::Binaer {
+                op: BinaerOp::Gleich
+                    | BinaerOp::Ungleich
+                    | BinaerOp::Kleiner
+                    | BinaerOp::KleinerGleich
+                    | BinaerOp::Groesser
+                    | BinaerOp::GroesserGleich,
+                ..
+            }
+        );
+        let pruefung = if vergleich {
+            let AusdruckArt::Binaer { op, links, rechts } = bedingung.art else { unreachable!() };
+            // Bei NIX und [] steht der Typ erst durch die andere Seite fest: Die bleiben, wo sie sind.
+            let offen = |a: &Ausdruck| match &a.art {
+                AusdruckArt::Nix => true,
+                AusdruckArt::ListenWert { elemente } => elemente.is_empty(),
+                _ => false,
+            };
+            let mut seiten: Vec<Ausdruck> = Vec::new();
+            let mut zeigen: Vec<Option<Ausdruck>> = Vec::new();
+            for (nummer, seite) in [*links, *rechts].into_iter().enumerate() {
+                let wo = seite.pos;
+                if offen(&seite) {
+                    seiten.push(seite);
+                    zeigen.push(None);
+                } else if matches!(seite.art, AusdruckArt::Variable { .. }) {
+                    zeigen.push(Some(seite.clone()));
+                    seiten.push(seite);
+                } else {
+                    // Der Name lässt sich im Programm nicht hinschreiben und ist für jede Stelle ein anderer.
+                    let name = format!("#erwoat{}:{}:{nummer}", pos.zeile, pos.spalte);
+                    let mut deklaration =
+                        Anweisung { art: AnweisungArt::Deklaration { name: name.clone(), angabe: None, wert: seite, id: 0 }, pos };
+                    self.anweisung(&mut deklaration);
+                    teile.push(deklaration);
+                    let variable = Ausdruck::neu(AusdruckArt::Variable { name, id: 0 }, wo);
+                    zeigen.push(Some(variable.clone()));
+                    seiten.push(variable);
+                }
+            }
+            let zeichen = match op {
+                BinaerOp::Gleich => "==",
+                BinaerOp::Ungleich => "!=",
+                BinaerOp::Kleiner => "<",
+                BinaerOp::KleinerGleich => "<=",
+                BinaerOp::Groesser => ">",
+                _ => ">=",
+            };
+            // Ein Text bekommt Anführungszeichen, damit man auch einen leeren und Leerzeichen am Rand sieht.
+            let zeig = |pruefer: &mut Self, wert: Ausdruck| {
+                let ist_text = match &wert.art {
+                    AusdruckArt::Variable { name, .. } => pruefer.finde_variable(name).is_some_and(|v| v.typ == Typ::Kettn),
+                    _ => false,
+                };
+                if ist_text {
+                    let wo = wert.pos;
+                    let vorne = Ausdruck::neu(
+                        AusdruckArt::Binaer { op: BinaerOp::Plus, links: Box::new(text_wert("\"".to_string(), wo)), rechts: Box::new(wert) },
+                        wo,
+                    );
+                    Ausdruck::neu(
+                        AusdruckArt::Binaer { op: BinaerOp::Plus, links: Box::new(vorne), rechts: Box::new(text_wert("\"".to_string(), wo)) },
+                        wo,
+                    )
+                } else {
+                    wert
+                }
+            };
+            match (zeigen[0].take(), zeigen[1].take()) {
+                (Some(l), Some(r)) => {
+                    gewesen.push(zeig(self, l));
+                    gewesen.push(text_wert(zeichen.to_string(), pos));
+                    gewesen.push(zeig(self, r));
+                }
+                (Some(eine), None) | (None, Some(eine)) => gewesen.push(zeig(self, eine)),
+                (None, None) => {}
+            }
+            let rechts = seiten.pop().expect("zwei Seiten");
+            let links = seiten.pop().expect("zwei Seiten");
+            Ausdruck::neu(AusdruckArt::Binaer { op, links: Box::new(links), rechts: Box::new(rechts) }, bedingung.pos)
+        } else {
+            bedingung
+        };
+
+        let mut sunst = vec![schreib(vec![text_wert(format!("  FOISCH  {test} (Zeile {})", pos.zeile), pos)])];
+        if !text.is_empty() {
+            sunst.push(schreib(vec![text_wert(format!("          erwoat: {text}"), pos)]));
+        }
+        if !gewesen.is_empty() {
+            let mut argumente = vec![text_wert("          woa:   ".to_string(), pos)];
+            argumente.extend(gewesen);
+            sunst.push(schreib(argumente));
+        }
+        let gemeldet = Ausdruck::neu(
+            AusdruckArt::Umwandlung { ziel: Typ::Fehla, innen: Box::new(text_wert(TEST_GEMELDET.to_string(), pos)) },
+            pos,
+        );
+        sunst.push(Anweisung { art: AnweisungArt::GibZruck { wert: Some(gemeldet) }, pos });
+        // Stimmt die Bedingung, geht es einfach weiter; sonst wird gemeldet und der Test hört auf.
+        // (So gilt danach, was die Bedingung über NIX sagt, wie nach jedem WENN.)
+        let mut wenn = Anweisung { art: AnweisungArt::Wenn { bedingung: pruefung, dann: Vec::new(), sunst }, pos };
+        self.wenn_wort = Some(Schluessel::Expect);
+        self.anweisung(&mut wenn);
+        teile.push(wenn);
         anweisung.art = AnweisungArt::Folge(teile);
     }
 
@@ -2148,6 +2337,7 @@ impl Pruefer<'_> {
         self.bereiche = vec![HashMap::new()];
         self.schleifen = 0;
         self.sicher.clear();
+        self.test = self.test_namen.get(&f.name).cloned();
         self.funktion = Some((f.name.clone(), f.rueckgabe));
         // In einer Methode gibt es SÖWA; es bekommt eine Nummer wie eine Variable.
         self.selbst = self.methoden_klasse.map(|klasse| {
@@ -2190,13 +2380,16 @@ impl Pruefer<'_> {
         if matches!(anweisung.art, AnweisungArt::JeNachdem { .. }) {
             return self.je_nachdem(anweisung);
         }
+        if matches!(anweisung.art, AnweisungArt::Erwarte { .. }) {
+            return self.erwarte(anweisung);
+        }
         match &mut anweisung.art {
             AnweisungArt::Folge(teile) => {
                 for teil in teile {
                     self.anweisung(teil);
                 }
             }
-            AnweisungArt::JeNachdem { .. } => unreachable!("gleich oben erledigt"),
+            AnweisungArt::JeNachdem { .. } | AnweisungArt::Erwarte { .. } => unreachable!("gleich oben erledigt"),
             AnweisungArt::Deklaration { name, angabe, wert, id } => {
                 self.probier_erlaubt = true;
                 let wert_typ = self.ausdruck(wert);
@@ -2336,7 +2529,8 @@ impl Pruefer<'_> {
                 }
             }
             AnweisungArt::Wenn { bedingung, dann, sunst } => {
-                self.bedingung(bedingung, Schluessel::If);
+                let wort = self.wenn_wort.take().unwrap_or(Schluessel::If);
+                self.bedingung(bedingung, wort);
                 // Was die Bedingung über NIX sagt, gilt im jeweiligen Zweig.
                 let (wahr, falsch) = fakten(bedingung);
                 let vorher = self.sicher.clone();
@@ -2498,12 +2692,22 @@ impl Pruefer<'_> {
                     }
                     (Some(wert), _) => {
                         if !self.anpassen(wert, rueckgabe) {
-                            let meldung = format!(
-                                "De {} '{fname}' gibt {} zruck, ned {}.",
-                                self.wort(Schluessel::Function),
-                                self.typ_name(rueckgabe),
-                                self.typ_name(wert_typ.unwrap())
-                            );
+                            let meldung = if self.test.is_some() && self.lambdas.is_empty() {
+                                format!(
+                                    "A {t} gibt kan Wert zruck. {r} {o} allanig hört auf (der Test passt daun), {r} {f}(\"...\") {o} haaßt: Er is gscheitert.",
+                                    t = self.wort(Schluessel::Test),
+                                    r = self.wort(Schluessel::Return),
+                                    o = self.wort(Schluessel::Oida),
+                                    f = self.wort(Schluessel::Error)
+                                )
+                            } else {
+                                format!(
+                                    "De {} '{fname}' gibt {} zruck, ned {}.",
+                                    self.wort(Schluessel::Function),
+                                    self.typ_name(rueckgabe),
+                                    self.typ_name(wert_typ.unwrap())
+                                )
+                            };
                             self.melde(wert.pos, meldung);
                         }
                     }
@@ -4553,6 +4757,94 @@ mod tests {
                 f.meldung
             );
         }
+    }
+
+    /// Ein paar Funktionen, die die Tests hier unten prüfen.
+    const ZUM_TESTEN: &str = "FUNKTIAUN dopplt(n ZOI) GIBT ZRUCK ZOI\n GIB ZRUCK n * 2 OIDA\nPASST SCHO\n\
+        FUNKTIAUN such(n ZOI) GIBT ZRUCK VIELLEICHT ZOI\n GIB ZRUCK n OIDA\nPASST SCHO\n\
+        FUNKTIAUN heikl() GIBT ZRUCK ZOI ODA FEHLA\n GIB ZRUCK 1 OIDA\nPASST SCHO\n";
+
+    #[test]
+    fn aus_einem_test_wird_eine_funktion_die_einen_fehler_zurueckgeben_kann() {
+        let programm = ok(&format!(
+            "{ZUM_TESTEN}SOG AU draußn = 1 OIDA\n\
+             TESTFOI \"da erste\"\n ERWOAT(dopplt(2) == 4) OIDA\n ERWOAT(dopplt(2) == 4) OIDA\n \
+             SOG AU v = such(1) OIDA\n ERWOAT(v != NIX) OIDA\n SOG AU z ZOI = PROBIER heikl() OIDA\n \
+             ERWOAT(v + z > 1 UND WOAHR) OIDA\n ERWOAT(\"a\" + \"b\" == \"ab\") OIDA\n GIB ZRUCK OIDA\nPASST SCHO\n\
+             TESTFOI \"da zweite\"\nPASST SCHO"
+        ));
+        // Die Tests in der Reihenfolge, in der sie dastehen; jeder ist eine Funktion.
+        let laeufe: Vec<(&str, &str)> = programm.test_laeufe.iter().map(|l| (l.funktion.as_str(), l.name.as_str())).collect();
+        assert_eq!(laeufe, [("testfoi#0", "da erste"), ("testfoi#1", "da zweite")]);
+        assert!(programm.tests.is_empty());
+        let f = programm.funktionen.iter().find(|f| f.name == "testfoi#0").expect("der Test ist eine Funktion");
+        // NIX ODA FEHLA: Darum geht PROBIER darin, und GIB ZRUCK ohne Wert heißt "passt".
+        assert_eq!(programm.typen.wert_von(f.rueckgabe), Some(Typ::Nix));
+        assert!(f.parameter.is_empty());
+
+        // ERWOAT(dopplt(2) == 4): beide Seiten einmal in eine Variable, dann vergleichen; stimmt es
+        // nicht, wird gemeldet (der Test, die Zeile, die zwei Werte) und der Test hört auf.
+        let AnweisungArt::Folge(teile) = &f.rumpf[0].art else { panic!("{:?}", f.rumpf[0].art) };
+        assert_eq!(teile.len(), 3);
+        assert!(matches!(&teile[0].art, AnweisungArt::Deklaration { wert, .. } if wert.typ == Typ::Zoi));
+        assert!(matches!(&teile[1].art, AnweisungArt::Deklaration { wert, .. } if matches!(wert.art, AusdruckArt::Zoi(4))));
+        let AnweisungArt::Wenn { bedingung, dann, sunst } = &teile[2].art else { panic!() };
+        assert!(matches!(&bedingung.art, AusdruckArt::Binaer { op: BinaerOp::Gleich, links, rechts }
+            if matches!(links.art, AusdruckArt::Variable { .. }) && matches!(rechts.art, AusdruckArt::Variable { .. })));
+        assert!(dann.is_empty());
+        let geschrieben = |a: &Anweisung| -> Vec<String> {
+            let AnweisungArt::Schreib { argumente } = &a.art else { panic!("{:?}", a.art) };
+            argumente.iter().map(|w| if let AusdruckArt::Text(t) = &w.art { t.clone() } else { "<wert>".to_string() }).collect()
+        };
+        assert_eq!(geschrieben(&sunst[0]), ["  FOISCH  da erste (Zeile 12)"]);
+        assert_eq!(geschrieben(&sunst[1]), ["          woa:   ", "<wert>", "==", "<wert>"]);
+        let AnweisungArt::GibZruck { wert: Some(zruck) } = &sunst[2].art else { panic!() };
+        assert_eq!(programm.typen.wert_von(zruck.typ), Some(Typ::Nix), "ein FEHLA, als NIX ODA FEHLA verpackt");
+
+        // ERWOAT(v != NIX): Die Variable und das NIX bleiben stehen. Darum gilt v danach als da
+        // (die Zeile mit "v + z" wäre sonst ein Fehler).
+        let AnweisungArt::Folge(teile) = &f.rumpf[3].art else { panic!() };
+        assert_eq!(teile.len(), 1);
+        let AnweisungArt::Wenn { bedingung, sunst, .. } = &teile[0].art else { panic!() };
+        assert!(matches!(bedingung.art, AusdruckArt::IstNix { ist: false, .. }));
+        assert_eq!(geschrieben(&sunst[1]), ["          woa:   ", "<wert>"]);
+
+        // Kein Vergleich: Dann gibt es keine zwei Werte zu zeigen.
+        let AnweisungArt::Folge(teile) = &f.rumpf[5].art else { panic!() };
+        let AnweisungArt::Wenn { sunst, .. } = &teile[0].art else { panic!() };
+        assert_eq!(sunst.len(), 2);
+
+        // Texte stehen in Anführungszeichen da (damit man Leerzeichen am Rand sieht).
+        let AnweisungArt::Folge(teile) = &f.rumpf[6].art else { panic!() };
+        let AnweisungArt::Wenn { sunst, .. } = &teile[2].art else { panic!() };
+        let AnweisungArt::Schreib { argumente } = &sunst[1].art else { panic!() };
+        assert!(matches!(&argumente[1].art, AusdruckArt::Binaer { op: BinaerOp::Plus, .. }) && argumente[1].typ == Typ::Kettn);
+    }
+
+    #[test]
+    fn erwoat_geht_nur_direkt_in_einem_test() {
+        const NUR_IM_TEST: &str = "ERWOAT geht nur direkt in an TESTFOI, ned in ana FUNKTIAUN und ned im Hauptprogramm.";
+        assert_eq!(fehler("FUNKTIAUN f(x ZOI)\n ERWOAT(x > 0) OIDA\nPASST SCHO").meldung, NUR_IM_TEST);
+        // Auch nach einem Test gilt im Hauptprogramm wieder: kein ERWOAT.
+        assert_eq!(fehler("TESTFOI \"x\"\nPASST SCHO\nERWOAT(1 == 1) OIDA").meldung, NUR_IM_TEST);
+        assert_eq!(fehler("KLASSE K\n FUNKTIAUN m()\n  ERWOAT(WOAHR) OIDA\n PASST SCHO\nPASST SCHO\nTESTFOI \"x\"\nPASST SCHO").meldung, NUR_IM_TEST);
+        let f = fehler("TESTFOI \"x\"\n SOG AU f = FUNKTIAUN(a ZOI) GIBT ZRUCK ZOI\n  ERWOAT(a == 1) OIDA\n  GIB ZRUCK a OIDA\n PASST SCHO OIDA\nPASST SCHO");
+        assert_eq!((f.meldung.as_str(), f.pos.zeile), (NUR_IM_TEST, 3));
+
+        let f = fehler("TESTFOI \"x\"\n ERWOAT(5) OIDA\nPASST SCHO");
+        assert_eq!(f.meldung, "Noch ERWOAT brauch i a JONA (WOAHR oda FOISCH), des do is oba a ZOI.");
+        let f = fehler("TESTFOI \"x\"\n ERWOAT(1 == \"ans\") OIDA\nPASST SCHO");
+        assert_eq!(f.meldung, "A ZOI == a KETTN? Des geht si ned aus.");
+        // Ein Test sieht vom Hauptprogramm nichts (es läuft beim Testen ja nicht).
+        let f = fehler("SOG AU draußn = 5 OIDA\nTESTFOI \"x\"\n ERWOAT(draußn == 5) OIDA\nPASST SCHO");
+        assert_eq!(f.meldung, "'draußn' kenn i ned. Host des mit SOG AU augsogt?");
+        let f = fehler("TESTFOI \"x\"\n GIB ZRUCK 5 OIDA\nPASST SCHO");
+        assert!(f.meldung.starts_with("A TESTFOI gibt kan Wert zruck. GIB ZRUCK OIDA allanig hört auf"), "{}", f.meldung);
+        // Was ein Test sonst falsch macht, wird gemeldet wie überall, auch ohne dass er läuft.
+        let f = fehler("TESTFOI \"x\"\n SOG AU a ZOI = \"na\" OIDA\nPASST SCHO");
+        assert_eq!(f.meldung, "'a' soll a ZOI sei, oba des do is a KETTN.");
+        // Zwei Tests dürfen gleich heißen, und zwei ERWOAT im selben Block stören einander nicht.
+        ok("TESTFOI \"x\"\n ERWOAT(1 + 1 == 2) OIDA\n ERWOAT(2 + 2 == 4) OIDA\nPASST SCHO\nTESTFOI \"x\"\nPASST SCHO");
     }
 
     /// Was die Bibliothek `nebnbei` für die Tests hier hergibt.

@@ -48,16 +48,42 @@ struct Parser<'a> {
     wb: &'a Woerterbuch,
     /// Vor dem, was ganz außen als Nächstes kommt, stand GHEIM.
     gheim_als_naechstes: bool,
+    /// Der Quelltext zu den Tokens (leer, wenn ihn niemand mitgegeben hat).
+    quelltext: &'a str,
 }
 
 /// Macht aus den Tokens (von [`crate::lexer::zerlegen`]) den Syntaxbaum.
 pub fn parsen(tokens: Vec<Token>, wb: &Woerterbuch) -> Result<Programm, Fehler> {
+    parsen_mit_text(tokens, wb, "")
+}
+
+/// Wie [`parsen`], dazu der Quelltext, aus dem die Tokens stammen: Bei `ERWOAT(...)` merkt sich
+/// der Parser daraus die Bedingung so, wie sie dasteht (für die Meldung, wenn sie nicht stimmt).
+pub fn parsen_mit_text<'a>(tokens: Vec<Token>, wb: &'a Woerterbuch, quelltext: &'a str) -> Result<Programm, Fehler> {
     assert!(matches!(tokens.last().map(|t| &t.art), Some(TokenArt::DateiEnde)));
-    Parser { tokens, i: 0, wb, gheim_als_naechstes: false }.programm()
+    Parser { tokens, i: 0, wb, gheim_als_naechstes: false, quelltext }.programm()
 }
 
 impl Parser<'_> {
     // ------------------------------------------------------------ Hilfen
+
+    /// Der Quelltext von `von` bis vor `bis`, in einer Zeile (Zeilenumbrüche werden Leerzeichen).
+    fn ausschnitt(&self, von: Position, bis: Position) -> String {
+        let mut teile: Vec<String> = Vec::new();
+        for (nummer, zeile) in self.quelltext.lines().enumerate() {
+            let nummer = nummer as u32 + 1;
+            if nummer < von.zeile || nummer > bis.zeile {
+                continue;
+            }
+            let ab = if nummer == von.zeile { von.spalte.saturating_sub(1) as usize } else { 0 };
+            let ende = if nummer == bis.zeile { bis.spalte.saturating_sub(1) as usize } else { usize::MAX };
+            let stueck: String = zeile.chars().skip(ab).take(ende.saturating_sub(ab)).collect();
+            // Ein Kommentar am Ende einer Zeile gehört nicht zur Bedingung.
+            teile.push(stueck.trim().to_string());
+        }
+        teile.retain(|t| !t.is_empty());
+        teile.join(" ")
+    }
 
     fn aktuell(&self) -> &Token {
         &self.tokens[self.i]
@@ -507,6 +533,18 @@ impl Parser<'_> {
                     ));
                 }
                 TokenArt::Schluessel(Schluessel::Else) => return Err(self.sunst_ohne_wenn()),
+                TokenArt::Schluessel(Schluessel::Test) => {
+                    // TESTFOI "name" ... PASST SCHO
+                    let pos = self.weiter().pos;
+                    let token = self.aktuell().clone();
+                    let TokenArt::Text(name) = token.art else {
+                        return Err(self.unerwartet("da Nom vom Test, in Anführungszeichn"));
+                    };
+                    self.weiter();
+                    let rumpf = self.block()?;
+                    self.erwarte_end(pos, Schluessel::Test)?;
+                    programm.tests.push(TestDef { name, rumpf, pos });
+                }
                 _ => {
                     let anweisung = self.anweisung()?;
                     programm.haupt.push(anweisung);
@@ -774,7 +812,8 @@ impl Parser<'_> {
                     | Schluessel::Struct
                     | Schluessel::Class
                     | Schluessel::Enum
-                    | Schluessel::Interface),
+                    | Schluessel::Interface
+                    | Schluessel::Test),
                 ) => {
                     return Err(Fehler::neu(
                         token.pos,
@@ -915,6 +954,17 @@ impl Parser<'_> {
                 let argumente = self.argumente()?;
                 self.erwarte_oida()?;
                 AnweisungArt::Schreib { argumente }
+            }
+            TokenArt::Schluessel(Schluessel::Expect) => {
+                // ERWOAT(bedingung) OIDA
+                self.weiter();
+                self.erwarte(TokenArt::KlammerAuf, "a '('")?;
+                let von = self.aktuell().pos;
+                let bedingung = self.ausdruck()?;
+                let bis = self.aktuell().pos;
+                self.erwarte(TokenArt::KlammerZu, "a ')'")?;
+                self.erwarte_oida()?;
+                AnweisungArt::Erwarte { bedingung, text: self.ausschnitt(von, bis) }
             }
             TokenArt::Schluessel(Schluessel::Try) => {
                 self.weiter();
@@ -2002,6 +2052,45 @@ PASST SCHO");
     fn fehlender_wert() {
         let f = fehler("SOG AU x = OIDA");
         assert_eq!(f.meldung, "Do ghört a Wert her, ned OIDA.");
+    }
+
+    #[test]
+    fn testfoi_und_erwoat() {
+        let quelle = "TESTFOI \"Summe von drei Zoin\"\n    ERWOAT(summe([1, 2]) == 3) OIDA\n    \
+                      ERWOAT(a <\n           b)   OIDA\nPASST SCHO\nSCHREIB(1) OIDA";
+        let wb = Woerterbuch::eingebaut();
+        let programm = parsen_mit_text(zerlegen(quelle, &wb).unwrap(), &wb, quelle).unwrap();
+        // Der Test steht für sich, nicht im Hauptprogramm.
+        assert_eq!((programm.tests.len(), programm.haupt.len()), (1, 1));
+        let test = &programm.tests[0];
+        assert_eq!((test.name.as_str(), test.pos), ("Summe von drei Zoin", Position::neu(1, 1)));
+        // Die Bedingung, wie sie dasteht: für die Meldung. Über zwei Zeilen wird es eine.
+        let texte = |programm: &Programm| -> Vec<String> {
+            programm.tests[0]
+                .rumpf
+                .iter()
+                .map(|a| match &a.art {
+                    AnweisungArt::Erwarte { text, .. } => text.clone(),
+                    anderes => panic!("kein ERWOAT: {anderes:?}"),
+                })
+                .collect()
+        };
+        assert_eq!(texte(&programm), ["summe([1, 2]) == 3", "a < b"]);
+        // Wer den Quelltext nicht mitgibt, bekommt keinen Text (dann fehlt nur die Zeile in der Meldung).
+        assert_eq!(texte(&parse(quelle)), ["", ""]);
+        // Die anderen Wörter aus dem Wörterbuch, und klein geschrieben.
+        assert_eq!(parse("testfall \"x\"\n erwart(WOAHR) oida\npasst scho").tests.len(), 1);
+        // Ohne Klammer dahinter ist erwoat ein gewöhnlicher Name.
+        assert_eq!(ausdruck("erwoat + 1"), "(erwoat + 1)");
+
+        assert!(fehler("TESTFOI x\nPASST SCHO").meldung.starts_with("Do ghört da Nom vom Test, in Anführungszeichn her"));
+        assert_eq!(
+            fehler("FUNKTIAUN f()\nTESTFOI \"x\"\nPASST SCHO\nPASST SCHO").meldung,
+            "A TESTFOI kaunst ned in wos aundas einebaun, de ghört gaunz noch außn."
+        );
+        assert!(fehler("GHEIM TESTFOI \"x\"\nPASST SCHO").meldung.starts_with("GHEIM ghört vua FUNKTIAUN"));
+        assert_eq!(fehler("TESTFOI \"x\"\n ERWOAT(1 == 1 OIDA\nPASST SCHO").meldung, "Do ghört a ')' her, ned OIDA.");
+        assert_eq!(fehler("TESTFOI \"x\"\n SCHREIB(1) OIDA").pos, Position::neu(1, 1));
     }
 
     #[test]

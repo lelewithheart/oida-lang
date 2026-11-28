@@ -1,0 +1,44 @@
+rechnen.oida:
+  passt   Summe von drei Zoin
+  FOISCH  Durchschnitt (Zeile 54)
+          erwoat: schnitt([2, 4]) == 3.0
+          woa:    2.0 == 3.0
+  FOISCH  a Text mit an Leerzeichn z'vü (Zeile 59)
+          erwoat: gruaß("Hansi") == "Servas Hansi "
+          woa:    "Servas Hansi" == "Servas Hansi "
+  FOISCH  a Fehla kummt ausse
+          FEHLA: Durch nix geht ned
+  passt   a Fehla wird erwoat
+  FOISCH  a Listn, de z'kuaz is
+          Des Programm hot do obbrochn (de Mödung steht drüba).
+  FOISCH  noch'm Obbruch geht's weida (Zeile 84)
+          erwoat: LÄNGN("obc") > 5
+          woa:    3 > 5
+  FOISCH  NIX, Listn und Struktuan (Zeile 92)
+          erwoat: such([7], 7) == NIX
+          woa:    7
+  FOISCH  a Listn, de ned stimmt (Zeile 97)
+          erwoat: umdraht([1, 2, 3]) == erwoatet
+          woa:    [3, 2, 1] == [1, 2, 3]
+  FOISCH  a Struktur, de ned stimmt (Zeile 101)
+          erwoat: Punkt(1, 2) == Punkt(1, 3)
+          woa:    Punkt(1, 2) == Punkt(1, 3)
+  FOISCH  a Bedingung ohne Vergleich (Zeile 106)
+          erwoat: hot([1, 2], 3)
+  passt   in ana Schleifn und frühzeitig fertig
+  FOISCH  in ana Schleifn danebn (Zeile 121)
+          erwoat: i * 2 <= 6
+          woa:    8 <= 6
+  passt   gaunze Zoi gegn Kommazoi
+  FOISCH  ungleich, wos gleich is (Zeile 131)
+          erwoat: summe([2, 2]) != 4
+          woa:    4 != 4
+  FOISCH  kleina, wos größa is (Zeile 135)
+          erwoat: summe([2, 3]) < 4
+          woa:    5 < 4
+  FOISCH  größa oda gleich, wos kleina is (Zeile 139)
+          erwoat: summe([1]) >= 2
+          woa:    1 >= 2
+  FOISCH  a Fehla mit ana Mödung, de erst beim Laufn entsteht
+          FEHLA: Numma 7 geht ned
+4 von 18 Tests passn.

@@ -1,0 +1,104 @@
+# Römische Zahlen, mit Tests in derselben Datei.
+#
+#     oida römisch.oida --renn      das Programm
+#     oida test römisch.oida        die Tests (das Hauptprogramm läuft dabei nicht)
+
+FIX GRÖSSTE = 3999 OIDA
+
+# Macht aus einer Zahl von 1 bis 3999 die römische: 1994 wird "MCMXCIV".
+FUNKTIAUN römisch(n ZOI) GIBT ZRUCK KETTN ODA FEHLA
+    WENN n < 1 ODA n > GRÖSSTE DAUN
+        GIB ZRUCK FEHLA($"Römisch geht nur von 1 bis {GRÖSSTE}, ned {n}.") OIDA
+    PASST SCHO
+    SOG AU werte = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1] OIDA
+    SOG AU zeichn = ["M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"] OIDA
+    SOG AU rest = n OIDA
+    SOG AU aus = "" OIDA
+    FIA i VON 0 BIS LÄNGN(werte) - 1 TUA
+        SOLONG rest >= werte[i] TUA
+            aus = aus + zeichn[i] OIDA
+            rest -= werte[i] OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK aus OIDA
+PASST SCHO
+
+# Und zurück: "MCMXCIV" wird 1994. Was keine römische Zahl ist, gibt einen FEHLA.
+FUNKTIAUN aus_römisch(text KETTN) GIBT ZRUCK ZOI ODA FEHLA
+    SOG AU summe = 0 OIDA
+    SOG AU davua = 0 OIDA
+    # Von hinten: Steht ein kleineres Zeichen vor einem größeren, wird es abgezogen (IV ist 4).
+    FIA i VON LÄNGN(text) - 1 BIS 0 SCHRITT -1 TUA
+        SOG AU wert = PROBIER wert_von(STICKL(text, i, 1)) OIDA
+        WENN wert < davua DAUN
+            summe -= wert OIDA
+        SUNST
+            summe += wert OIDA
+            davua = wert OIDA
+        PASST SCHO
+    PASST SCHO
+    # Nur was sich genauso wieder hinschreiben lässt, war eine richtige römische Zahl ("IIII" nicht,
+    # und ein leerer Text auch nicht).
+    WENN (römisch(summe) ODA HOID "?") != text DAUN
+        GIB ZRUCK FEHLA($"'{text}' is ka römische Zoi.") OIDA
+    PASST SCHO
+    GIB ZRUCK summe OIDA
+PASST SCHO
+
+FUNKTIAUN wert_von(zeichn KETTN) GIBT ZRUCK ZOI ODA FEHLA
+    JE NOCHDEM zeichn
+        BEI "I" DAUN GIB ZRUCK 1 OIDA
+        BEI "V" DAUN GIB ZRUCK 5 OIDA
+        BEI "X" DAUN GIB ZRUCK 10 OIDA
+        BEI "L" DAUN GIB ZRUCK 50 OIDA
+        BEI "C" DAUN GIB ZRUCK 100 OIDA
+        BEI "D" DAUN GIB ZRUCK 500 OIDA
+        BEI "M" DAUN GIB ZRUCK 1000 OIDA
+    PASST SCHO
+    GIB ZRUCK FEHLA($"'{zeichn}' is ka römisches Zeichn.") OIDA
+PASST SCHO
+
+# ------------------------------------------------------- das Hauptprogramm
+
+FIA JEDE joah IN [1, 4, 14, 1994, 2026] TUA
+    SCHREIB(joah, "is", römisch(joah) ODA HOID "?") OIDA
+PASST SCHO
+SCHREIB("MMXXVI is", aus_römisch("MMXXVI") ODA HOID 0) OIDA
+
+# ----------------------------------------------------------------- die Tests
+
+TESTFOI "de afochn Zoin"
+    ERWOAT((römisch(1) ODA HOID "") == "I") OIDA
+    ERWOAT((römisch(3) ODA HOID "") == "III") OIDA
+    ERWOAT((römisch(2026) ODA HOID "") == "MMXXVI") OIDA
+PASST SCHO
+
+TESTFOI "wo wos obzogn wird"
+    # PROBIER in einem Test: Kommt ein FEHLA, ist der Test damit gescheitert.
+    SOG AU vier = PROBIER römisch(4) OIDA
+    SOG AU neun = PROBIER römisch(9) OIDA
+    SOG AU joah = PROBIER römisch(1994) OIDA
+    ERWOAT(vier == "IV") OIDA
+    ERWOAT(neun == "IX") OIDA
+    ERWOAT(joah == "MCMXCIV") OIDA
+PASST SCHO
+
+TESTFOI "hin und zruck kummt desöwe ausse"
+    FIA n VON 1 BIS GRÖSSTE TUA
+        SOG AU text = PROBIER römisch(n) OIDA
+        SOG AU zruck = PROBIER aus_römisch(text) OIDA
+        ERWOAT(zruck == n) OIDA
+    PASST SCHO
+PASST SCHO
+
+TESTFOI "wos ned geht, gibt an FEHLA"
+    PROBIER z = römisch(0)
+        ERWOAT(FOISCH) OIDA
+    WONNS SCHIEFGEHT f
+        ERWOAT(f.meldung == "Römisch geht nur von 1 bis 3999, ned 0.") OIDA
+    PASST SCHO
+    # Kürzer: Der Ersatz kommt nur, wenn es schiefgeht.
+    ERWOAT((aus_römisch("IIII") ODA HOID -1) == -1) OIDA
+    ERWOAT((aus_römisch("ABC") ODA HOID -1) == -1) OIDA
+    ERWOAT((aus_römisch("") ODA HOID -1) == -1) OIDA
+PASST SCHO

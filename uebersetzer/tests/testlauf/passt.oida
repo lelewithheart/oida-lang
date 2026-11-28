@@ -1,0 +1,18 @@
+# Alles passt. Mit einem Namensraum und GHEIM (die Datei wird dafür zweimal gelesen), und mit
+# einem Hauptprogramm, das beim Testen nicht läuft.
+BRAUCH "hüf.oida" OIS h OIDA
+
+GHEIM FUNKTIAUN achtfoch(n ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK h.vierfoch(n) * 2 OIDA
+PASST SCHO
+
+SCHREIB("des Hauptprogramm:", achtfoch(1)) OIDA
+
+TESTFOI "vierfoch aus da aundan Datei"
+    ERWOAT(h.vierfoch(3) == 12) OIDA
+PASST SCHO
+
+TESTFOI "achtfoch, GHEIM in dera Datei"
+    ERWOAT(achtfoch(2) == 16) OIDA
+    ERWOAT(achtfoch(0) == 0) OIDA
+PASST SCHO

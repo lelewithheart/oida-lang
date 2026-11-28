@@ -160,7 +160,7 @@ fn lade_alles(
     quellen: &mut Vec<Quelle>,
 ) -> Result<Programm, Vec<Fehler>> {
     let tokens = lexer::zerlegen(quelltext, wb).map_err(|f| vec![f])?;
-    let teil = parser::parsen(vorlaeufig(&tokens), wb).map_err(|f| vec![f])?;
+    let teil = parser::parsen_mit_text(vorlaeufig(&tokens), wb, quelltext).map_err(|f| vec![f])?;
     ohne_draussen(&teil, wb)?;
     if teil.importe.is_empty() && !hat_gheimes(&teil) {
         return Ok(teil);
@@ -247,6 +247,7 @@ fn lade_alles(
                     token.ende.datei = nummer;
                 }
                 let teil = parser::parsen(vorlaeufig(&tokens), woerter).map_err(hier)?;
+                // (Die Tests einer dazugeholten Datei laufen nur, wenn man sie selbst testet.)
                 if !import.bibliothek {
                     ohne_draussen(&teil, wb)?;
                 }
@@ -390,10 +391,12 @@ fn lade_alles(
                 i += 1;
             }
             let woerter = if bibliothek { &eingebaut } else { wb };
-            parser::parsen(neu, woerter).map_err(|f| vec![f])?
+            parser::parsen_mit_text(neu, woerter, &quellen[nummer as usize].text).map_err(|f| vec![f])?
         };
         if stelle == 0 {
             programm.haupt = teil.haupt;
+            // Nur die Tests der Datei, die übersetzt wird: Die aus dazugeholten Dateien fallen weg.
+            programm.tests = teil.tests;
         }
         programm.konstanten.extend(teil.konstanten);
         programm.strukturen.extend(teil.strukturen);
@@ -453,6 +456,21 @@ pub fn uebersetze(pfad: Option<&Path>, quelltext: &str, wb: &Woerterbuch) -> (Ve
     let ir = programm.and_then(|mut programm| {
         typen::pruefen(&mut programm, wb)?;
         Ok(irgen::erzeugen(&programm, wb))
+    });
+    (quellen, ir)
+}
+
+/// Wie [`uebersetze`], aber für `oida test`: Das Programm lässt statt seines Hauptprogramms
+/// seine Tests laufen. Dazu kommt zurück, wie viele es sind.
+pub fn uebersetze_tests(
+    pfad: Option<&Path>,
+    quelltext: &str,
+    wb: &Woerterbuch,
+) -> (Vec<Quelle>, Result<(String, usize), Vec<Fehler>>) {
+    let (quellen, programm) = lade(pfad, quelltext, wb);
+    let ir = programm.and_then(|mut programm| {
+        typen::pruefen(&mut programm, wb)?;
+        Ok((irgen::erzeugen_tests(&programm, wb), programm.test_laeufe.len()))
     });
     (quellen, ir)
 }

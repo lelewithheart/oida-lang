@@ -100,6 +100,11 @@
     "body": ["SOG AU ${1:aufgab} = NEBNBEI ${2:funktion}($3) OIDA", "SOG AU ${4:ergebnis} = WOAT AUF ${1:aufgab} OIDA"],
     "description": "Eine Funktion in einem eigenen Thread laufen lassen und auf ihr Ergebnis warten"
   },
+  "TESTFOI": {
+    "prefix": "testfoi",
+    "body": ["TESTFOI \"${1:wos do geprüft wird}\"", "\tERWOAT(${2:1 + 1} == ${3:2}) OIDA", "\t$0", "PASST SCHO"],
+    "description": "Ein Test: läuft mit 'oida test' (im fertigen Programm ist er nicht drin)"
+  },
   "SCHREIB": {
     "prefix": "schreib",
     "body": ["SCHREIB($1) OIDA"],

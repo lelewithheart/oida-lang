@@ -1,0 +1,19 @@
+# Was bei TESTFOI und ERWOAT nicht geht.
+FUNKTIAUN hüf(x ZOI) GIBT ZRUCK ZOI
+    ERWOAT(x > 0) OIDA
+    GIB ZRUCK x OIDA
+PASST SCHO
+
+SOG AU draußn = 5 OIDA
+ERWOAT(draußn == 5) OIDA
+
+TESTFOI "wos ned geht"
+    ERWOAT(5) OIDA
+    ERWOAT(draußn == 5) OIDA
+    SOG AU f = FUNKTIAUN(x ZOI) GIBT ZRUCK ZOI
+        ERWOAT(x == 1) OIDA
+        GIB ZRUCK x OIDA
+    PASST SCHO OIDA
+    ERWOAT(hüf(1) == "ans") OIDA
+    GIB ZRUCK 5 OIDA
+PASST SCHO

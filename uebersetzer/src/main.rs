@@ -27,6 +27,10 @@ Optionen:
   --hilfe                 des do auzagn
   --version               de Version auzagn
 
+Tests (TESTFOI \"Nom\" ... ERWOAT(...) OIDA ... PASST SCHO):
+  oida test <datei.oida>  de Tests aus dera Datei laufn lossn (a mehrare Dateien)
+  oida test               olle Dateien im Ordner und drunta, wo a TESTFOI drinsteht
+
 Pakete (Bibliothekn von aundare Leit, de auf GitHub liegn):
   oida hol wer/paket      des Paket von github.com/wer/paket hoin; es liegt daun in pakete/paket
                           und steht in pakete.txt. Im Programm: BRAUCH \"paket\" OIS paket OIDA
@@ -115,6 +119,11 @@ fn hauptprogramm() -> Result<ExitCode, String> {
     if argumente.iter().any(|a| a == "--version") {
         println!("oida {}", env!("CARGO_PKG_VERSION"));
         return Ok(ExitCode::SUCCESS);
+    }
+    // oida test ...: die Tests laufen lassen (siehe testlauf.rs).
+    if argumente[0] == "test" {
+        let alles_passt = oida_uebersetzer::testlauf::test(&argumente[1..])?;
+        return Ok(ExitCode::from(u8::from(!alles_passt)));
     }
     // oida hol ...: ein Paket holen (siehe pakete.rs).
     if argumente[0] == "hol" {

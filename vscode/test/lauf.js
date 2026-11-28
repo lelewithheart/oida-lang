@@ -510,6 +510,32 @@ const pruefungen = {
         assert.strictEqual(await laufenLassen('oida.starten'), 1);
     },
 
+    async 'Tests laufen lassen: Code 0, wenn alle passen, sonst 1'() {
+        const gut = schreibe('tests_gut.oida', 'TESTFOI "ans und ans"\n    ERWOAT(1 + 1 == 2) OIDA\nPASST SCHO\n');
+        await oeffne(gut);
+        assert.strictEqual(await laufenLassen('oida.testen'), 0);
+        assert.ok(!fs.existsSync(path.join(arbeit, 'tests_gut.exe')), 'beim Testen bleibt keine .exe im Ordner');
+        const schlecht = schreibe('tests_schlecht.oida', 'TESTFOI "ans und ans"\n    ERWOAT(1 + 1 == 3) OIDA\nPASST SCHO\n');
+        await oeffne(schlecht);
+        assert.strictEqual(await laufenLassen('oida.testen'), 1);
+    },
+
+    async 'In einem Test gilt nur, was dort angelegt ist'() {
+        const text = 'SOG AU draußn = 1 OIDA\n\nTESTFOI "x"\n    SOG AU drinnan = 2 OIDA\n    \nPASST SCHO\n\n';
+        const dokument = await oeffne(schreibe('tests_namen.oida', text));
+        const hole = async (zeile, spalte) => {
+            const liste = await vscode.commands.executeCommand(
+                'vscode.executeCompletionItemProvider', dokument.uri, new vscode.Position(zeile, spalte));
+            return liste.items
+                .filter((e) => e.kind !== vscode.CompletionItemKind.Text)
+                .map((e) => (typeof e.label === 'string' ? e.label : e.label.label));
+        };
+        const imTest = await hole(4, 4);
+        assert.ok(imTest.includes('drinnan') && !imTest.includes('draußn'), `im Test: ${imTest.filter((v) => v.startsWith('dr'))}`);
+        const danach = await hole(6, 0);
+        assert.ok(danach.includes('draußn') && !danach.includes('drinnan'), `danach: ${danach.filter((v) => v.startsWith('dr'))}`);
+    },
+
     async 'Übersetzen legt die .exe neben die Datei'() {
         const datei = schreibe('servas.oida', 'SCHREIB("Servas") OIDA\n');
         await oeffne(datei);

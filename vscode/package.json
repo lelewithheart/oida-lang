@@ -2,7 +2,7 @@
   "name": "oida",
   "displayName": "OIDA",
   "description": "Die Programmiersprache OIDA in VS Code: Einfärben, Fehler beim Tippen, Vorschläge, Übersetzen und Starten.",
-  "version": "0.22.1",
+  "version": "0.23.0",
   "publisher": "lelewithheart",
   "engines": {
     "vscode": "^1.85.0"
@@ -75,6 +75,11 @@
         "icon": "$(tools)"
       },
       {
+        "command": "oida.testen",
+        "title": "OIDA: Tests laufen lassen (TESTFOI)",
+        "icon": "$(beaker)"
+      },
+      {
         "command": "oida.compilerAussuchen",
         "title": "OIDA: Compiler (oida.exe) aussuchen"
       },
@@ -94,6 +99,11 @@
           "command": "oida.uebersetzen",
           "when": "resourceLangId == oida",
           "group": "navigation@2"
+        },
+        {
+          "command": "oida.testen",
+          "when": "resourceLangId == oida",
+          "group": "navigation@3"
         }
       ],
       "commandPalette": [
@@ -103,6 +113,10 @@
         },
         {
           "command": "oida.uebersetzen",
+          "when": "editorLangId == oida"
+        },
+        {
+          "command": "oida.testen",
           "when": "editorLangId == oida"
         }
       ]
@@ -116,6 +130,11 @@
       {
         "command": "oida.uebersetzen",
         "key": "ctrl+shift+b",
+        "when": "editorTextFocus && editorLangId == oida"
+      },
+      {
+        "command": "oida.testen",
+        "key": "ctrl+shift+t",
         "when": "editorTextFocus && editorLangId == oida"
       }
     ],
