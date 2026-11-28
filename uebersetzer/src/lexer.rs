@@ -166,6 +166,8 @@ impl Leser<'_> {
                 self.zahl(pos)
             } else if c == '"' || c == '\'' {
                 self.text(pos)
+            } else if c == '@' && matches!(self.schau(1), Some('"' | '\'')) {
+                self.rohtext(pos)
             } else {
                 self.zeichen(pos)
             };
@@ -428,6 +430,26 @@ impl Leser<'_> {
         Ok(TokenArt::Text(inhalt))
     }
 
+    /// Ein Text, in dem jedes Zeichen für sich selbst steht: `@"\d+\.\d+"`. Der Rückstrich
+    /// bedeutet darin nichts Besonderes; das ist für Muster (`BRAUCH musta`) und Pfade von
+    /// Windows gedacht. Ein Anführungszeichen im Text schreibt man, indem man außen das andere
+    /// nimmt: `@'Er sogt "na"'`.
+    fn rohtext(&mut self, pos: Position) -> Result<TokenArt, Fehler> {
+        self.nimm();
+        let anfuehrung = self.nimm().unwrap();
+        let mut inhalt = String::new();
+        loop {
+            match self.nimm() {
+                None | Some('\n') => {
+                    return Err(Fehler::neu(pos, format!("Der Text hört nimma auf. Do fehlt des {anfuehrung} am End.")));
+                }
+                Some(c) if c == anfuehrung => break,
+                Some(c) => inhalt.push(c),
+            }
+        }
+        Ok(TokenArt::Text(inhalt))
+    }
+
     fn zeichen(&mut self, pos: Position) -> Result<TokenArt, Fehler> {
         let c = self.nimm().unwrap();
         let zwei = match (c, self.schau(0)) {
@@ -580,6 +602,17 @@ mod tests {
             arten("passt  scho Gib\n zruck stimmt ned stimmt"),
             vec![Schluessel(S::End), Schluessel(S::Return), Schluessel(S::False), Schluessel(S::True), DateiEnde]
         );
+    }
+
+    #[test]
+    fn rohtext_nimmt_jedes_zeichen_wie_es_ist() {
+        // Mit @ davor bedeutet der Rückstrich nichts: gut für Muster und Pfade von Windows.
+        assert_eq!(arten(r#"@"\d+\.\n" @'a "b" \' x"#), vec![Text(r"\d+\.\n".to_string()), Text(r#"a "b" \"#.to_string()), name("x"), DateiEnde]);
+        assert_eq!(arten(r#"@"" + "a""#), vec![Text(String::new()), Plus, Text("a".to_string()), DateiEnde]);
+        // Ohne Ende ist es ein Fehler wie bei jedem Text; ein @ allein ist kein Zeichen der Sprache.
+        let wb = Woerterbuch::eingebaut();
+        assert!(zerlegen("@\"offn\nx", &wb).unwrap_err().meldung.contains("Der Text hört nimma auf"));
+        assert!(zerlegen("@ x", &wb).is_err());
     }
 
     #[test]

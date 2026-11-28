@@ -857,6 +857,8 @@ fn grammatik(wb: &Woerterbuch) -> String {
   "scopeName": "source.oida",
   "patterns": [
     { "name": "comment.block.oida", "begin": "/\\*", "end": "\\*/" },
+    { "name": "string.quoted.other.oida", "begin": "@\"", "end": "\"|$" },
+    { "name": "string.quoted.other.oida", "begin": "@'", "end": "'|$" },
     {
       "name": "string.quoted.double.oida", "begin": "\"", "end": "\"|$",
       "patterns": [ { "name": "constant.character.escape.oida", "match": "\\\\." } ]

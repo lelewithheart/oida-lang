@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.26)
+## Die Sprache (v0.27)
 
 ### Typen
 
@@ -1110,6 +1110,17 @@ sonst von Hand schriebe: `"Servas " + KETTN(nam) + ...`.
 
 Ein Beispiel damit: [`beispiele/kassa.oida`](beispiele/kassa.oida).
 
+**Texte mit `@` davor** nehmen jedes Zeichen so, wie es dasteht: Der Rückstrich bedeutet darin
+nichts Besonderes. Das ist für [Muster](#muster-in-texten-reguläre-ausdrücke) und für Pfade von
+Windows gedacht:
+
+```
+SCHREIB(@"C:\neu\tabelle.txt") OIDA      # C:\neu\tabelle.txt  (ohne @ wäre \n ein Zeilenende und \t ein Tabulator)
+SOG AU ziffern = @"\d+" OIDA             # statt "\\d+"
+```
+
+Ein Anführungszeichen im Text schreibt man, indem man außen das andere nimmt: `@'Er sogt "na"'`.
+
 ### Eingabe
 
 ```
@@ -1425,8 +1436,9 @@ Dazu kommen vier Teile, die mit Windows reden; sie haben unten eigene Abschnitte
 **`BRAUCH dateien OIDA`**, **`BRAUCH programm OIDA`**, **`BRAUCH fensta OIDA`** und **`BRAUCH ton OIDA`**.
 Und **`BRAUCH json OIDA`** für [JSON](#json), dessen Aufbau man nicht vorher kennt,
 **`BRAUCH netz OIDA`** für das [Netzwerk](#netzwerk), **`BRAUCH nebnbei OIDA`** für
-[Threads und Kanäle](#nebenbei-mehrere-dinge-gleichzeitig) und **`BRAUCH zeit OIDA`** für
-[Datum und Uhrzeit](#datum-und-uhrzeit).
+[Threads und Kanäle](#nebenbei-mehrere-dinge-gleichzeitig), **`BRAUCH zeit OIDA`** für
+[Datum und Uhrzeit](#datum-und-uhrzeit) und **`BRAUCH musta OIDA`** für
+[Muster in Texten](#muster-in-texten-reguläre-ausdrücke).
 
 Weil alles im ganzen Programm gilt, kann eine eigene Funktion nicht so heißen wie eine aus einem
 Teil der Bibliothek, den man dazuholt. Eine Variable schon (`SOG AU summe = 0 OIDA` geht).
@@ -2176,6 +2188,71 @@ SCHREIB("des hot", stoppuhr() - anfang, "ms dauert") OIDA
 
 Ein Beispiel: [`beispiele/kalenda.oida`](beispiele/kalenda.oida) druckt den Kalender des Monats.
 
+### Muster in Texten (reguläre Ausdrücke)
+
+```
+BRAUCH musta OIDA
+
+SCHREIB(passt_ganz("2026-11-28", @"\d{4}-\d\d-\d\d")) OIDA                 # WOAHR
+
+SOG AU t = find_ans("Tel: 0664 1234567", @"(\d{4}) (\d+)") OIDA
+WENN t != NIX DAUN
+    SCHREIB(t.text, t.wo, t.gruppn) OIDA                                   # 0664 1234567 5 ["0664", "1234567"]
+PASST SCHO
+
+SCHREIB(ersetz_musta("am 28.11.2026", @"(\d+)\.(\d+)\.(\d+)", "$3-$2-$1")) OIDA    # am 2026-11-28
+SCHREIB(teil_musta("ans, zwa;drei", @"\s*[,;]\s*")) OIDA                   # ["ans", "zwa", "drei"]
+```
+
+Ein Muster beschreibt, wie ein Stück Text aussieht: "vier Ziffern, ein Strich, zwei Ziffern".
+Man schreibt es am besten mit `@` davor, dann steht jeder Rückstrich für sich.
+
+| Funktion | Ergebnis |
+|---|---|
+| `passt_ganz(text, musta)` | passt das Muster auf den ganzen Text? |
+| `kummt_vua(text, musta)` | kommt es irgendwo vor? |
+| `find_ans(text, musta)` | der erste Treffer, oder `NIX` |
+| `find_olle(text, musta)` | alle Treffer von vorne nach hinten, als `LISTN VON Treffa` |
+| `ersetz_musta(text, musta, ersotz)` | jeder Treffer ersetzt; im Ersatz ist `$1` die erste Klammer, `$0` der ganze Treffer, `$$` ein Dollarzeichen |
+| `ersetz_musta_mit(text, musta, f)` | jeder Treffer ersetzt durch das, was `f(treffa)` liefert |
+| `teil_musta(text, musta)` | der Text, an den Treffern zerlegt |
+| `musta_fehla(musta)` | `NIX`, wenn das Muster stimmt; sonst, was daran falsch ist |
+
+Ein `Treffa` hat `text` (was gefunden wurde), `wo` (die Stelle im Text, gezählt ab 0 in Zeichen)
+und `gruppn` (was die Klammern im Muster gefunden haben; `gruppn[0]` ist die erste Klammer, und
+war eine nicht dran, steht dort ein leerer Text).
+
+**Was ein Muster kann:**
+
+| im Muster | passt auf |
+|---|---|
+| `a` | genau dieses Zeichen |
+| `.` | irgendein Zeichen (außer einem Zeilenende) |
+| `\d`, `\w`, `\s` | eine Ziffer; ein Buchstabe, eine Ziffer oder `_`; ein Leerraum |
+| `\D`, `\W`, `\S` | jeweils alles andere |
+| `[abc]`, `[a-z]`, `[^0-9]` | eines dieser Zeichen; eines aus dem Bereich; keines davon |
+| `^`, `$`, `\b` | den Anfang, das Ende, die Grenze zwischen Wort und Nicht-Wort |
+| `a*`, `a+`, `a?` | beliebig oft, mindestens einmal, einmal oder gar nicht |
+| `a{3}`, `a{2,}`, `a{2,5}` | genau dreimal, mindestens zweimal, zwei- bis fünfmal |
+| `a*?`, `a+?`, `a??` | dasselbe, aber so wenig wie möglich |
+| `(ab)`, `(?:ab)` | eine Klammer, die sich merkt, was sie findet; eine, die sich nichts merkt |
+| `a\|b` | das eine oder das andere |
+| `\.`, `\(`, `\\` | ein Zeichen, das sonst etwas bedeutet, als es selbst |
+| `(?i)` ganz vorne | Groß und Klein zählen gleich; `(?s)`: der Punkt nimmt auch ein Zeilenende; `(?m)`: `^` und `$` gelten an jeder Zeile |
+
+- **Immer schnell:** Die Suche dauert nie länger als Länge des Textes mal Größe des Musters. Ein
+  Muster wie `(a+)+b`, an dem Maschinen mit Zurückgehen (in C#, Java und JavaScript die Vorgabe)
+  bei einem langen Text praktisch hängen bleiben, ist hier harmlos. Der Preis dafür: Rückverweise
+  (`\1`) und Vor- und Rückschau (`(?=...)`) gibt es nicht.
+- **Ein Muster, das nicht stimmt,** bricht das Programm mit einer Meldung ab (`Des Musta "(a"
+  stimmt ned: Do fehlt a )`). Kommt ein Muster von außen, fragt man vorher `musta_fehla`.
+- Bei mehreren Möglichkeiten gewinnt der Treffer, der am weitesten links beginnt, und bei einer
+  Auswahl der Zweig, der zuerst dasteht (`a|ab` findet in `ab` nur `a`).
+- Klammern mit Namen gibt es noch nicht. `\d` meint die Ziffern 0 bis 9, `\w` jeden Buchstaben
+  (auch `ö` und `ß`).
+
+Ein Beispiel: [`beispiele/logbuach.oida`](beispiele/logbuach.oida) zerlegt ein Logbuch.
+
 ### Ein Fenster: zeichnen, Tasten und Maus
 
 Mit `BRAUCH fensta OIDA` bekommt das Programm ein eigenes Fenster. Gezeichnet wird mit Direct2D,
@@ -2687,6 +2764,7 @@ laufzeit/              Laufzeitbibliothek (Rust), wird in jedes Programm gelinkt
   src/netz.rs            TCP; HTTP und HTTPS (Windows: WinHTTP, Linux: selbst, mit OpenSSL)
   src/nebnbei.rs         Threads, Kanäle und die Kopie, die von einem Thread zum anderen geht
   src/zeit.rs            Datum und Uhrzeit: Kalender rechnen, Zeitzone des Rechners, Muster, Stoppuhr
+  src/muster.rs          reguläre Ausdrücke: Muster übersetzen und in linearer Zeit suchen
   src/tabelle.rs         die offenen Dateien und Verbindungen, für alle Threads zusammen
   src/testlauf.rs        was beim Testen mitschreibt und meldet
   src/fenster.rs         Fenster, Zeichnen (Direct2D, DirectWrite), Tasten und Maus; nur unter Windows
@@ -2744,7 +2822,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Tasten heißen nach dem, was auf ihnen steht, nicht nach ihrem Platz: Auf einer französischen
   Tastatur liegt `"W"` woanders.
 - Musik aus Dateien geht nur als MP3 (kein WAV, kein OGG).
-- Texte in Dateien müssen UTF-8 sein. Datum und Uhrzeit gibt es noch nicht.
+- Texte in Dateien müssen UTF-8 sein.
+- Bei der Zeit gibt es nur die Zeitzone des Rechners und die Weltzeit; bei Mustern keine Rückverweise,
+  keine Vor- und Rückschau und keine Klammern mit Namen.
 - Als JSON gehen Strukturen, aber keine Klassen; die Felder heißen im JSON immer wie in der `STRUKTUR`.
 - Eine Funktion ohne Namen bekommt von Variablen nur eine Kopie; ändern kann sie sie nicht.
 - Bei einem Verzeichnis geht als Schlüssel nur `ZOI` oder `KETTN`.
@@ -2806,7 +2886,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 19 | [Debugger](#fehler-suchen-mit-dem-debugger) in VS Code: Haltepunkte, Schritt für Schritt, Variablen ansehen (`oida --debug`, lldb); bei einem Laufzeitfehler bleibt das Programm an der Zeile stehen | fertig |
 | 20 | Im Editor: [Springen zur Definition, alle Verweise, Umbenennen, Typ beim Drüberfahren](#sich-im-programm-zurechtfinden) | fertig |
 | 21 | [Datum und Uhrzeit](#datum-und-uhrzeit): `BRAUCH zeit`, rechnen mit dem Kalender, als Text und aus Text, Stoppuhr | fertig |
-| 22 | Reguläre Ausdrücke | offen |
+| 22 | [Reguläre Ausdrücke](#muster-in-texten-reguläre-ausdrücke): `BRAUCH musta`, suchen, ersetzen, zerlegen, immer in linearer Zeit; Texte mit `@` davor | fertig |
 | 23 | Eigene Arten von Fehlern statt nur einer Meldung | offen |
 | 24 | Verweise, die nicht mitzählen: Objekte, die im Kreis aufeinander zeigen, werden freigegeben | offen |
 | 25 | `NIX` auch bei Feldern und Listenstellen merken; Bedingungen an Vorlagen (`VON T KAUN ...`) | offen |

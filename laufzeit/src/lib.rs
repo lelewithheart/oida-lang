@@ -36,6 +36,7 @@ mod dateien;
 #[cfg(windows)]
 mod fenster;
 mod json;
+mod muster;
 mod nebnbei;
 mod netz;
 mod programm;

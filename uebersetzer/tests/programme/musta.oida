@@ -1,0 +1,52 @@
+# Muster in Texten (reguläre Ausdrücke) und Texte mit @ davor.
+BRAUCH musta OIDA
+
+# Mit @ steht jeder Rückstrich für sich.
+SCHREIB(@"C:\neu\tabelle.txt", LÄNGN(@"\d+"), @'Er sogt "na"', @"" == "") OIDA
+
+SCHREIB(passt_ganz("2026-11-28", @"\d{4}-\d\d-\d\d"), passt_ganz("2026-11-28 ", @"\d{4}-\d\d-\d\d")) OIDA
+SCHREIB(kummt_vua("heast oida!", "oida"), kummt_vua("heast oida!", @"^oida"), kummt_vua("Grüß Di", "(?i)grüß di")) OIDA
+
+SOG AU t = find_ans("Tel: 0664 1234567, Büro 01 55555", @"(\d{4}) (\d+)") OIDA
+WENN t != NIX DAUN
+    SCHREIB(t.text, t.wo, t.gruppn, LÄNGN(t.gruppn)) OIDA
+PASST SCHO
+SCHREIB(find_ans("nix do", @"\d+") == NIX) OIDA
+
+# Gezählt wird in Zeichen, nicht in Bytes.
+SOG AU ö = find_ans("äöü grüß di", @"gr\w+") OIDA
+WENN ö != NIX DAUN
+    SCHREIB(ö.text, ö.wo) OIDA
+PASST SCHO
+
+FIA JEDE wos IN find_olle("hansi@beispiel.at, sepp@wo.com und kaputt@", @"(\w+)@(\w+)\.(\w+)") TUA
+    SCHREIB(wos.wo, wos.text, wos.gruppn[0], wos.gruppn[2]) OIDA
+PASST SCHO
+SCHREIB(LÄNGN(find_olle("aaa", "x")), LÄNGN(find_olle("ab", ""))) OIDA
+
+# Eine Klammer, die nicht dran war, ist leer.
+SOG AU zweig = find_ans("b", "(a)|(b)") OIDA
+WENN zweig != NIX DAUN
+    SCHREIB(zweig.gruppn, zweig.gruppn[0] == "") OIDA
+PASST SCHO
+
+SCHREIB(ersetz_musta("am 28.11.2026 und 1.1.2027", @"(\d+)\.(\d+)\.(\d+)", "$3-$2-$1")) OIDA
+SCHREIB(ersetz_musta("zu   vü    Plotz", @"\s+", " "), ersetz_musta("Preis: 5", @"\d+", "$0 $$")) OIDA
+SCHREIB(ersetz_musta_mit("3 Äpfl und 14 Birn", @"\d+", FUNKTIAUN(t Treffa) => KETTN((ZOI AUS(t.text) ODA HOID 0) * 2))) OIDA
+SCHREIB(teil_musta("ans, zwa;drei  ,  vier", @"\s*[,;]\s*"), teil_musta("nix zum teiln", ","), teil_musta("a1b22c", @"\d+")) OIDA
+
+# Sparsam und gierig, Auswahl, Wortgrenzen.
+SCHREIB(ersetz_musta("<a><b>", "<.+>", "X"), ersetz_musta("<a><b>", "<.+?>", "X")) OIDA
+SCHREIB(ersetz_musta("da dada da", @"\bda\b", "DO"), ersetz_musta("Hund, Katz, Maus", "Hund|Maus", "Viech")) OIDA
+
+# Ob ein Muster stimmt, kann man vorher fragen.
+SCHREIB(musta_fehla(@"\d+") == NIX) OIDA
+SCHREIB(musta_fehla("(ab") ODA HOID "passt") OIDA
+SCHREIB(musta_fehla(@"a\1") ODA HOID "passt") OIDA
+
+# Auch ein verzwicktes Muster auf einem langen Text ist schnell fertig.
+SOG AU long = "" OIDA
+FIA i VON 1 BIS 2000 TUA
+    long = long + "a" OIDA
+PASST SCHO
+SCHREIB(kummt_vua(long, "(a+)+b"), passt_ganz(long, "(a|aa)*")) OIDA

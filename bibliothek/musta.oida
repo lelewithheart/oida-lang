@@ -1,0 +1,112 @@
+# OIDA-Bibliothek: Muster in Texten suchen (reguläre Ausdrücke).     Dazuholen mit:  BRAUCH musta OIDA
+#
+#     SCHREIB(passt_ganz("2026-11-28", @"\d{4}-\d\d-\d\d")) OIDA             # WOAHR
+#     SOG AU t = find_ans("Tel: 0664 1234567", @"(\d{4}) (\d+)") OIDA
+#     WENN t != NIX DAUN
+#         SCHREIB(t.text, t.wo, t.gruppn) OIDA                               # 0664 1234567 5 ["0664", "1234567"]
+#     PASST SCHO
+#     SCHREIB(ersetz_musta("am 28.11.2026", @"(\d+)\.(\d+)\.(\d+)", "$3-$2-$1")) OIDA   # am 2026-11-28
+#
+# Ein Muster schreibt man am besten mit @ vor dem Text: Dann steht jeder Rückstrich für sich
+# (@"\d+" statt "\\d+").
+#
+# Was ein Muster kann:
+#
+#     a  .                 genau dieses Zeichen; irgendein Zeichen (außer einem Zeilenende)
+#     \d \w \s             eine Ziffer; ein Buchstabe, eine Ziffer oder _; ein Leerraum
+#     \D \W \S             jeweils alles andere
+#     [abc] [a-z] [^0-9]   eines dieser Zeichen; eines aus dem Bereich; keines davon
+#     ^ $ \b               Anfang, Ende, die Grenze zwischen Wort und Nicht-Wort
+#     a* a+ a? a{3} a{2,5} beliebig oft, mindestens einmal, vielleicht, genau dreimal, zwei- bis fünfmal
+#     a*? a+? a??          dasselbe, aber so wenig wie möglich
+#     (ab) (?:ab) a|b      eine Klammer (merkt sich, was sie findet); eine, die sich nichts merkt; entweder oder
+#     \. \( \\             ein Zeichen, das sonst etwas bedeutet, als es selbst
+#     (?i) ganz vorne      Groß und Klein zählen gleich;  (?s): der Punkt nimmt auch ein Zeilenende;
+#                          (?m): ^ und $ gelten an jeder Zeile
+#
+# Gesucht wird in einer Zeit, die nur mit der Länge des Textes wächst, auch bei verzwickten
+# Mustern. Dafür gibt es keine Rückverweise (\1) und keine Vor- und Rückschau.
+#
+# Ein Muster, das nicht stimmt, bricht das Programm mit einer Meldung ab. Kommt das Muster von
+# außen (aus einer Eingabe), fragt man vorher musta_fehla.
+
+# Ein Treffer: was gefunden wurde, wo es im Text beginnt (gezählt ab 0, in Zeichen), und was
+# die Klammern im Muster gefunden haben (gruppn[0] ist die erste Klammer; war eine nicht dran,
+# steht dort ein leerer Text).
+STRUKTUR Treffa
+    text KETTN
+    wo ZOI
+    gruppn LISTN VON KETTN
+PASST SCHO
+
+# So reden diese Funktionen mit der Laufzeit; im eigenen Programm nimmt man die weiter unten.
+FUNKTIAUN musta_roh_suachn(text KETTN, musta KETTN, ob ZOI) GIBT ZRUCK LISTN VON ZOI VON DRAUSSN "oida_muster_suchen" OIDA
+FUNKTIAUN musta_roh_olle(text KETTN, musta KETTN) GIBT ZRUCK LISTN VON ZOI VON DRAUSSN "oida_muster_alle" OIDA
+
+# Macht aus den Stellen, die die Laufzeit meldet, einen Treffer. `ob`: wo in der Liste er beginnt.
+FUNKTIAUN musta_roh_treffa(text KETTN, stön LISTN VON ZOI, ob ZOI, wia_vü ZOI) GIBT ZRUCK Treffa
+    SOG AU gruppn LISTN VON KETTN = [] OIDA
+    SOG AU i = ob + 2 OIDA
+    SOLONG i < ob + wia_vü TUA
+        WENN stön[i] < 0 DAUN
+            HAU EINE(gruppn, "") OIDA
+        SUNST
+            HAU EINE(gruppn, STICKL(text, stön[i], stön[i + 1] - stön[i])) OIDA
+        PASST SCHO
+        i = i + 2 OIDA
+    PASST SCHO
+    GIB ZRUCK Treffa(STICKL(text, stön[ob], stön[ob + 1] - stön[ob]), stön[ob], gruppn) OIDA
+PASST SCHO
+
+# Stimmt das Muster? NIX, wenn ja; sonst, was daran falsch ist.
+FUNKTIAUN musta_fehla(musta KETTN) GIBT ZRUCK VIELLEICHT KETTN VON DRAUSSN "oida_muster_fehler" OIDA
+
+# Passt das Muster auf den ganzen Text, von vorne bis hinten?
+FUNKTIAUN passt_ganz(text KETTN, musta KETTN) GIBT ZRUCK JONA VON DRAUSSN "oida_muster_passt_ganz" OIDA
+
+# Kommt das Muster irgendwo im Text vor?
+FUNKTIAUN kummt_vua(text KETTN, musta KETTN) GIBT ZRUCK JONA
+    GIB ZRUCK LÄNGN(musta_roh_suachn(text, musta, 0)) > 0 OIDA
+PASST SCHO
+
+# Der erste Treffer, oder NIX.
+FUNKTIAUN find_ans(text KETTN, musta KETTN) GIBT ZRUCK VIELLEICHT Treffa
+    SOG AU stön = musta_roh_suachn(text, musta, 0) OIDA
+    WENN LÄNGN(stön) == 0 DAUN
+        GIB ZRUCK NIX OIDA
+    PASST SCHO
+    GIB ZRUCK musta_roh_treffa(text, stön, 0, LÄNGN(stön)) OIDA
+PASST SCHO
+
+# Alle Treffer von vorne nach hinten (sie überschneiden sich nicht).
+FUNKTIAUN find_olle(text KETTN, musta KETTN) GIBT ZRUCK LISTN VON Treffa
+    SOG AU olle LISTN VON Treffa = [] OIDA
+    SOG AU stön = musta_roh_olle(text, musta) OIDA
+    # Vorne steht, wie viele Zahlen zu einem Treffer gehören.
+    SOG AU wia_vü = stön[0] OIDA
+    SOG AU i = 1 OIDA
+    SOLONG i < LÄNGN(stön) TUA
+        HAU EINE(olle, musta_roh_treffa(text, stön, i, wia_vü)) OIDA
+        i = i + wia_vü OIDA
+    PASST SCHO
+    GIB ZRUCK olle OIDA
+PASST SCHO
+
+# Ersetzt jeden Treffer. Im Ersatz steht $1 für die erste Klammer, $2 für die zweite ..., $0 für
+# den ganzen Treffer und $$ für ein Dollarzeichen.
+FUNKTIAUN ersetz_musta(text KETTN, musta KETTN, ersotz KETTN) GIBT ZRUCK KETTN VON DRAUSSN "oida_muster_ersetzen" OIDA
+
+# Ersetzt jeden Treffer durch das, was die Funktion zu ihm liefert:
+#     ersetz_musta_mit("3 Äpfl und 4 Birn", @"\d+", FUNKTIAUN(t Treffa) => KETTN((ZOI AUS(t.text) ODA HOID 0) * 2))
+FUNKTIAUN ersetz_musta_mit(text KETTN, musta KETTN, wos FUNKTIAUN(Treffa) GIBT ZRUCK KETTN) GIBT ZRUCK KETTN
+    SOG AU aus = "" OIDA
+    SOG AU bisher = 0 OIDA
+    FIA JEDE t IN find_olle(text, musta) TUA
+        aus = aus + STICKL(text, bisher, t.wo - bisher) + wos(t) OIDA
+        bisher = t.wo + LÄNGN(t.text) OIDA
+    PASST SCHO
+    GIB ZRUCK aus + STICKL(text, bisher) OIDA
+PASST SCHO
+
+# Zerlegt den Text an den Treffern:  teil_musta("a, b;c", @"[,;]\s*") ist ["a", "b", "c"]
+FUNKTIAUN teil_musta(text KETTN, musta KETTN) GIBT ZRUCK LISTN VON KETTN VON DRAUSSN "oida_muster_teilen" OIDA

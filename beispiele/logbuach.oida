@@ -1,0 +1,35 @@
+# Ein Logbuch zerlegen: Aus jeder Zeile kommen Datum, Uhrzeit, Art und Meldung heraus.
+# Dazu die Fehler zählen und alle Adressen heraussuchen.
+BRAUCH musta OIDA
+
+SOG AU logbuach = "2026-11-28 22:15:03 FEHLA Datei ned gfundn: daten/stand.txt\n2026-11-28 22:15:09 INFO  3 Spüla augmödt (von 10.0.0.12)\nirgendwos aundas\n2026-11-28 22:16:41 FEHLA Vabindung zu 10.0.0.7:8080 is weg\n" OIDA
+
+# Jahr-Monat-Tag, Stunde:Minute (die Sekunden interessieren nicht), die Art, der Rest.
+FIX ZEILE = @"^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d):\d\d (\w+)\s+(.*)$" OIDA
+
+SOG AU wia_vü_fehla = 0 OIDA
+FIA JEDE zeile IN teil_musta(logbuach, @"\r?\n") TUA
+    SOG AU t = find_ans(zeile, ZEILE) OIDA
+    WENN t != NIX DAUN
+        SOG AU g = t.gruppn OIDA
+        SCHREIB($"{g[2]}.{g[1]}.{g[0]} um {g[3]}  {g[4]}: {g[5]}") OIDA
+        WENN g[4] == "FEHLA" DAUN
+            wia_vü_fehla = wia_vü_fehla + 1 OIDA
+        PASST SCHO
+    SUNST WENN zeile != "" DAUN
+        SCHREIB("  (ned zum Lesn: " + zeile + ")") OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB(wia_vü_fehla, "Fehla") OIDA
+
+# Alle Adressen im Netz, mit oder ohne Port dahinter.
+FIA JEDE t IN find_olle(logbuach, @"\b(\d{1,3}(?:\.\d{1,3}){3})(?::(\d+))?") TUA
+    WENN t.gruppn[1] == "" DAUN
+        SCHREIB("Adress:", t.gruppn[0]) OIDA
+    SUNST
+        SCHREIB("Adress:", t.gruppn[0], "Port", t.gruppn[1]) OIDA
+    PASST SCHO
+PASST SCHO
+
+# Was geheim bleiben soll, ersetzen: Von jeder Adresse bleibt nur der Anfang.
+SCHREIB(ersetz_musta("zu 10.0.0.7:8080 und 192.168.1.20", @"(\d+\.\d+)\.\d+\.\d+", "$1.x.x")) OIDA
