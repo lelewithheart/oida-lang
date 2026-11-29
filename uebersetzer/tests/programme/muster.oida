@@ -1,0 +1,177 @@
+# JE NOCHDEM mit Mustern: Klassen und Schnittstellen, Tupel, Werte in der Klammer, ineinander.
+
+KLASSE Viech
+    nam KETTN
+PASST SCHO
+
+KLASSE Hund ERBT VON Viech
+    FUNKTIAUN bell() GIBT ZRUCK KETTN
+        GIB ZRUCK "Wuff" OIDA
+    PASST SCHO
+PASST SCHO
+
+KLASSE Dackl ERBT VON Hund
+    läng ZOI = 80
+PASST SCHO
+
+KLASSE Kotz ERBT VON Viech
+    lebn ZOI = 9
+PASST SCHO
+
+# Das Objekt als das, was es wirklich ist: Der Name hinter OIS gilt nur in seinem Fall.
+FUNKTIAUN wos_is(v Viech) GIBT ZRUCK KETTN
+    JE NOCHDEM v
+        BEI Dackl OIS d DAUN
+            GIB ZRUCK d.nam + ": a Dackl mit " + KETTN(d.läng) + " cm, sogt " + d.bell() OIDA
+        BEI Hund OIS h DAUN
+            GIB ZRUCK h.nam + ": a Hund, sogt " + h.bell() OIDA
+        BEI Kotz OIS k DAUN
+            GIB ZRUCK k.nam + ": a Kotz mit " + KETTN(k.lebn) + " Lebn" OIDA
+        SUNST
+            GIB ZRUCK v.nam + ": irgend a Viech" OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU viecha LISTN VON Viech = [Dackl("Waldi"), Hund("Rex"), Kotz("Mitzi"), Viech("Egon")] OIDA
+FIA JEDE v IN viecha TUA
+    SCHREIB(wos_is(v)) OIDA
+PASST SCHO
+
+# Ohne Namen: nur die Frage. Mehrere Klassen in einem Fall.
+SOG AU hund = 0 OIDA
+SOG AU aundare = 0 OIDA
+FIA JEDE v IN viecha TUA
+    JE NOCHDEM v
+        BEI Hund DAUN
+            hund += 1 OIDA
+        BEI Kotz, Viech DAUN
+            aundare += 1 OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB("Hund:", hund, "aundare:", aundare) OIDA
+
+# Eine Schnittstelle hinter JE NOCHDEM: Was steckt dahinter?
+SCHNITTSTÖ Laut
+    FUNKTIAUN laut() GIBT ZRUCK KETTN
+PASST SCHO
+
+KLASSE Glockn KAUN Laut
+    FUNKTIAUN laut() GIBT ZRUCK KETTN
+        GIB ZRUCK "Bim" OIDA
+    PASST SCHO
+PASST SCHO
+
+KLASSE Hupn KAUN Laut
+    stärkn ZOI
+    FUNKTIAUN laut() GIBT ZRUCK KETTN
+        GIB ZRUCK "Tröt" OIDA
+    PASST SCHO
+PASST SCHO
+
+FUNKTIAUN wia_laut(l Laut) GIBT ZRUCK ZOI
+    JE NOCHDEM l
+        BEI Hupn OIS h DAUN
+            GIB ZRUCK h.stärkn OIDA
+        SUNST
+            GIB ZRUCK 1 OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB(wia_laut(Hupn(7)), wia_laut(Glockn())) OIDA
+
+# Tupel: Werte vergleichen, _ nimmt alles, ein Name holt heraus.
+FUNKTIAUN fizz(n ZOI) GIBT ZRUCK KETTN
+    JE NOCHDEM (n % 3, n % 5)
+        BEI (0, 0) DAUN
+            GIB ZRUCK "FizzBuzz" OIDA
+        BEI (0, _) DAUN
+            GIB ZRUCK "Fizz" OIDA
+        BEI (_, 0) DAUN
+            GIB ZRUCK "Buzz" OIDA
+        SUNST
+            GIB ZRUCK KETTN(n) OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB(fizz(9), fizz(10), fizz(15), fizz(7)) OIDA
+
+FUNKTIAUN wo_liegts(punkt (ZOI, ZOI)) GIBT ZRUCK KETTN
+    JE NOCHDEM punkt
+        BEI (0, 0) DAUN
+            GIB ZRUCK "in da Mittn" OIDA
+        BEI (x, 0) DAUN
+            GIB ZRUCK "auf da x-Achsn bei " + KETTN(x) OIDA
+        BEI (0, y) DAUN
+            GIB ZRUCK "auf da y-Achsn bei " + KETTN(y) OIDA
+        BEI (x, y) DAUN
+            GIB ZRUCK "irgendwo: " + KETTN(x + y) OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB(wo_liegts((0, 0)), "|", wo_liegts((4, 0)), "|", wo_liegts((0, -2)), "|", wo_liegts((3, 4))) OIDA
+
+# Ineinander: Werte von Aufzählungen in der Klammer von anderen, Tupel, feste Werte und Texte.
+AUFZÖHLUNG Form
+    KREIS(radius KOMMAZOI)
+    RECHTECK(breitn KOMMAZOI, hechn KOMMAZOI)
+    PUNKT
+PASST SCHO
+
+AUFZÖHLUNG Auftrog
+    ZEICHN(form Form, plotz (ZOI, ZOI))
+    RED(text KETTN)
+    WOAT(sekundn ZOI)
+    NIX_DO
+PASST SCHO
+
+FUNKTIAUN sog(a Auftrog) GIBT ZRUCK KETTN
+    JE NOCHDEM a
+        BEI Auftrog.ZEICHN(Form.KREIS(r), (0, 0)) DAUN
+            GIB ZRUCK "Kreis mit " + KETTN(r) + " gaunz links obn" OIDA
+        BEI Auftrog.ZEICHN(Form.KREIS(r), (x, y)) DAUN
+            GIB ZRUCK "Kreis mit " + KETTN(r) + " bei " + KETTN(x) + "/" + KETTN(y) OIDA
+        BEI Auftrog.ZEICHN(Form.PUNKT, _) DAUN
+            GIB ZRUCK "a Punkt" OIDA
+        BEI Auftrog.ZEICHN(form, (x, _)) DAUN
+            GIB ZRUCK "wos aundas bei x = " + KETTN(x) + ": " + KETTN(form IS A Form.RECHTECK) OIDA
+        BEI Auftrog.RED("servas") DAUN
+            GIB ZRUCK "a Gruaß" OIDA
+        BEI Auftrog.RED(text) DAUN
+            GIB ZRUCK "gredt: " + text OIDA
+        BEI Auftrog.WOAT(0) DAUN
+            GIB ZRUCK "gor ned woatn" OIDA
+        BEI Auftrog.WOAT(s) DAUN
+            GIB ZRUCK KETTN(s) + " Sekundn woatn" OIDA
+        BEI Auftrog.NIX_DO DAUN
+            GIB ZRUCK "nix" OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU auftrög = [
+    Auftrog.ZEICHN(Form.KREIS(2.5), (0, 0)),
+    Auftrog.ZEICHN(Form.KREIS(1), (3, 4)),
+    Auftrog.ZEICHN(Form.PUNKT, (9, 9)),
+    Auftrog.ZEICHN(Form.RECHTECK(2, 3), (5, 6)),
+    Auftrog.RED("servas"),
+    Auftrog.RED("pfiat di"),
+    Auftrog.WOAT(0),
+    Auftrog.WOAT(3),
+    Auftrog.NIX_DO
+] OIDA
+FIA JEDE a IN auftrög TUA
+    SCHREIB(sog(a)) OIDA
+PASST SCHO
+
+# Ein Tupel aus zwei Aufzählungen: beide zugleich anschauen.
+AUFZÖHLUNG Hand
+    STA, SCHER, PAPIER
+PASST SCHO
+
+FUNKTIAUN wer_gwinnt(a Hand, b Hand) GIBT ZRUCK KETTN
+    JE NOCHDEM (a, b)
+        BEI (Hand.STA, Hand.SCHER), (Hand.SCHER, Hand.PAPIER), (Hand.PAPIER, Hand.STA) DAUN
+            GIB ZRUCK "da erste" OIDA
+        BEI (Hand.SCHER, Hand.STA), (Hand.PAPIER, Hand.SCHER), (Hand.STA, Hand.PAPIER) DAUN
+            GIB ZRUCK "da zweite" OIDA
+        SUNST
+            GIB ZRUCK "kana" OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB(wer_gwinnt(Hand.STA, Hand.SCHER), wer_gwinnt(Hand.SCHER, Hand.STA), wer_gwinnt(Hand.PAPIER, Hand.PAPIER)) OIDA

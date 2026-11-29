@@ -1149,72 +1149,187 @@ impl Pruefer<'_> {
         Some(ausdruck.typ)
     }
 
-    /// `BEI Form.KREIS(r, _) DAUN`: Für jeden Namen in der Klammer entsteht am Anfang des Falls
-    /// eine Variable mit dem, was der Wert an dieser Stelle dabei hat. `_` heißt "brauch ich nicht".
-    fn fall_daten(
+    /// `BEI Form.KREIS(r, _) DAUN`: Für jedes Stück in der Klammer wird nachgeschaut, was der Wert
+    /// an dieser Stelle dabei hat. Ein Name wird im Fall zu einer Variable damit, `_` heißt
+    /// "brauch ich nicht", alles andere ist wieder ein Muster (siehe [`Self::muster_innen`]).
+    #[allow(clippy::too_many_arguments)]
+    fn muster_daten(
         &mut self,
         nummer: u32,
         stelle: usize,
         wert_text: &str,
-        namen: &[Ausdruck],
-        je_name: &str,
+        stuecke: &[Ausdruck],
+        quelle: &Ausdruck,
         pos: Position,
-    ) -> Vec<Anweisung> {
+        bedingungen: &mut Vec<Ausdruck>,
+        variablen: &mut Vec<Anweisung>,
+    ) {
         let dabei = self.daten_von(nummer, stelle);
         if dabei.is_empty() {
             self.melde(pos, format!("'{wert_text}' hot kane Daten dabei. Loss de Klammer weg."));
-            return Vec::new();
+            return;
         }
-        if dabei.len() != namen.len() {
+        if dabei.len() != stuecke.len() {
             let alle: Vec<&str> = dabei.iter().map(|(name, _, _)| name.as_str()).collect();
             let meldung = format!(
                 "'{wert_text}' hot {} dabei ({}), in da Klammer {}. Fia des, wos d' ned brauchst, schreib _.",
                 anzahl(dabei.len()),
                 alle.join(", "),
-                match namen.len() {
+                match stuecke.len() {
                     0 => "steht nix".to_string(),
                     1 => "steht ana".to_string(),
                     n => format!("stehn {n}"),
                 }
             );
             self.melde(pos, meldung);
-            return Vec::new();
+            return;
         }
         let felder = self.typen.strukturen[nummer as usize].felder.clone();
-        let mut variablen = Vec::new();
-        for (stueck, (_, typ, feld)) in namen.iter().zip(&dabei) {
-            let AusdruckArt::Variable { name, .. } = &stueck.art else {
-                let meldung = format!(
-                    "In da Klammer hinta {} stehn Nama: Unta denan gibt's im Foi daun, wos da Wert dabei hot (oda _ fia 'brauch i ned').",
-                    self.wort(Schluessel::Case)
-                );
-                self.melde(stueck.pos, meldung);
-                continue;
-            };
-            if name == "_" || *typ == Typ::Fehler {
+        for (stueck, (_, typ, feld)) in stuecke.iter().zip(&dabei) {
+            if *typ == Typ::Fehler || matches!(&stueck.art, AusdruckArt::Variable { name, .. } if name == "_") {
                 continue;
             }
             let (feld_name, platz_typ) = felder[*feld].clone();
-            let quelle = Ausdruck::neu(AusdruckArt::Variable { name: je_name.to_string(), id: 0 }, stueck.pos);
             let mut wert =
-                Ausdruck::neu(AusdruckArt::Feld { objekt: Box::new(quelle), name: feld_name, nummer: 0 }, stueck.pos);
+                Ausdruck::neu(AusdruckArt::Feld { objekt: Box::new(quelle.clone()), name: feld_name, nummer: 0 }, stueck.pos);
+            self.ausdruck(&mut wert);
             if platz_typ != *typ {
                 // Im Feld liegt VIELLEICHT <typ>; bei diesem Wert der Aufzählung ist es sicher nicht NIX.
-                self.ausdruck(&mut wert);
                 wert = Ausdruck { art: AusdruckArt::Sicher { innen: Box::new(wert) }, pos: stueck.pos, typ: *typ };
             }
-            variablen.push(Anweisung {
-                art: AnweisungArt::Deklaration { name: name.clone(), angabe: None, wert, id: 0 },
-                pos: stueck.pos,
-            });
+            self.muster_innen(wert, *typ, stueck, bedingungen, variablen);
         }
-        variablen
+    }
+
+    /// Ein Stück in einer Klammer hinter `BEI`. `quelle` liest, was an dieser Stelle steht (schon
+    /// geprüft), `typ` ist der Typ davon.
+    ///
+    ///  - ein Name: Unter dem gibt es das im Fall als Variable; `_` heißt "brauch ich nicht";
+    ///  - noch ein Wert einer Aufzählung mit Daten (`Form.KREIS(r)`) oder ein Tupel (`(a, 0)`):
+    ///    Es wird weiter zerlegt;
+    ///  - alles andere ist ein Wert: Was an der Stelle steht, muss gleich sein.
+    fn muster_innen(
+        &mut self,
+        quelle: Ausdruck,
+        typ: Typ,
+        muster: &Ausdruck,
+        bedingungen: &mut Vec<Ausdruck>,
+        variablen: &mut Vec<Anweisung>,
+    ) {
+        let wo = muster.pos;
+        if let AusdruckArt::Variable { name, .. } = &muster.art {
+            if name != "_" {
+                variablen.push(Anweisung {
+                    art: AnweisungArt::Deklaration { name: name.clone(), angabe: None, wert: quelle, id: 0 },
+                    pos: wo,
+                });
+            }
+            return;
+        }
+        if !self.muster_zerlegen(&quelle, typ, muster, bedingungen, variablen) {
+            bedingungen.push(Ausdruck::neu(
+                AusdruckArt::Binaer { op: BinaerOp::Gleich, links: Box::new(quelle), rechts: Box::new(muster.clone()) },
+                wo,
+            ));
+        }
+    }
+
+    /// Zerlegt, wenn das Muster eines zum Zerlegen ist: der Wert einer Aufzählung mit Daten
+    /// (`Form.KREIS(r)`, auch `Form.PUNKT`) oder ein Tupel (`(a, 0)`). Sagt, ob es so eines war.
+    fn muster_zerlegen(
+        &mut self,
+        quelle: &Ausdruck,
+        typ: Typ,
+        muster: &Ausdruck,
+        bedingungen: &mut Vec<Ausdruck>,
+        variablen: &mut Vec<Anweisung>,
+    ) -> bool {
+        let wo = muster.pos;
+        let Typ::Struktur(nummer) = typ else { return false };
+        if let AusdruckArt::Tupel { teile } = &muster.art {
+            if !self.typen.strukturen[nummer as usize].tupel {
+                return false;
+            }
+            let felder = self.typen.strukturen[nummer as usize].felder.clone();
+            if felder.len() != teile.len() {
+                let meldung = format!("Des Tupel hot {} Teile, in da Klammer stehn oba {}.", felder.len(), teile.len());
+                self.melde(wo, meldung);
+                return true;
+            }
+            for (teil, (feld_name, feld_typ)) in teile.iter().zip(felder) {
+                if matches!(&teil.art, AusdruckArt::Variable { name, .. } if name == "_") {
+                    continue;
+                }
+                let mut stueck =
+                    Ausdruck::neu(AusdruckArt::Feld { objekt: Box::new(quelle.clone()), name: feld_name, nummer: 0 }, teil.pos);
+                self.ausdruck(&mut stueck);
+                self.muster_innen(stueck, feld_typ, teil, bedingungen, variablen);
+            }
+            return true;
+        }
+        if !self.hat_daten(typ) {
+            return false;
+        }
+        let (typ_name, werte) = {
+            let s = &self.typen.strukturen[nummer as usize];
+            (s.name.clone(), s.werte.clone())
+        };
+        let Some((wert_name, klammer)) = fall_muster(muster, &typ_name) else { return false };
+        let Some(stelle) = werte.iter().position(|w| w == wert_name) else { return false };
+        // Welcher Wert der Aufzählung es ist, sagt seine Nummer.
+        let welcher =
+            Ausdruck::neu(AusdruckArt::Feld { objekt: Box::new(quelle.clone()), name: "#wert".to_string(), nummer: 0 }, wo);
+        bedingungen.push(Ausdruck::neu(
+            AusdruckArt::Binaer {
+                op: BinaerOp::Gleich,
+                links: Box::new(welcher),
+                rechts: Box::new(Ausdruck::neu(AusdruckArt::Zoi(stelle as i64), wo)),
+            },
+            wo,
+        ));
+        if let Some(stuecke) = klammer {
+            let wert_text = format!("{typ_name}.{wert_name}");
+            self.muster_daten(nummer, stelle, &wert_text, stuecke, quelle, wo, bedingungen, variablen);
+        }
+        true
+    }
+
+    /// `BEI Gegner DAUN` und `BEI Gegner OIS g DAUN`, wenn hinter `JE NOCHDEM` ein Objekt steht:
+    /// Welche Klasse (oder Schnittstelle) gemeint ist und unter welchem Namen das Objekt im Fall
+    /// als diese Klasse da ist.
+    fn muster_klasse(&self, muster: &Ausdruck) -> Option<(String, Option<(String, Position)>)> {
+        let klasse = |a: &Ausdruck| match &a.art {
+            AusdruckArt::Variable { name, .. } if !self.ist_variable(name) && self.klassen_nummern.contains_key(name) => {
+                Some(name.clone())
+            }
+            _ => None,
+        };
+        match &muster.art {
+            AusdruckArt::Als { objekt, angabe: TypAngabe::Name { name, pos }, .. } => {
+                klasse(objekt).map(|k| (k, Some((name.clone(), *pos))))
+            }
+            _ => klasse(muster).map(|k| (k, None)),
+        }
+    }
+
+    /// Nimmt das Muster alles, was an seiner Stelle stehen kann? (Ein Name, `_`, oder ein Tupel
+    /// aus lauter solchen.)
+    fn muster_nimmt_alles(muster: &Ausdruck) -> bool {
+        match &muster.art {
+            AusdruckArt::Variable { .. } => true,
+            AusdruckArt::Tupel { teile } => teile.iter().all(Self::muster_nimmt_alles),
+            _ => false,
+        }
     }
 
     /// `JE NOCHDEM wert BEI ... DAUN ... [SUNST ...] PASST SCHO`. Daraus wird, was man sonst von
     /// Hand schriebe: der Wert einmal in eine eigene Variable, dann eine Kette aus WENN und
     /// SUNST WENN. So gilt dafür alles, was für WENN gilt, und die Code-Erzeugung braucht nichts
     /// Eigenes. Bei einer Aufzählung wird zusätzlich geprüft, dass kein Wert vergessen ist.
+    ///
+    /// Hinter `BEI` steht ein Wert zum Vergleichen, ein Bereich oder ein Muster: der Wert einer
+    /// Aufzählung mit Daten (`Form.KREIS(r)`), ein Tupel (`(0, rest)`), eine Klasse (`Gegner`,
+    /// `Gegner OIS g`). Muster dürfen ineinanderstecken.
     fn je_nachdem(&mut self, anweisung: &mut Anweisung) {
         let pos = anweisung.pos;
         let alt = std::mem::replace(&mut anweisung.art, AnweisungArt::Folge(Vec::new()));
@@ -1230,9 +1345,9 @@ impl Pruefer<'_> {
         };
 
         // Bei einer Aufzählung: Welche Werte kommen vor, welche fehlen, welche doppelt?
+        // Ein Fall zählt nur, wenn er den Wert mit allen Daten nimmt (nicht `Form.KREIS(0)`).
         let (typ_name, werte) =
             self.typen.struktur(typ).map(|s| (s.name.clone(), s.werte.clone())).unwrap_or_default();
-        let mit_daten = self.hat_daten(typ);
         let mut alle_da = false;
         if !werte.is_empty() {
             let mut gesehen: Vec<String> = Vec::new();
@@ -1240,8 +1355,9 @@ impl Pruefer<'_> {
             for fall in &faelle {
                 for fall_wert in &fall.werte {
                     if let FallWert::Gleich(a) = fall_wert
-                        && let Some((wert_name, _)) = fall_muster(a, &typ_name)
+                        && let Some((wert_name, klammer)) = fall_muster(a, &typ_name)
                         && werte.iter().any(|w| w == wert_name)
+                        && klammer.is_none_or(|stuecke| stuecke.iter().all(Self::muster_nimmt_alles))
                     {
                         if gesehen.iter().any(|g| g == wert_name) {
                             doppelt.push((a.pos, wert_name.to_string()));
@@ -1270,6 +1386,32 @@ impl Pruefer<'_> {
             }
         }
 
+        // Bei einem Objekt: Ein Fall, vor dem schon seine eigene Klasse oder eine steht, von der
+        // sie erbt, kommt nie dran.
+        if matches!(typ, Typ::Klasse(_)) {
+            let mut davor: Vec<(u32, String)> = Vec::new();
+            for fall in &faelle {
+                let mut dieser: Vec<(u32, String)> = Vec::new();
+                for fall_wert in &fall.werte {
+                    let FallWert::Gleich(a) = fall_wert else { continue };
+                    let Some((klasse, _)) = self.muster_klasse(a) else { continue };
+                    let nummer = self.klassen_nummern[&klasse];
+                    if let Some((_, vorher)) = davor.iter().find(|(eltern, _)| self.typen.erbt_von(nummer, *eltern)) {
+                        let meldung = if *vorher == klasse {
+                            format!("'{klasse}' kummt in dem {} zwamoi vua.", self.wort(Schluessel::Match))
+                        } else {
+                            format!(
+                                "Der Foi '{klasse}' kummt nia drau: Davua steht scho '{vorher}', und a jeds '{klasse}' is a '{vorher}'. Schreib '{klasse}' weida obn hi."
+                            )
+                        };
+                        self.melde(a.pos, meldung);
+                    }
+                    dieser.push((nummer, klasse));
+                }
+                davor.extend(dieser);
+            }
+        }
+
         // Die Kette von hinten aufbauen: Jeder Fall ist ein WENN, der Rest steht in seinem SUNST.
         let zwei = |op: BinaerOp, links: Ausdruck, rechts: Ausdruck, wo: Position| {
             Ausdruck::neu(AusdruckArt::Binaer { op, links: Box::new(links), rechts: Box::new(rechts) }, wo)
@@ -1280,40 +1422,76 @@ impl Pruefer<'_> {
         let anzahl = faelle.len();
         for (i, fall) in faelle.into_iter().enumerate().rev() {
             let mut bedingung: Option<Ausdruck> = None;
-            // Was der Fall aus den Daten des Werts herausholt (`BEI Form.KREIS(r) DAUN`).
+            // Was vor der Frage steht (ein Objekt als die Klasse, nach der gefragt wird) und was
+            // der Fall an Variablen bekommt (`BEI Form.KREIS(r) DAUN`, `BEI Gegner OIS g DAUN`).
+            let mut vorher: Vec<Anweisung> = Vec::new();
             let mut variablen: Vec<Anweisung> = Vec::new();
             let mehrere = fall.werte.len() > 1;
+            // Ein Muster aus lauter Namen und _ nimmt alles, was kommen kann.
+            let mut nimmt_alles = false;
+            let mut gemeldet = false;
             for fall_wert in fall.werte {
                 let (wo, eine) = match fall_wert {
-                    // Bei einer Aufzählung mit Daten zählt nur, welcher Wert es ist: seine Nummer.
-                    FallWert::Gleich(a)
-                        if mit_daten
-                            && fall_muster(&a, &typ_name)
-                                .is_some_and(|(wert_name, _)| werte.iter().any(|w| w == wert_name)) =>
-                    {
-                        let Typ::Struktur(nummer) = typ else { unreachable!() };
-                        let (wert_name, klammer) = fall_muster(&a, &typ_name).expect("gerade geprüft");
-                        let stelle = werte.iter().position(|w| w == wert_name).expect("gerade geprüft");
-                        if let Some(namen) = klammer {
-                            if mehrere {
+                    FallWert::Gleich(a) => {
+                        let wo = a.pos;
+                        let mut teile: Vec<Ausdruck> = Vec::new();
+                        let mut neue: Vec<Anweisung> = Vec::new();
+                        let mut quelle = variable(wo);
+                        self.ausdruck(&mut quelle);
+                        if self.muster_zerlegen(&quelle, typ, &a, &mut teile, &mut neue) {
+                            // Eine Aufzählung mit Daten oder ein Tupel: schon zerlegt.
+                        } else if let (Typ::Klasse(_), Some((klasse, bindung))) = (typ, self.muster_klasse(&a)) {
+                            let als = Ausdruck::neu(
+                                AusdruckArt::Als {
+                                    objekt: Box::new(variable(wo)),
+                                    angabe: TypAngabe::Name { name: klasse, pos: wo },
+                                    klasse: 0,
+                                },
+                                wo,
+                            );
+                            let nix = Ausdruck::neu(AusdruckArt::Nix, wo);
+                            match bindung {
+                                None => teile.push(zwei(BinaerOp::Ungleich, als, nix, wo)),
+                                Some((neu, neu_pos)) => {
+                                    // Wie von Hand: SOG AU x = w OIS Gegner OIDA, WENN x != NIX DAUN ...
+                                    let versteckt = format!("#als{}:{}", neu_pos.zeile, neu_pos.spalte);
+                                    let hier = |wo: Position| {
+                                        Ausdruck::neu(AusdruckArt::Variable { name: versteckt.clone(), id: 0 }, wo)
+                                    };
+                                    vorher.push(Anweisung {
+                                        art: AnweisungArt::Deklaration { name: versteckt.clone(), angabe: None, wert: als, id: 0 },
+                                        pos: wo,
+                                    });
+                                    teile.push(zwei(BinaerOp::Ungleich, hier(wo), nix, wo));
+                                    neue.push(Anweisung {
+                                        art: AnweisungArt::Deklaration { name: neu, angabe: None, wert: hier(neu_pos), id: 0 },
+                                        pos: neu_pos,
+                                    });
+                                }
+                            }
+                        } else {
+                            teile.push(zwei(BinaerOp::Gleich, variable(wo), a.clone(), wo));
+                        }
+                        if mehrere && !neue.is_empty() {
+                            if !gemeldet {
                                 let meldung = format!(
-                                    "Waun in da Klammer Daten ausseghoit wean, geht nua a Wert je {}.",
+                                    "Waun a Foi wos aussehoit (an Nom vagibt), geht nua a Wert je {}.",
                                     self.wort(Schluessel::Case)
                                 );
-                                self.melde(a.pos, meldung);
-                            } else {
-                                let wert_text = format!("{typ_name}.{wert_name}");
-                                variablen = self.fall_daten(nummer, stelle, &wert_text, namen, &name, a.pos);
+                                self.melde(wo, meldung);
                             }
+                            gemeldet = true;
+                            neue.clear();
                         }
-                        let welcher = Ausdruck::neu(
-                            AusdruckArt::Feld { objekt: Box::new(variable(a.pos)), name: "#wert".to_string(), nummer: 0 },
-                            a.pos,
-                        );
-                        let zahl = Ausdruck::neu(AusdruckArt::Zoi(stelle as i64), a.pos);
-                        (a.pos, zwei(BinaerOp::Gleich, welcher, zahl, a.pos))
+                        variablen.extend(neue);
+                        nimmt_alles |= teile.is_empty();
+                        // Alles muss zutreffen; ein Muster aus lauter Namen trifft immer zu.
+                        let eine = teile
+                            .into_iter()
+                            .reduce(|bisher, dazu| zwei(BinaerOp::Und, bisher, dazu, wo))
+                            .unwrap_or_else(|| Ausdruck::neu(AusdruckArt::Jona(true), wo));
+                        (wo, eine)
                     }
-                    FallWert::Gleich(a) => (a.pos, zwei(BinaerOp::Gleich, variable(a.pos), a.clone(), a.pos)),
                     FallWert::Bereich(von, bis) => {
                         let wo = von.pos;
                         let ab = zwei(BinaerOp::GroesserGleich, variable(wo), von, wo);
@@ -1329,13 +1507,23 @@ impl Pruefer<'_> {
             let mut bedingung = bedingung.expect("der Parser verlangt mindestens einen Wert je Fall");
             variablen.extend(fall.block);
             let block = variablen;
-            if alle_da && ohne_sunst && i == anzahl - 1 {
-                // Alle Werte der Aufzählung kommen vor: Der letzte Fall ist "alles andere". So weiß
-                // auch die Prüfung, ob jeder Weg etwas zurückgibt, dass kein Fall fehlen kann.
+            let letzter = i == anzahl - 1 && ohne_sunst;
+            if nimmt_alles && !letzter {
+                let meldung = format!(
+                    "Der Foi nimmt ollas, wos kumma kau: Wos dahinta steht, kummt nia drau. Schreib eam gaunz noch hintn (oda nimm {}).",
+                    self.wort(Schluessel::Else)
+                );
+                self.melde(fall.pos, meldung);
+            }
+            if (alle_da && letzter) || nimmt_alles {
+                // Alle Werte der Aufzählung kommen vor (oder der Fall nimmt ohnehin alles): Der
+                // letzte Fall ist "alles andere". So weiß auch die Prüfung, ob jeder Weg etwas
+                // zurückgibt, dass kein Fall fehlen kann.
                 self.ausdruck(&mut bedingung);
                 rest = vec![Anweisung { art: AnweisungArt::Block(block), pos: fall.pos }];
             } else {
-                rest = vec![Anweisung { art: AnweisungArt::Wenn { bedingung, dann: block, sunst: rest }, pos: fall.pos }];
+                vorher.push(Anweisung { art: AnweisungArt::Wenn { bedingung, dann: block, sunst: rest }, pos: fall.pos });
+                rest = vorher;
             }
         }
         for teil in &mut rest {
@@ -7069,6 +7257,74 @@ mod tests {
     }
 
     #[test]
+    fn je_nachdem_mit_mustern() {
+        const VIECHA: &str = "KLASSE Viech\n nam KETTN\nPASST SCHO\nKLASSE Hund ERBT VON Viech\nPASST SCHO\nKLASSE Dackl ERBT VON Hund\nPASST SCHO\n\
+             KLASSE Auto\n ps ZOI\nPASST SCHO\n";
+        // Eine Klasse als Fall: h ist im Fall ein Hund. Vor der Frage steht das Objekt als Hund (oder NIX).
+        let programm = ok(&format!(
+            "{VIECHA}FUNKTIAUN f(v Viech) GIBT ZRUCK KETTN\n JE NOCHDEM v\n  BEI Dackl DAUN\n   GIB ZRUCK \"d\" OIDA\n  BEI Hund OIS h DAUN\n   GIB ZRUCK h.nam OIDA\n  \
+             SUNST\n   GIB ZRUCK v.nam OIDA\n PASST SCHO\nPASST SCHO"
+        ));
+        let AnweisungArt::Folge(teile) = &programm.funktionen[0].rumpf[0].art else { panic!() };
+        let AnweisungArt::Wenn { sunst, .. } = &teile[1].art else { panic!("{:?}", teile[1].art) };
+        let AnweisungArt::Deklaration { wert, .. } = &sunst[0].art else { panic!("{:?}", sunst[0].art) };
+        assert!(matches!(wert.art, AusdruckArt::Als { klasse: 1, .. }), "{:?}", wert.art);
+        let AnweisungArt::Wenn { dann, .. } = &sunst[1].art else { panic!("{:?}", sunst[1].art) };
+        let AnweisungArt::Deklaration { name, wert, .. } = &dann[0].art else { panic!("{:?}", dann[0].art) };
+        assert_eq!((name.as_str(), wert.typ), ("h", Typ::Klasse(1)));
+        let aussen = |quelle: &str| fehler(&format!("{VIECHA}SOG AU v = Viech(\"a\") OIDA\n{quelle}")).meldung;
+        assert_eq!(
+            aussen("JE NOCHDEM v\n BEI Hund DAUN\n BEI Dackl DAUN\nPASST SCHO"),
+            "Der Foi 'Dackl' kummt nia drau: Davua steht scho 'Hund', und a jeds 'Dackl' is a 'Hund'. Schreib 'Dackl' weida obn hi."
+        );
+        assert_eq!(aussen("JE NOCHDEM v\n BEI Hund DAUN\n BEI Hund OIS h DAUN\nPASST SCHO"), "'Hund' kummt in dem JE NOCHDEM zwamoi vua.");
+        assert!(aussen("JE NOCHDEM v\n BEI Auto DAUN\nPASST SCHO").contains("kaun nia"));
+        assert_eq!(
+            aussen("JE NOCHDEM v\n BEI Dackl OIS d, Hund OIS h DAUN\nPASST SCHO"),
+            "Waun a Foi wos aussehoit (an Nom vagibt), geht nua a Wert je BEI."
+        );
+        // Im SUNST und danach gibt es den Namen aus dem Fall nicht.
+        assert!(aussen("JE NOCHDEM v\n BEI Hund OIS h DAUN\n SUNST\n  SCHREIB(h.nam) OIDA\nPASST SCHO").contains("'h' kenn i ned"));
+
+        // Tupel: Werte werden verglichen, Namen holen heraus, _ nimmt alles.
+        ok("SOG AU p = (1, \"a\") OIDA\nJE NOCHDEM p\n BEI (0, _) DAUN\n BEI (n, \"a\") DAUN\n  SCHREIB(n + 1) OIDA\n BEI (n, t) DAUN\n  SCHREIB(t + \"!\", n) OIDA\nPASST SCHO");
+        assert_eq!(
+            fehler("SOG AU p = (1, 2) OIDA\nJE NOCHDEM p\n BEI (0, 0, 0) DAUN\nPASST SCHO").meldung,
+            "Des Tupel hot 2 Teile, in da Klammer stehn oba 3."
+        );
+        assert_eq!(fehler("SOG AU p = (1, 2) OIDA\nJE NOCHDEM p\n BEI (0, \"a\") DAUN\nPASST SCHO").meldung, "A ZOI == a KETTN? Des geht si ned aus.");
+
+        // Ein Tupel aus lauter Namen nimmt alles: Es ist "alles andere" und muss ganz hinten stehen.
+        ok("FUNKTIAUN f(p (ZOI, ZOI)) GIBT ZRUCK ZOI\n JE NOCHDEM p\n  BEI (0, y) DAUN\n   GIB ZRUCK y OIDA\n  BEI (x, _) DAUN\n   GIB ZRUCK x OIDA\n PASST SCHO\nPASST SCHO");
+        for quelle in ["BEI (x, y) DAUN\n BEI (0, 0) DAUN", "BEI (x, y) DAUN\n SUNST"] {
+            assert_eq!(
+                fehler(&format!("SOG AU p = (1, 2) OIDA\nJE NOCHDEM p\n {quelle}\nPASST SCHO")).meldung,
+                "Der Foi nimmt ollas, wos kumma kau: Wos dahinta steht, kummt nia drau. Schreib eam gaunz noch hintn (oda nimm SUNST)."
+            );
+        }
+
+        // Ineinander: ein Wert mit Daten in der Klammer eines anderen, ein Tupel, feste Werte.
+        const AUFTROG: &str = "AUFZÖHLUNG Form\n KREIS(radius KOMMAZOI)\n PUNKT\nPASST SCHO\n\
+             AUFZÖHLUNG Auftrog\n ZEICHN(form Form, plotz (ZOI, ZOI))\n RED(text KETTN)\n NIX_DO\nPASST SCHO\n";
+        ok(&format!(
+            "{AUFTROG}FUNKTIAUN f(a Auftrog) GIBT ZRUCK KOMMAZOI\n JE NOCHDEM a\n  BEI Auftrog.ZEICHN(Form.KREIS(r), (0, y)) DAUN\n   GIB ZRUCK r + y OIDA\n  \
+             BEI Auftrog.ZEICHN(Form.PUNKT, _) DAUN\n   GIB ZRUCK 0.0 OIDA\n  BEI Auftrog.ZEICHN(form, (x, _)) DAUN\n   GIB ZRUCK KOMMAZOI(x) OIDA\n  \
+             BEI Auftrog.RED(\"servas\") DAUN\n   GIB ZRUCK 1.0 OIDA\n  BEI Auftrog.RED(_), Auftrog.NIX_DO DAUN\n   GIB ZRUCK 2.0 OIDA\n PASST SCHO\nPASST SCHO"
+        ));
+        // Ein Fall mit einem festen Wert in der Klammer deckt den Wert der Aufzählung nicht ab.
+        let f = fehler(&format!("{AUFTROG}SOG AU a = Auftrog.NIX_DO OIDA\nJE NOCHDEM a\n BEI Auftrog.RED(\"a\") DAUN\n BEI Auftrog.ZEICHN(Form.PUNKT, _) DAUN\n BEI Auftrog.NIX_DO DAUN\nPASST SCHO"));
+        assert_eq!(f.meldung, "Bei dem JE NOCHDEM fehlt no: Auftrog.ZEICHN, Auftrog.RED. Schreib dafia an Foi mit BEI oda SUNST fia ollas aundare.");
+        // Derselbe Wert zweimal ist nur dann doppelt, wenn beide Male alles genommen wird.
+        ok(&format!("{AUFTROG}SOG AU a = Auftrog.NIX_DO OIDA\nJE NOCHDEM a\n BEI Auftrog.RED(\"a\") DAUN\n BEI Auftrog.RED(t) DAUN\n SUNST\nPASST SCHO"));
+        let f = fehler(&format!("{AUFTROG}SOG AU a = Auftrog.NIX_DO OIDA\nJE NOCHDEM a\n BEI Auftrog.RED(t) DAUN\n BEI Auftrog.RED(_) DAUN\n SUNST\nPASST SCHO"));
+        assert_eq!(f.meldung, "'Auftrog.RED' kummt in dem JE NOCHDEM zwamoi vua.");
+        assert_eq!(
+            fehler(&format!("{AUFTROG}SOG AU a = Auftrog.NIX_DO OIDA\nJE NOCHDEM a\n BEI Auftrog.RED(5) DAUN\n SUNST\nPASST SCHO")).meldung,
+            "A KETTN == a ZOI? Des geht si ned aus."
+        );
+    }
+
+    #[test]
     fn aufzaehlungen_mit_daten() {
         const FORM: &str = "AUFZÖHLUNG Form\n KREIS(radius KOMMAZOI)\n RECHTECK(breitn KOMMAZOI, hechn KOMMAZOI)\n SCHRIFT(text KETTN, greß ZOI)\n PUNKT\nPASST SCHO\n";
         let programm = ok(&format!(
@@ -7107,7 +7363,7 @@ mod tests {
             ),
             (
                 "SOG AU f = Form.PUNKT OIDA\nJE NOCHDEM f\n BEI Form.KREIS(r), Form.PUNKT DAUN\n SUNST\nPASST SCHO",
-                "Waun in da Klammer Daten ausseghoit wean, geht nua a Wert je BEI.",
+                "Waun a Foi wos aussehoit (an Nom vagibt), geht nua a Wert je BEI.",
             ),
             (
                 "SOG AU f = Form.PUNKT OIDA\nJE NOCHDEM f\n BEI Form.KREIS(r) DAUN\nPASST SCHO",

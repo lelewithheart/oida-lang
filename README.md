@@ -410,7 +410,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.42)
+## Die Sprache (v0.43)
 
 ### Typen
 
@@ -539,6 +539,90 @@ PASST SCHO
   jede Stelle, an der er noch fehlt.
 - Hat der Wert einer Aufzählung [Daten dabei](#werte-mit-daten), holt `BEI Form.KREIS(r) DAUN`
   sie heraus: `r` gibt es dann in diesem Fall.
+
+**Muster.** Hinter `BEI` kann auch stehen, wie der Wert *aussieht*. Das geht mit Objekten, mit
+[Tupeln](#tupel) und mit [Aufzählungen, die Daten tragen](#werte-mit-daten), auch ineinander.
+
+*Was ist das Objekt wirklich?* Steht hinter `JE NOCHDEM` ein Objekt (einer Klasse oder einer
+Schnittstelle), nennt ein Fall die Klasse. Mit `OIS name` gibt es das Objekt in diesem Fall
+unter dem Namen als diese Klasse:
+
+```
+FUNKTIAUN wos_is(v Viech) GIBT ZRUCK KETTN
+    JE NOCHDEM v
+        BEI Dackl OIS d DAUN                    # d ist hier ein Dackl
+            GIB ZRUCK d.nam + ", " + KETTN(d.läng) + " cm" OIDA
+        BEI Hund OIS h DAUN                     # jeder andere Hund
+            GIB ZRUCK h.nam + " sogt " + h.bell() OIDA
+        BEI Kotz, Hendl DAUN                    # nur die Frage, ohne Namen
+            GIB ZRUCK "ka Hund" OIDA
+        SUNST
+            GIB ZRUCK v.nam OIDA
+    PASST SCHO
+PASST SCHO
+```
+
+Es gilt der erste Fall, der passt. Steht `Hund` vor `Dackl`, käme der Dackl nie dran; das sagt
+schon der Compiler: `Der Foi 'Dackl' kummt nia drau: Davua steht scho 'Hund' ...` Weil niemand
+wissen kann, welche Klassen es noch geben wird, prüft der Compiler hier nicht, ob ein Fall
+fehlt: Soll jeder Weg etwas zurückgeben, braucht es ein `SUNST`.
+
+*Tupel.* Steht hinter `JE NOCHDEM` ein Tupel, schaut ein Fall auf alle Teile zugleich. Ein Wert
+muss gleich sein, `_` nimmt alles, und ein Name holt den Teil heraus:
+
+```
+JE NOCHDEM (n % 3, n % 5)
+    BEI (0, 0) DAUN
+        SCHREIB("FizzBuzz") OIDA
+    BEI (0, _) DAUN
+        SCHREIB("Fizz") OIDA
+    BEI (_, 0) DAUN
+        SCHREIB("Buzz") OIDA
+    SUNST
+        SCHREIB(n) OIDA
+PASST SCHO
+
+JE NOCHDEM punkt                        # ein (ZOI, ZOI)
+    BEI (0, 0) DAUN
+        SCHREIB("in da Mittn") OIDA
+    BEI (x, 0) DAUN                     # x gibt es in diesem Fall
+        SCHREIB("auf da x-Achsn bei", x) OIDA
+    BEI (x, y) DAUN
+        SCHREIB(x + y) OIDA
+PASST SCHO
+```
+
+Ein Name in so einer Klammer ist immer eine neue Variable für diesen Fall, auch wenn es außen
+schon eine gleichnamige gibt. Wer mit einer Variable vergleichen will, nimmt `WENN`.
+
+*Ineinander.* In der Klammer hinter dem Wert einer Aufzählung darf statt eines Namens wieder ein
+Muster stehen: ein fester Wert, ein Tupel oder der Wert einer anderen Aufzählung samt Klammer.
+
+```
+AUFZÖHLUNG Auftrog
+    ZEICHN(form Form, plotz (ZOI, ZOI))
+    RED(text KETTN)
+    NIX_DO
+PASST SCHO
+
+JE NOCHDEM a
+    BEI Auftrog.ZEICHN(Form.KREIS(r), (0, 0)) DAUN      # ein Kreis genau im Eck
+        SCHREIB("Kreis im Eck mit", r) OIDA
+    BEI Auftrog.ZEICHN(Form.PUNKT, _) DAUN              # ein Punkt, egal wo
+        SCHREIB("a Punkt") OIDA
+    BEI Auftrog.ZEICHN(form, (x, _)) DAUN               # alles andere zum Zeichnen
+        SCHREIB(form, "bei x =", x) OIDA
+    BEI Auftrog.RED("servas") DAUN                      # genau dieser Text
+        SCHREIB("a Gruaß") OIDA
+    BEI Auftrog.RED(text) DAUN
+        SCHREIB(text) OIDA
+    BEI Auftrog.NIX_DO DAUN
+PASST SCHO
+```
+
+Ob ein Wert der Aufzählung vergessen ist, prüft der Compiler weiter. Ein Fall zählt dafür nur,
+wenn er den Wert mit allen Daten nimmt: `Auftrog.RED("servas")` allein deckt `RED` nicht ab,
+`Auftrog.RED(text)` oder `Auftrog.RED(_)` schon.
 
 ### Schleifen
 
@@ -3524,11 +3608,12 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Schnittstellen: Eine Schnittstelle kann nicht von einer anderen erben, hat keine fertigen
   Methoden und kann selbst keine Vorlage sein (`SCHNITTSTÖ Sammlung VON T`). Können die Elemente einer
   hingeschriebenen Liste mehrere gemeinsame Schnittstellen, gilt die erste.
-- Bei `JE NOCHDEM` gehen als Fälle Werte und Bereiche, aber noch keine Klassen (`BEI Gegner ...`)
-  und keine eigenen Bedingungen.
+- Bei `JE NOCHDEM` gibt es keine eigenen Bedingungen an einem Fall (`BEI x WENN x > 5`). Muster
+  gehen für Objekte, Tupel und Aufzählungen mit Daten, nicht für Strukturen und Listen; eine Klasse
+  als Muster steht nur direkt hinter `BEI`, nicht in einer Klammer, und nicht bei einem
+  `VIELLEICHT`. Bei Objekten und Tupeln prüft der Compiler nicht, ob ein Fall fehlt.
 - Aufzählungen mit Daten: Sie gehen noch nicht als JSON, nicht als Art eines `FEHLA`, nicht als
-  Vorlage (`AUFZÖHLUNG Vielleicht VON T`) und nicht mit `KETTN(...)`. Herausholen geht nur eine
-  Stufe tief (kein `BEI Form.KREIS(Punkt(x, y), r)`). Im Speicher braucht jeder Wert Platz für
+  Vorlage (`AUFZÖHLUNG Vielleicht VON T`) und nicht mit `KETTN(...)`. Im Speicher braucht jeder Wert Platz für
   die Daten aller Werte zusammen, nur gleiche Typen teilen sich einen Platz; so sparsam wie eine
   `union` in C ist das nicht.
 - Parameter mit Vorgabe: Die Vorgabe kann die anderen Parameter nicht verwenden
@@ -3668,7 +3753,7 @@ größeres Programm neben RogueWave.
 | 36 | Werkzeuge: [`oida format`](#ordnung-und-beschreibung-oida-format-und-oida-doku) bringt Dateien in Form (auch aus VS Code), `oida doku` macht aus den Kommentaren eine Beschreibung | fertig |
 | 37 | [Fenster und Ton unter Linux](#windows-und-linux): Cairo und X11, Töne über ALSA; MP3-Musik dort noch nicht | fertig |
 | 38 | [Eine Datenbank](#eine-datenbank-sqlite): `BRAUCH datnbank` (SQLite), ganz in OIDA geschrieben und über Schritt 29 angebunden; Werte kommen über `?` ins SQL, nie in den Text | fertig |
-| 39 | `JE NOCHDEM` auch für Klassen und Schnittstellen, und verschachtelt | offen |
+| 39 | [`JE NOCHDEM` mit Mustern](#nach-fällen-je-nochdem): Klassen und Schnittstellen (`BEI Dackl OIS d`), Tupel (`BEI (0, _)`), feste Werte und Muster ineinander (`BEI Auftrog.ZEICHN(Form.KREIS(r), (0, 0))`) | fertig |
 | 40 | Mehr Zahlentypen: ein Byte und Zahlen mit 32 Bit als eigene Typen | offen |
 | 41 | Kreise im Speicher von selbst erkennen und freigeben | offen |
 | 42 | Objekte zwischen Threads teilen, mit Sperre | offen |
