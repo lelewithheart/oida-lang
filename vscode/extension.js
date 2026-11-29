@@ -1273,6 +1273,53 @@ async function woerterbuchOeffnen() {
 
 // --------------------------------------------------------------------- Anfang
 
+/**
+ * Formatieren (Rechtsklick > Dokument formatieren, oder beim Speichern): Der Text geht an
+ * oida --formatier  und kommt in Form zurück. Geht es nicht sicher, bleibt alles, wie es ist.
+ */
+const formatierer = {
+    provideDocumentFormattingEdits(dokument) {
+        const compiler = findeCompiler();
+        if (!compiler) {
+            compilerFehlt(false);
+            return [];
+        }
+        return new Promise((fertig) => {
+            const text = dokument.getText();
+            let ausgabe = '';
+            let meldungen = '';
+            let prozess;
+            try {
+                prozess = cp.spawn(compiler, ['--formatier', ...woerterbuchArgumente()], { windowsHide: true });
+            } catch (e) {
+                melde(`I kaun ${compiler} ned startn: ${e.message}`);
+                fertig([]);
+                return;
+            }
+            const uhr = setTimeout(() => prozess.kill(), 10000);
+            prozess.stdout.setEncoding('utf8').on('data', (stueck) => { ausgabe += stueck; });
+            prozess.stderr.setEncoding('utf8').on('data', (stueck) => { meldungen += stueck; });
+            prozess.on('error', () => { clearTimeout(uhr); fertig([]); });
+            prozess.on('close', (code) => {
+                clearTimeout(uhr);
+                if (code !== 0) {
+                    // Zum Beispiel ein Block, der nicht zugeht: Dann wird nichts verändert.
+                    melde(meldungen.trim() || 'Des Zammrama is ned gaunga.');
+                    fertig([]);
+                    return;
+                }
+                if (ausgabe === text) {
+                    fertig([]);
+                    return;
+                }
+                const alles = new vscode.Range(dokument.positionAt(0), dokument.positionAt(text.length));
+                fertig([vscode.TextEdit.replace(alles, ausgabe)]);
+            });
+            prozess.stdin.end(text, 'utf8');
+        });
+    },
+};
+
 function activate(kontext) {
     ordnerDerErweiterung = kontext.extensionPath;
     fehlerListe = vscode.languages.createDiagnosticCollection('oida');
@@ -1290,6 +1337,7 @@ function activate(kontext) {
         vscode.languages.registerHoverProvider(sprache, schwebeText),
         vscode.languages.registerReferenceProvider(sprache, verweise),
         vscode.languages.registerRenameProvider(sprache, umbenenner),
+        vscode.languages.registerDocumentFormattingEditProvider(sprache, formatierer),
         vscode.workspace.registerTextDocumentContentProvider(BIBLIOTHEK, bibliothekTexte),
         vscode.commands.registerCommand('oida.starten', () => ausfuehren(false)),
         vscode.commands.registerCommand('oida.uebersetzen', () => ausfuehren(true)),

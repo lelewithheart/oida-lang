@@ -33,6 +33,12 @@ Tests (TESTFOI \"Nom\" ... ERWOAT(...) OIDA ... PASST SCHO):
   oida test <datei.oida>  de Tests aus dera Datei laufn lossn (a mehrare Dateien)
   oida test               olle Dateien im Ordner und drunta, wo a TESTFOI drinsteht
 
+Ordnung und Beschreibung:
+  oida format <datei>     de Datei zammrama: Einruckung, Obständ, Wörter von da Sproch groß
+                          (a mehrare Dateien oda a Ordner; --schau sogt nur, wos si ändern tat)
+  oida doku <datei>       a Beschreibung aus de Kommentare üba Funktionen und Klassn,
+                          ois Markdown (-o datei.md schreibt s' in a Datei)
+
 Pakete (Bibliothekn von aundare Leit, de auf GitHub liegn):
   oida hol wer/paket      des Paket von github.com/wer/paket hoin; es liegt daun in pakete/paket
                           und steht in pakete.txt. Im Programm: BRAUCH \"paket\" OIS paket OIDA
@@ -47,9 +53,126 @@ Fia Editoren (so redt de VS-Code-Erweiterung mit'm Compiler):
   --editor-dateien <ordner>
                           Grammatik, Einrückregln und Schnipsel fia VS Code erzeugn
   --bibliothek <teil>     den Quelltext von an Teil da Bibliothek ausgebn (listen, texte ...)
+  --formatier             Programm von da Eingabe lesn und zammgramt wieda ausgebn
   --debugger              sogn, wo da Debugger liegt (lldb-dap, des Programm, üba des a Editor
                           mit'm Debugger redt)
 ";
+
+/// Die Datei hinter `--woerterbuch`, wenn eine dabeisteht.
+fn woerterbuch_aus(argumente: &[String]) -> Option<PathBuf> {
+    let stelle = argumente.iter().position(|a| a == "--woerterbuch")?;
+    argumente.get(stelle + 1).map(PathBuf::from)
+}
+
+/// Alle `.oida`-Dateien in einem Ordner und darunter (ohne `pakete/` und `target/`).
+fn oida_dateien_in(ordner: &Path, dateien: &mut Vec<PathBuf>) {
+    let Ok(inhalt) = std::fs::read_dir(ordner) else { return };
+    let mut eintraege: Vec<PathBuf> = inhalt.flatten().map(|e| e.path()).collect();
+    eintraege.sort();
+    for pfad in eintraege {
+        let name = pfad.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if pfad.is_dir() {
+            if !name.starts_with('.') && name != "pakete" && name != "target" {
+                oida_dateien_in(&pfad, dateien);
+            }
+        } else if pfad.extension().is_some_and(|e| e == "oida") {
+            dateien.push(pfad);
+        }
+    }
+}
+
+/// `oida format <datei oder ordner> ... [--schau]`: bringt Dateien in Form. Mit `--schau` wird
+/// nichts geschrieben, nur gesagt, was sich ändern würde (Code 1, wenn es etwas gibt).
+fn formatieren(argumente: &[String]) -> Result<ExitCode, String> {
+    let wb = treiber::lade_woerterbuch(woerterbuch_aus(argumente).as_deref())?;
+    let schau = argumente.iter().any(|a| a == "--schau");
+    let mut dateien: Vec<PathBuf> = Vec::new();
+    let mut ueberspring = false;
+    for argument in argumente {
+        if ueberspring || argument == "--schau" {
+            ueberspring = false;
+            continue;
+        }
+        if argument == "--woerterbuch" {
+            ueberspring = true;
+            continue;
+        }
+        if argument.starts_with("--") {
+            return Err(format!("De Option {argument} kenn i bei format ned. Es gibt: --schau, --woerterbuch <datei>."));
+        }
+        let pfad = PathBuf::from(argument);
+        if pfad.is_dir() {
+            oida_dateien_in(&pfad, &mut dateien);
+        } else {
+            dateien.push(pfad);
+        }
+    }
+    if dateien.is_empty() {
+        return Err("Wos soll i zammrama? Aufruf: oida format <datei.oida oda ordner> ... [--schau]".to_string());
+    }
+    let (mut geaendert, mut kaputt) = (0, 0);
+    for datei in &dateien {
+        let name = datei.display().to_string();
+        let ergebnis = std::fs::read(datei)
+            .map_err(|e| format!("I kaun de Datei ned lesn: {e}"))
+            .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "Des is ka UTF-8.".to_string()))
+            .and_then(|text| oida_uebersetzer::format::formatiere(&text, &wb).map(|neu| (text, neu)));
+        match ergebnis {
+            Err(meldung) => {
+                eprintln!("{name}: {meldung}");
+                kaputt += 1;
+            }
+            Ok((alt, neu)) if alt == neu => println!("{name}: passt scho"),
+            Ok((_, neu)) => {
+                geaendert += 1;
+                if schau {
+                    println!("{name}: ghört zammgramt");
+                } else {
+                    std::fs::write(datei, neu).map_err(|e| format!("I kaun {name} ned schreibn: {e}"))?;
+                    println!("{name}: zammgramt");
+                }
+            }
+        }
+    }
+    Ok(ExitCode::from(u8::from(kaputt > 0 || (schau && geaendert > 0))))
+}
+
+/// `oida doku <datei.oida> [-o datei.md]`: schreibt eine Beschreibung der Datei als Markdown
+/// (auf die Ausgabe, oder in die Datei hinter `-o`).
+fn doku(argumente: &[String]) -> Result<ExitCode, String> {
+    let wb = treiber::lade_woerterbuch(woerterbuch_aus(argumente).as_deref())?;
+    let mut datei: Option<PathBuf> = None;
+    let mut ziel: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < argumente.len() {
+        match argumente[i].as_str() {
+            "-o" => {
+                i += 1;
+                ziel = Some(PathBuf::from(argumente.get(i).ok_or("Noch -o ghört a Dateinom.")?));
+            }
+            "--woerterbuch" => i += 1,
+            anderes if anderes.starts_with('-') => return Err(format!("De Option {anderes} kenn i bei doku ned. Es gibt: -o <datei.md>.")),
+            anderes => datei = Some(PathBuf::from(anderes)),
+        }
+        i += 1;
+    }
+    let Some(datei) = datei else {
+        return Err("Wöche Datei soll i beschreibn? Aufruf: oida doku <datei.oida> [-o datei.md]".to_string());
+    };
+    let name = datei.display().to_string();
+    let bytes = std::fs::read(&datei).map_err(|e| format!("I kaun {name} ned lesn: {e}"))?;
+    let quelltext = String::from_utf8(bytes).map_err(|_| format!("{name} is ka UTF-8."))?;
+    let titel = datei.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name);
+    let text = editor::doku(&quelltext, &titel, &wb);
+    match ziel {
+        Some(ziel) => {
+            std::fs::write(&ziel, text).map_err(|e| format!("I kaun {} ned schreibn: {e}", ziel.display()))?;
+            println!("Passt! {} is fertig.", ziel.display());
+        }
+        None => print!("{text}"),
+    }
+    Ok(ExitCode::SUCCESS)
+}
 
 struct Optionen {
     datei: Option<PathBuf>,
@@ -154,6 +277,23 @@ fn hauptprogramm() -> Result<ExitCode, String> {
     if argumente[0] == "--debugger" {
         println!("{}", treiber::finde_debugger()?.display());
         return Ok(ExitCode::SUCCESS);
+    }
+    // oida format ...: Dateien in Form bringen (siehe format.rs).
+    if argumente[0] == "format" {
+        return formatieren(&argumente[1..]);
+    }
+    // oida --formatier: das Programm von der Eingabe lesen und in Form wieder ausgeben (für Editoren).
+    if argumente[0] == "--formatier" {
+        let wb = treiber::lade_woerterbuch(woerterbuch_aus(&argumente[1..]).as_deref())?;
+        let mut bytes = Vec::new();
+        std::io::stdin().read_to_end(&mut bytes).map_err(|e| format!("I kaun de Eingabe ned lesn: {e}"))?;
+        let quelltext = String::from_utf8(bytes).map_err(|_| "De Eingabe is ka UTF-8.".to_string())?;
+        print!("{}", oida_uebersetzer::format::formatiere(&quelltext, &wb)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    // oida doku <datei> [-o datei.md]: eine Beschreibung aus den Kommentaren über Funktionen und Klassen.
+    if argumente[0] == "doku" {
+        return doku(&argumente[1..]);
     }
     if argumente[0] == "hol" {
         oida_uebersetzer::pakete::hol(&argumente[1..])?;

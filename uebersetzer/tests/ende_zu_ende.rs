@@ -167,6 +167,68 @@ fn texte_werden_alle_freigegeben() {
 }
 
 #[test]
+fn format_und_doku() {
+    use std::io::Write;
+    let arbeit = arbeitsordner("format");
+    let datei = arbeit.join("wirr.oida");
+    let wirr = "funktiaun f( a ZOI )gibt zruck ZOI\nwenn a>1 daun\ngib zruck a*2 oida\npasst scho\n  gib zruck 0 OIDA\npasst scho\n";
+    let schoen = "FUNKTIAUN f(a ZOI) GIBT ZRUCK ZOI\n    WENN a > 1 DAUN\n        GIB ZRUCK a * 2 OIDA\n    PASST SCHO\n    GIB ZRUCK 0 OIDA\nPASST SCHO\n";
+    fs::write(&datei, wirr).unwrap();
+
+    // --schau sagt nur, was sich ändern würde (Code 1), und schreibt nichts.
+    let schau = oida().arg("format").arg(&datei).arg("--schau").output().unwrap();
+    assert_eq!(schau.status.code(), Some(1), "{}", text(&schau.stderr));
+    assert!(text(&schau.stdout).contains("ghört zammgramt"));
+    assert_eq!(lies(&datei), wirr);
+
+    // Ein Ordner: alle .oida-Dateien darin. Danach ist nichts mehr zu tun.
+    let lauf = oida().arg("format").arg(&arbeit).output().unwrap();
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert!(text(&lauf.stdout).contains("zammgramt"));
+    assert_eq!(lies(&datei), schoen);
+    let schau = oida().arg("format").arg(&datei).arg("--schau").output().unwrap();
+    assert_eq!(schau.status.code(), Some(0));
+    assert!(text(&schau.stdout).contains("passt scho"));
+
+    // Was sich nicht sicher in Form bringen lässt, bleibt, wie es ist.
+    let kaputt = arbeit.join("kaputt.oida");
+    fs::write(&kaputt, "WENN a DAUN\nx = 1 OIDA\n").unwrap();
+    let lauf = oida().arg("format").arg(&kaputt).output().unwrap();
+    assert_eq!(lauf.status.code(), Some(1));
+    assert!(text(&lauf.stderr).contains("is no a Block offn"), "{}", text(&lauf.stderr));
+    assert_eq!(lies(&kaputt), "WENN a DAUN\nx = 1 OIDA\n");
+
+    // Für Editoren: von der Eingabe lesen, in Form ausgeben.
+    let mut prozess = oida().arg("--formatier").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    prozess.stdin.take().unwrap().write_all(wirr.as_bytes()).unwrap();
+    let ergebnis = prozess.wait_with_output().unwrap();
+    assert!(ergebnis.status.success(), "{}", text(&ergebnis.stderr));
+    assert_eq!(text(&ergebnis.stdout), schoen);
+
+    // Jedes Beispiel bleibt nach dem Formatieren dasselbe Programm: gleiche Ausgabe.
+    let beispiel = arbeit.join("heiriga.oida");
+    fs::copy(wurzel().join("beispiele").join("heiriga.oida"), &beispiel).unwrap();
+    // (Alle Einrückung weg: Der Formatierer muss sie genau so wieder herstellen.)
+    let wirr_gemacht: String = lies(&beispiel).lines().map(|zeile| format!("{}
+", zeile.trim_start())).collect();
+    fs::write(&beispiel, wirr_gemacht).unwrap();
+    assert!(oida().arg("format").arg(&beispiel).output().unwrap().status.success());
+    assert_eq!(lies(&beispiel), lies(&wurzel().join("beispiele").join("heiriga.oida")));
+
+    // oida doku: eine Beschreibung aus den Kommentaren, auf die Ausgabe oder in eine Datei.
+    let mengen = wurzel().join("bibliothek").join("mengen.oida");
+    let doku = oida().arg("doku").arg(&mengen).output().unwrap();
+    assert!(doku.status.success(), "{}", text(&doku.stderr));
+    let seite = text(&doku.stdout);
+    assert!(seite.starts_with("# mengen.oida\n"), "{seite}");
+    assert!(seite.contains("### `KLASSE Menge VON T IS A Schlissl`") && seite.contains("- `hot(wert T) GIBT ZRUCK JONA`: Ist der Wert dabei?"), "{seite}");
+    let ziel = arbeit.join("mengen.md");
+    let doku = oida().arg("doku").arg(&mengen).arg("-o").arg(&ziel).output().unwrap();
+    assert!(doku.status.success(), "{}", text(&doku.stderr));
+    assert_eq!(lies(&ziel), seite);
+}
+
+#[test]
 fn fehler_im_programm_werden_gemeldet() {
     let arbeit = arbeitsordner("fehler");
     for quelle in oida_dateien(&tests().join("fehler")) {

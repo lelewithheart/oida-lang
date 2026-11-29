@@ -996,6 +996,22 @@ const pruefungen = {
         assert.strictEqual(fs.readFileSync(datei, 'utf8'), 'SCHREIB("neu") OIDA\n');
     },
 
+    async 'Dokument formatieren bringt Einrückung und Abstände in Form'() {
+        const dokument = await oeffne(schreibe('wirr.oida', 'funktiaun f( a ZOI )gibt zruck ZOI\nwenn a>1 daun\ngib zruck a*2 oida\npasst scho\n  gib zruck 0 OIDA\npasst scho\n'));
+        const aenderungen = await bis('Änderungen vom Formatierer', async () => {
+            const liste = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', dokument.uri, { tabSize: 4, insertSpaces: true });
+            return liste && liste.length > 0 ? liste : null;
+        });
+        // VS Code teilt die Änderung in kleine Stücke: anwenden und den ganzen Text ansehen.
+        const bearbeitung = new vscode.WorkspaceEdit();
+        bearbeitung.set(dokument.uri, aenderungen);
+        await vscode.workspace.applyEdit(bearbeitung);
+        assert.strictEqual(
+            dokument.getText(),
+            'FUNKTIAUN f(a ZOI) GIBT ZRUCK ZOI\n    WENN a > 1 DAUN\n        GIB ZRUCK a * 2 OIDA\n    PASST SCHO\n    GIB ZRUCK 0 OIDA\nPASST SCHO\n',
+        );
+    },
+
     async 'Eigenes Wörterbuch über die Einstellung'() {
         const woerterbuch = schreibe('meins.txt', 'IF = FOIS\nOIDA = HAWARA\nPRINT = ZAG\n');
         const einstellungen = vscode.workspace.getConfiguration('oida');

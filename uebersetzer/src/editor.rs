@@ -1301,6 +1301,72 @@ pub fn dateien(wb: &Woerterbuch) -> Vec<(&'static str, String)> {
     ]
 }
 
+/// Eine Beschreibung der Datei als Markdown, für `oida doku`: was oben in der Datei steht, dann
+/// ihre Klassen, Strukturen und Aufzählungen mit Feldern und Methoden, die festen Werte und die
+/// Funktionen, jeweils mit dem Kommentar, der direkt darüber steht. Was `GHEIM` ist, fehlt.
+pub fn doku(quelltext: &str, titel: &str, wb: &Woerterbuch) -> String {
+    let quelltext = quelltext.strip_prefix('\u{feff}').unwrap_or(quelltext);
+    let (tokens, _) = lexer::zerlegen_nachsichtig(quelltext, wb);
+    let mut liste: Vec<Eintrag> = Vec::new();
+    sammle_namen(&tokens, quelltext, "", "", "", false, &mut liste);
+    liste.retain(|e| !e.gheim);
+
+    let mut aus = format!("# {titel}\n");
+    // Der Kommentar ganz oben in der Datei ist die Einleitung.
+    let oben: Vec<&str> = quelltext
+        .lines()
+        .take_while(|zeile| zeile.trim_start().starts_with('#'))
+        .map(|zeile| zeile.trim_start().trim_start_matches('#').strip_prefix(' ').unwrap_or_else(|| zeile.trim_start().trim_start_matches('#')))
+        .collect();
+    if !oben.is_empty() {
+        let _ = write!(aus, "\n{}\n", oben.join("\n").trim_end());
+    }
+    let absatz = |aus: &mut String, text: &str| {
+        if !text.is_empty() {
+            let _ = write!(aus, "\n{text}\n");
+        }
+    };
+    let punkt = |aus: &mut String, e: &Eintrag| {
+        let dazu = if e.doku.is_empty() { String::new() } else { format!(": {}", e.doku.replace('\n', " ")) };
+        let _ = writeln!(aus, "- `{}`{dazu}", e.text);
+    };
+
+    let typen: Vec<&Eintrag> = liste.iter().filter(|e| e.art == "typ").collect();
+    if !typen.is_empty() {
+        aus.push_str("\n## Typen\n");
+    }
+    for typ in typen {
+        let _ = write!(aus, "\n### `{}`\n", typ.text);
+        absatz(&mut aus, &typ.doku);
+        for (ueberschrift, art) in [("Werte", "wert"), ("Felder", "feld"), ("Methoden", "methode")] {
+            let teile: Vec<&Eintrag> = liste.iter().filter(|e| e.art == art && e.zu == typ.name).collect();
+            if teile.is_empty() {
+                continue;
+            }
+            let _ = write!(aus, "\n**{ueberschrift}**\n\n");
+            for teil in teile {
+                punkt(&mut aus, teil);
+            }
+        }
+    }
+    let feste: Vec<&Eintrag> = liste.iter().filter(|e| e.art == "fix").collect();
+    if !feste.is_empty() {
+        aus.push_str("\n## Feste Werte\n\n");
+        for fest in feste {
+            punkt(&mut aus, fest);
+        }
+    }
+    let funktionen: Vec<&Eintrag> = liste.iter().filter(|e| e.art == "funktion").collect();
+    if !funktionen.is_empty() {
+        aus.push_str("\n## Funktionen\n");
+    }
+    for funktion in funktionen {
+        let _ = write!(aus, "\n### `{}`\n", funktion.text);
+        absatz(&mut aus, &funktion.doku);
+    }
+    aus
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1679,6 +1745,22 @@ mod tests {
         assert!(finde("syntaxes/oida.tmLanguage.json").contains(r"AUS\\s+IS"));
         assert!(finde("language-configuration.json").contains(r"AUS\\s+IS"));
         assert!(finde("snippets/oida.json").contains("FOIS ${1:bedingung} NOCHA"));
+    }
+
+    #[test]
+    fn beschreibung_als_markdown() {
+        let text = doku(
+            "# Viecher für das Spiel.\n# Zweite Zeile.\n\nFIX HAXN = 4 OIDA\n\n# Ein Hund.\nKLASSE Hund\n    # Wie er heißt.\n    nam KETTN\n    GHEIM lebn ZOI = 3\n\n    # Bellt so oft.\n    FUNKTIAUN bell(wia_oft ZOI = 1) GIBT ZRUCK KETTN\n        GIB ZRUCK \"Wuff\" OIDA\n    PASST SCHO\nPASST SCHO\n\nAUFZÖHLUNG Ampl\n    ROT\n    GRÜN\nPASST SCHO\n\n# Zählt zusammen.\n# Geht mit allen Zahlen.\nFUNKTIAUN zamm(a ZOI, b ZOI) GIBT ZRUCK ZOI\n    SOG AU drin = a + b OIDA\n    GIB ZRUCK drin OIDA\nPASST SCHO\n\nGHEIM FUNKTIAUN hüf()\nPASST SCHO\n",
+            "viecha.oida",
+            &wb(),
+        );
+        assert!(text.starts_with("# viecha.oida\n\nViecher für das Spiel.\nZweite Zeile.\n"), "{text}");
+        assert!(text.contains("\n## Typen\n\n### `KLASSE Hund`\n\nEin Hund.\n\n**Felder**\n\n- `nam KETTN`: Wie er heißt.\n\n**Methoden**\n\n- `bell(wia_oft ZOI = 1) GIBT ZRUCK KETTN`: Bellt so oft.\n"), "{text}");
+        assert!(text.contains("### `AUFZÖHLUNG Ampl`\n\n**Werte**\n\n- `Ampl.ROT`\n- `Ampl.GRÜN`\n"), "{text}");
+        assert!(text.contains("\n## Funktionen\n\n### `zamm(a ZOI, b ZOI) GIBT ZRUCK ZOI`\n\nZählt zusammen.\nGeht mit allen Zahlen.\n"), "{text}");
+        assert!(text.contains("## Feste Werte\n\n- `"), "{text}");
+        // Was GHEIM ist, und Variablen in Funktionen, kommen nicht vor.
+        assert!(!text.contains("lebn") && !text.contains("hüf") && !text.contains("drin"), "{text}");
     }
 
     #[test]

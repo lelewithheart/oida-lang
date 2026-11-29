@@ -15,6 +15,7 @@ pub mod ast;
 pub mod debug;
 pub mod editor;
 pub mod fehler;
+pub mod format;
 pub mod irgen;
 pub mod lexer;
 pub mod pakete;

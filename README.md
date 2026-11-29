@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.39)
+## Die Sprache (v0.40)
 
 ### Typen
 
@@ -1922,6 +1922,63 @@ Der Befehl hört mit 0 auf, wenn alles gepasst hat, sonst mit 1. In VS Code: **S
 
 Ein Beispiel mit Hauptprogramm und Tests in einer Datei: [`beispiele/römisch.oida`](beispiele/römisch.oida).
 
+### Ordnung und Beschreibung: oida format und oida doku
+
+**`oida format`** bringt eine Datei in Form:
+
+```
+> oida format spü.oida
+spü.oida: zammgramt
+```
+
+Aus
+
+```
+funktiaun fakultaet( n zoi )gibt zruck ZOI
+wenn n<=1 daun
+  gib zruck 1 oida
+      passt scho
+ gib zruck n*fakultaet(n-1) OIDA
+passt   scho
+```
+
+wird
+
+```
+FUNKTIAUN fakultaet(n ZOI) GIBT ZRUCK ZOI
+    WENN n <= 1 DAUN
+        GIB ZRUCK 1 OIDA
+    PASST SCHO
+    GIB ZRUCK n * fakultaet(n-1) OIDA
+PASST SCHO
+```
+
+- Was sich ändert: die Einrückung (vier Leerzeichen je Block), die Abstände (einer hinter dem
+  Beistrich, einer um `=`, `+`, `==` ..., keiner hinter `(` und vor `)`), die Wörter der Sprache
+  in Großbuchstaben, Leerraum am Zeilenende, mehr als zwei leere Zeilen hintereinander.
+- Was bleibt: die Zeilen selbst (nichts wird umgebrochen oder zusammengezogen), Kommentare,
+  Texte, alle Namen, und ob um ein `-` Abstände stehen (`-x` und `a - b` sind beide richtig).
+- `oida format ordner` nimmt alle `.oida`-Dateien darin und darunter. Mit `--schau` wird nichts
+  geschrieben, nur gesagt, welche Dateien sich ändern würden (und der Befehl endet dann mit Code 1:
+  praktisch, um vor dem Einchecken zu prüfen).
+- Der Formatierer prüft sich selbst: Nach dem Aufräumen muss der Compiler genau dieselben Wörter
+  und Zeichen lesen wie davor, sonst bleibt die Datei, wie sie ist. Auch eine Datei, in der ein
+  `PASST SCHO` fehlt, fasst er nicht an.
+- In VS Code: Rechtsklick > "Dokument formatieren" (oder beim Speichern, wenn man das in den
+  Einstellungen von VS Code einschaltet).
+
+**`oida doku`** macht aus den Kommentaren eine Beschreibung als Markdown:
+
+```
+> oida doku viecha.oida -o viecha.md
+Passt! viecha.md is fertig.
+```
+
+Hinein kommt: was ganz oben in der Datei steht, dann jede Klasse, Struktur und Aufzählung mit
+ihren Feldern und Methoden, die festen Werte und die Funktionen, jeweils mit dem Kommentar, der
+direkt darüber steht (derselbe, den VS Code beim Drüberfahren zeigt). Was `GHEIM` ist, fehlt.
+Ohne `-o` kommt die Beschreibung auf die Ausgabe.
+
 ### Die Bibliothek
 
 Mit OIDA kommt eine kleine Sammlung von Funktionen, die selbst in OIDA geschrieben ist
@@ -3299,6 +3356,7 @@ uebersetzer/           der Compiler (Rust), ergibt oida.exe (unter Linux: oida)
   src/fehler.rs          Fehlermeldungen mit Zeile und Spalte
   src/editor.rs          Schnittstelle für Editoren (oida --editor)
   src/testlauf.rs        der Befehl oida test
+  src/format.rs          der Befehl oida format
   src/pakete.rs          der Befehl oida hol
   src/main.rs            der Befehl oida
   build.rs               baut die Laufzeit und packt sie in die oida.exe
@@ -3377,6 +3435,8 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   kein `printf` mit beliebig vielen Werten, keine Parameter mit 8 oder 16 Bit. Eine Adresse ist
   eine gewöhnliche `ZOI`: Der Compiler merkt nicht, wenn man eine Zahl gibt, wo eine Adresse
   hingehört. Ein Paket, das C-Code mitbringt, wird beim Übersetzen mitgebaut wie eigener.
+- `oida format` bricht keine langen Zeilen um und ordnet nichts neu (etwa die `BRAUCH`-Zeilen);
+  `oida doku` beschreibt eine Datei für sich, ohne Verweise zwischen Dateien und ohne Suche.
 - Im Netz: kein Server für `https`, kein UDP, keine WebSockets, kein gzip; unter Linux kein Proxy.
 - Tests: `ERWOAT` geht nur direkt im `TESTFOI`, nicht in einer Funktion, die er aufruft. Es
   gibt nichts, das vor oder nach jedem Test läuft, und keine Zeitgrenze: Ein Test, der nie
@@ -3487,7 +3547,7 @@ größeres Programm neben RogueWave.
 | 33 | [Verzeichnis](#verzeichnis) mit Strukturen, Tupeln, Aufzählungen, `JONA`, Kommazahlen und Listen als Schlüssel; Mengen mit `BRAUCH mengen` | fertig |
 | 34 | [Mehrere Fassungen](#mehrere-fassungen-und-eigene-rechenzeichen) einer Funktion (gleicher Name, andere Werte) und Rechenzeichen für eigene Typen (`FUNKTIAUN +(a Vektor, b Vektor)`) | fertig |
 | 35 | [Vorlagen](#vorlagen-von-t): eingebaute Bedingungen (`VON T IS A Rechnzoi`, `Vagleichboa`, `Schlissl`) und Klassen mit `VON`, die eine Schnittstelle können (`KLASSE Stapl VON T KAUN Zöhboa`) | fertig |
-| 36 | Werkzeuge: ein Formatierer (`oida format`) und Doku aus dem Quelltext | offen |
+| 36 | Werkzeuge: [`oida format`](#ordnung-und-beschreibung-oida-format-und-oida-doku) bringt Dateien in Form (auch aus VS Code), `oida doku` macht aus den Kommentaren eine Beschreibung | fertig |
 | 37 | Fenster und Ton unter Linux | offen |
 | 38 | Eine Datenbank (SQLite) als erste Bibliothek, die über Schritt 29 angebunden ist | offen |
 
