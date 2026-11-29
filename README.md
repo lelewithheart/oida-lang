@@ -2828,11 +2828,11 @@ rechnet (siehe [Wie schnell ist das?](#wie-schnell-ist-das)). Zum Ausprobieren u
 
 ## Wie schnell ist das?
 
-Beim Rechnen so schnell wie C und Rust, und ein Programm braucht zum Laufen rund 5 MB. Bei
-Listen von Strukturen sind C und Rust um ein Fünftel schneller, bei Objekten derzeit um ein
-Drittel. Im Mittel braucht C# 1,75-mal so lang wie OIDA, Java 2,3-mal, JavaScript 2,5-mal.
-Gemessen an neun Programmen gegen C, Rust, C#, Java, JavaScript und Python (zuletzt am
-28.11.2026 mit OIDA 0.25):
+Beim Rechnen so schnell wie C und Rust, und ein Programm braucht zum Laufen rund 4 MB. Bei
+Listen von Strukturen braucht OIDA um ein Fünftel länger als C und Rust, bei Objekten um ein
+Viertel bis zwei Fünftel. Im Mittel braucht C# 1,75-mal so lang wie OIDA, Java 2,3-mal,
+JavaScript 2,5-mal. Gemessen an neun Programmen gegen C, Rust, C#, Java, JavaScript und Python
+(zuletzt am 29.11.2026 mit OIDA 0.30):
 
 ![Laufzeit je Programm und Sprache](leistung/ergebnis.svg)
 
@@ -3017,7 +3017,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 23 | [Arten von Fehlern](#fehler-fehla-und-probier): `FEHLA(meldung, Aufzählung.WERT)`, `f IS A ...`, `f OIS ...` | fertig |
 | 24 | Verweise, die nicht mitzählen: Felder mit [`SCHWOCH`](#klassen) halten ihr Objekt nicht fest; so lassen sich Kreise von Objekten vermeiden | fertig |
 | 25 | `NIX` auch bei [Feldern](#fehlende-werte-vielleicht-und-nix) merken (bei Listenstellen noch nicht); Bedingungen an [Vorlagen](#vorlagen-von-t) (`VON T IS A ...`) | fertig |
-| 26 | Der [Leistungsvergleich](#wie-schnell-ist-das) neu gemessen: mit v0.25 erledigt (davor war er von v0.4), noch einmal nach Schritt 25; dazu Programme mit Threads | zum Teil |
+| 26 | Der [Leistungsvergleich](#wie-schnell-ist-das) neu gemessen: mit v0.25 und nach Schritt 25 noch einmal mit v0.30 (davor war er von v0.4). Offen: Programme mit Threads | zum Teil |
 
 Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen
 zur Definition, Umbenennen und der Debugger sind die Schritte 19 und 20.

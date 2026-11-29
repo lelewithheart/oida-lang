@@ -9,20 +9,20 @@
 <text x="802.0" y="37.5" font-size="12" fill="#52514e">andere Sprachen</text>
 <text x="28.0" y="100.0" font-size="14" fill="#0b0b0b" font-weight="600">Üblich</text>
 <text x="28.0" y="117.0" font-size="11.5" fill="#52514e">So viel braucht ein Programm in dieser Sprache normalerweise.</text>
-<g><title>C: 4,6 MB </title>
+<g><title>C: 4,1 MB </title>
 <text x="28.0" y="145.0" font-size="12" fill="#0b0b0b">C</text>
-<path d="M110.0,135.0 h12.4 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-12.4 z" fill="#c3c2b7"/>
-<text x="134.4" y="145.0" font-size="12" fill="#0b0b0b">4,6 MB<tspan fill="#898781" font-weight="400"></tspan></text>
+<path d="M110.0,135.0 h10.6 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-10.6 z" fill="#c3c2b7"/>
+<text x="132.6" y="145.0" font-size="12" fill="#0b0b0b">4,1 MB<tspan fill="#898781" font-weight="400"></tspan></text>
 </g>
-<g><title>OIDA: 4,7 MB </title>
+<g><title>OIDA: 4,2 MB </title>
 <text x="28.0" y="167.0" font-size="12" fill="#0b0b0b" font-weight="600">OIDA</text>
-<path d="M110.0,157.0 h12.7 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-12.7 z" fill="#2a78d6"/>
-<text x="134.7" y="167.0" font-size="12" fill="#0b0b0b" font-weight="600">4,7 MB<tspan fill="#898781" font-weight="400"></tspan></text>
+<path d="M110.0,157.0 h11.0 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-11.0 z" fill="#2a78d6"/>
+<text x="133.0" y="167.0" font-size="12" fill="#0b0b0b" font-weight="600">4,2 MB<tspan fill="#898781" font-weight="400"></tspan></text>
 </g>
-<g><title>Rust: 4,7 MB </title>
+<g><title>Rust: 4,2 MB </title>
 <text x="28.0" y="189.0" font-size="12" fill="#0b0b0b">Rust</text>
-<path d="M110.0,179.0 h12.7 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-12.7 z" fill="#c3c2b7"/>
-<text x="134.7" y="189.0" font-size="12" fill="#0b0b0b">4,7 MB<tspan fill="#898781" font-weight="400"></tspan></text>
+<path d="M110.0,179.0 h11.0 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-11.0 z" fill="#c3c2b7"/>
+<text x="133.0" y="189.0" font-size="12" fill="#0b0b0b">4,2 MB<tspan fill="#898781" font-weight="400"></tspan></text>
 </g>
 <g><title>C#: 23,1 MB </title>
 <text x="28.0" y="211.0" font-size="12" fill="#0b0b0b">C#</text>
@@ -31,58 +31,58 @@
 </g>
 <g><title>Python: 23,5 MB </title>
 <text x="28.0" y="233.0" font-size="12" fill="#0b0b0b">Python</text>
-<path d="M110.0,223.0 h79.4 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-79.4 z" fill="#c3c2b7"/>
-<text x="201.4" y="233.0" font-size="12" fill="#0b0b0b">23,5 MB<tspan fill="#898781" font-weight="400"></tspan></text>
+<path d="M110.0,223.0 h79.5 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-79.5 z" fill="#c3c2b7"/>
+<text x="201.5" y="233.0" font-size="12" fill="#0b0b0b">23,5 MB<tspan fill="#898781" font-weight="400"></tspan></text>
 </g>
-<g><title>JavaScript: 38,2 MB </title>
+<g><title>JavaScript: 37,4 MB </title>
 <text x="28.0" y="255.0" font-size="12" fill="#0b0b0b">JavaScript</text>
-<path d="M110.0,245.0 h131.6 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-131.6 z" fill="#c3c2b7"/>
-<text x="253.6" y="255.0" font-size="12" fill="#0b0b0b">38,2 MB<tspan fill="#898781" font-weight="400"></tspan></text>
+<path d="M110.0,245.0 h129.1 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-129.1 z" fill="#c3c2b7"/>
+<text x="251.1" y="255.0" font-size="12" fill="#0b0b0b">37,4 MB<tspan fill="#898781" font-weight="400"></tspan></text>
 </g>
-<g><title>Java: 56,3 MB </title>
+<g><title>Java: 56,2 MB </title>
 <text x="28.0" y="277.0" font-size="12" fill="#0b0b0b">Java</text>
 <path d="M110.0,267.0 h196.0 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-196.0 z" fill="#c3c2b7"/>
-<text x="318.0" y="277.0" font-size="12" fill="#0b0b0b">56,3 MB<tspan fill="#898781" font-weight="400"></tspan></text>
+<text x="318.0" y="277.0" font-size="12" fill="#0b0b0b">56,2 MB<tspan fill="#898781" font-weight="400"></tspan></text>
 </g>
 <line x1="110.0" y1="128.0" x2="110.0" y2="286.0" stroke="#898781" stroke-width="1"/>
 <text x="484.0" y="100.0" font-size="14" fill="#0b0b0b" font-weight="600">Höchstwert</text>
 <text x="484.0" y="117.0" font-size="11.5" fill="#52514e">Das hungrigste der gemessenen Programme.</text>
-<g><title>C: 9,5 MB bei objekte</title>
+<g><title>C: 9,0 MB bei objekte</title>
 <text x="484.0" y="145.0" font-size="12" fill="#0b0b0b">C</text>
-<path d="M566.0,135.0 h10.7 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-10.7 z" fill="#c3c2b7"/>
-<text x="588.7" y="145.0" font-size="12" fill="#0b0b0b">9,5 MB<tspan fill="#898781" font-weight="400">  ·  bei objekte</tspan></text>
+<path d="M566.0,135.0 h9.7 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-9.7 z" fill="#c3c2b7"/>
+<text x="587.7" y="145.0" font-size="12" fill="#0b0b0b">9,0 MB<tspan fill="#898781" font-weight="400">  ·  bei objekte</tspan></text>
 </g>
-<g><title>Rust: 9,6 MB bei objekte</title>
+<g><title>Rust: 9,1 MB bei objekte</title>
 <text x="484.0" y="167.0" font-size="12" fill="#0b0b0b">Rust</text>
-<path d="M566.0,157.0 h10.8 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-10.8 z" fill="#c3c2b7"/>
-<text x="588.8" y="167.0" font-size="12" fill="#0b0b0b">9,6 MB<tspan fill="#898781" font-weight="400">  ·  bei objekte</tspan></text>
+<path d="M566.0,157.0 h9.7 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-9.7 z" fill="#c3c2b7"/>
+<text x="587.7" y="167.0" font-size="12" fill="#0b0b0b">9,1 MB<tspan fill="#898781" font-weight="400">  ·  bei objekte</tspan></text>
 </g>
-<g><title>OIDA: 10,3 MB bei objekte</title>
+<g><title>OIDA: 9,9 MB bei objekte</title>
 <text x="484.0" y="189.0" font-size="12" fill="#0b0b0b" font-weight="600">OIDA</text>
-<path d="M566.0,179.0 h11.9 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-11.9 z" fill="#2a78d6"/>
-<text x="589.9" y="189.0" font-size="12" fill="#0b0b0b" font-weight="600">10,3 MB<tspan fill="#898781" font-weight="400">  ·  bei objekte</tspan></text>
+<path d="M566.0,179.0 h11.1 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-11.1 z" fill="#2a78d6"/>
+<text x="589.1" y="189.0" font-size="12" fill="#0b0b0b" font-weight="600">9,9 MB<tspan fill="#898781" font-weight="400">  ·  bei objekte</tspan></text>
 </g>
-<g><title>C#: 33,0 MB bei ausgabe</title>
+<g><title>C#: 33,1 MB bei ausgabe</title>
 <text x="484.0" y="211.0" font-size="12" fill="#0b0b0b">C#</text>
-<path d="M566.0,201.0 h47.0 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-47.0 z" fill="#c3c2b7"/>
-<text x="625.0" y="211.0" font-size="12" fill="#0b0b0b">33,0 MB<tspan fill="#898781" font-weight="400">  ·  bei ausgabe</tspan></text>
+<path d="M566.0,201.0 h46.1 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-46.1 z" fill="#c3c2b7"/>
+<text x="624.1" y="211.0" font-size="12" fill="#0b0b0b">33,1 MB<tspan fill="#898781" font-weight="400">  ·  bei ausgabe</tspan></text>
 </g>
 <g><title>Python: 47,0 MB bei teilchen</title>
 <text x="484.0" y="233.0" font-size="12" fill="#0b0b0b">Python</text>
-<path d="M566.0,223.0 h68.6 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-68.6 z" fill="#c3c2b7"/>
-<text x="646.6" y="233.0" font-size="12" fill="#0b0b0b">47,0 MB<tspan fill="#898781" font-weight="400">  ·  bei teilchen</tspan></text>
+<path d="M566.0,223.0 h67.2 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-67.2 z" fill="#c3c2b7"/>
+<text x="645.2" y="233.0" font-size="12" fill="#0b0b0b">47,0 MB<tspan fill="#898781" font-weight="400">  ·  bei teilchen</tspan></text>
 </g>
-<g><title>JavaScript: 79,2 MB bei ausgabe</title>
+<g><title>JavaScript: 80,1 MB bei ausgabe</title>
 <text x="484.0" y="255.0" font-size="12" fill="#0b0b0b">JavaScript</text>
-<path d="M566.0,245.0 h118.4 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-118.4 z" fill="#c3c2b7"/>
-<text x="696.4" y="255.0" font-size="12" fill="#0b0b0b">79,2 MB<tspan fill="#898781" font-weight="400">  ·  bei ausgabe</tspan></text>
+<path d="M566.0,245.0 h117.3 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-117.3 z" fill="#c3c2b7"/>
+<text x="695.3" y="255.0" font-size="12" fill="#0b0b0b">80,1 MB<tspan fill="#898781" font-weight="400">  ·  bei ausgabe</tspan></text>
 </g>
-<g><title>Java: 129,4 MB bei ausgabe</title>
+<g><title>Java: 132,0 MB bei ausgabe</title>
 <text x="484.0" y="277.0" font-size="12" fill="#0b0b0b">Java</text>
 <path d="M566.0,267.0 h196.0 a4,4 0 0 1 4,4 v4.0 a4,4 0 0 1 -4,4 h-196.0 z" fill="#c3c2b7"/>
-<text x="774.0" y="277.0" font-size="12" fill="#0b0b0b">129,4 MB<tspan fill="#898781" font-weight="400">  ·  bei ausgabe</tspan></text>
+<text x="774.0" y="277.0" font-size="12" fill="#0b0b0b">132,0 MB<tspan fill="#898781" font-weight="400">  ·  bei ausgabe</tspan></text>
 </g>
 <line x1="566.0" y1="128.0" x2="566.0" y2="286.0" stroke="#898781" stroke-width="1"/>
 <text x="28.0" y="316.0" font-size="11.5" fill="#898781">Üblich: der mittlere Wert (Median) über alle 9 Programme. Höchstwert: das Programm, das am meisten braucht.</text>
-<text x="28.0" y="334.0" font-size="11.5" fill="#898781">Gemessen am 28.11.2026 auf: AMD Ryzen 5 8645HS w/ Radeon 760M Graphics.</text>
+<text x="28.0" y="334.0" font-size="11.5" fill="#898781">Gemessen am 29.11.2026 auf: AMD Ryzen 5 8645HS w/ Radeon 760M Graphics.</text>
 </svg>
