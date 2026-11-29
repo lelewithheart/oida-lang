@@ -23,6 +23,20 @@ BRAUCH dateien OIDA
 # Am Anfang sind es 30; 0 heißt: ohne Ende warten.
 FUNKTIAUN netz_wortzeit(sekundn ZOI) VON DRAUSSN "oida_netz_wartezeit" OIDA
 
+# Traut ab jetzt auch dem Zertifikat in dieser Datei (.crt, .pem oder .cer), obwohl es keine
+# bekannte Stelle ausgestellt hat. Gedacht für ein selbst unterschriebenes, etwa das vom eigenen
+# Wirt beim Ausprobieren:
+#     PROBIER netz_trau("wirt.crt") OIDA
+#     PROBIER antwort = hol("https://localhost:8443/") ...
+# Alles andere wird weiter geprüft: Das Zertifikat muss für genau diesen Rechner gelten.
+FUNKTIAUN netz_roh_trau(datei KETTN) GIBT ZRUCK JONA VON DRAUSSN "oida_netz_trauen" OIDA
+
+FUNKTIAUN netz_trau(datei KETTN) GIBT ZRUCK NIX ODA FEHLA
+    WENN NED netz_roh_trau(datei) DAUN
+        GIB ZRUCK FEHLA(datei_fehla()) OIDA
+    PASST SCHO
+PASST SCHO
+
 # ---------------------------------------------------------- HTTP und HTTPS
 
 # Was auf eine Anfrage zurückkommt.

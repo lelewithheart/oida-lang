@@ -14,7 +14,8 @@
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -22,8 +23,73 @@ use super::dateien::{merke_fehler, merke_meldung};
 use super::tabelle::{Geliehen, Tabelle};
 use super::{ListenKopf, TextKopf, bytes, liste_aus_texten, liste_aus_zahlen, neuer_text};
 
-/// Worüber eine Verbindung läuft.
-type Strom = TcpStream;
+/// Worüber eine Verbindung läuft: gewöhnlich, oder verschlüsselt (beim sicheren Wirt).
+enum Strom {
+    Tcp(TcpStream),
+    Tls(Arc<tls::TlsStrom>),
+}
+
+impl Strom {
+    /// Ein zweiter Griff auf dieselbe Verbindung.
+    fn try_clone(&self) -> std::io::Result<Strom> {
+        Ok(match self {
+            Strom::Tcp(strom) => Strom::Tcp(strom.try_clone()?),
+            Strom::Tls(strom) => Strom::Tls(strom.clone()),
+        })
+    }
+
+    fn set_read_timeout(&self, zeit: Option<Duration>) -> std::io::Result<()> {
+        match self {
+            Strom::Tcp(strom) => strom.set_read_timeout(zeit),
+            Strom::Tls(strom) => {
+                strom.wartezeit_lesen(zeit);
+                Ok(())
+            }
+        }
+    }
+
+    fn shutdown(&self, wie: Shutdown) -> std::io::Result<()> {
+        match self {
+            Strom::Tcp(strom) => strom.shutdown(wie),
+            Strom::Tls(strom) => {
+                strom.zumachen(wie);
+                Ok(())
+            }
+        }
+    }
+
+    fn peer_addr(&self) -> std::io::Result<std::net::SocketAddr> {
+        match self {
+            Strom::Tcp(strom) => strom.peer_addr(),
+            Strom::Tls(strom) => strom.gegenueber(),
+        }
+    }
+}
+
+impl Read for Strom {
+    fn read(&mut self, ziel: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Strom::Tcp(strom) => strom.read(ziel),
+            Strom::Tls(strom) => strom.lesen(ziel),
+        }
+    }
+}
+
+impl Write for Strom {
+    fn write(&mut self, daten: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Strom::Tcp(strom) => strom.write(daten),
+            Strom::Tls(strom) => strom.schreiben(daten).map(|()| daten.len()),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Strom::Tcp(strom) => strom.flush(),
+            Strom::Tls(_) => Ok(()),
+        }
+    }
+}
 
 /// Eine offene Verbindung: zum Lesen mit Puffer (für Zeilen), zum Schreiben direkt.
 struct Verbindung {
@@ -46,6 +112,122 @@ struct Antwort {
 static VERBINDUNGEN: Tabelle<Verbindung> = Tabelle::neu(false);
 // Auf einen Horcher dürfen mehrere Threads gleichzeitig warten.
 static HORCHER: Tabelle<Arc<TcpListener>> = Tabelle::neu(false);
+/// Zertifikate mit Schlüssel, die ein Programm eingelesen hat; die Nummer ist die Stelle hier.
+static SICHERHEITEN: Mutex<Vec<Arc<tls::Einstellung>>> = Mutex::new(Vec::new());
+/// Welcher Horcher verschlüsselt redet, und womit.
+static SICHERE_HORCHER: Mutex<BTreeMap<i64, Arc<tls::Einstellung>>> = Mutex::new(BTreeMap::new());
+
+fn sperre<T>(schloss: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    schloss.lock().unwrap_or_else(|vergiftet| vergiftet.into_inner())
+}
+
+/// Zertifikate, denen das Programm beim Holen mit HTTPS zusätzlich traut (`netz_trau`), jedes
+/// in seiner rohen Form (DER).
+static VERTRAUT: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
+
+fn vertraute() -> Vec<Vec<u8>> {
+    sperre(&VERTRAUT).clone()
+}
+
+/// Macht aus Base64 wieder Bytes. Leerraum dazwischen zählt nicht; was kein Base64 ist, gibt `None`.
+fn base64_lesen(text: &str) -> Option<Vec<u8>> {
+    let mut aus = Vec::new();
+    let (mut bits, mut anzahl) = (0u32, 0u32);
+    for zeichen in text.bytes() {
+        let wert = match zeichen {
+            b'A'..=b'Z' => zeichen - b'A',
+            b'a'..=b'z' => zeichen - b'a' + 26,
+            b'0'..=b'9' => zeichen - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' | b' ' | b'\t' | b'\r' | b'\n' => continue,
+            _ => return None,
+        };
+        bits = (bits << 6) | wert as u32;
+        anzahl += 6;
+        if anzahl >= 8 {
+            anzahl -= 8;
+            aus.push((bits >> anzahl) as u8);
+        }
+    }
+    Some(aus)
+}
+
+/// Sieht das aus wie ein Zertifikat in seiner rohen Form (DER)? Das ist eine Folge, die genau
+/// so lang ist wie die Daten und selbst mit einer Folge anfängt. (Eine .pfx-Datei fängt auch mit
+/// einer Folge an, darin steht aber zuerst eine Zahl.)
+fn ist_zertifikat(der: &[u8]) -> bool {
+    const FOLGE: u8 = 0x30;
+    if der.len() < 4 || der[0] != FOLGE {
+        return false;
+    }
+    // Die Länge steht in einem Byte oder, wenn das oberste Bit gesetzt ist, in so vielen danach.
+    let (laenge, kopf) = match der[1] {
+        kurz if kurz < 0x80 => (kurz as usize, 2),
+        lang => {
+            let bytes = (lang & 0x7F) as usize;
+            if bytes == 0 || bytes > 4 || der.len() < 2 + bytes {
+                return false;
+            }
+            (der[2..2 + bytes].iter().fold(0usize, |summe, b| summe << 8 | *b as usize), 2 + bytes)
+        }
+    };
+    der.len() == kopf + laenge && der.get(kopf) == Some(&FOLGE)
+}
+
+/// Die Zertifikate aus einer Datei: als Text (PEM, zwischen BEGIN CERTIFICATE und END
+/// CERTIFICATE) oder roh (DER).
+fn zertifikate_aus(roh: &[u8]) -> Vec<Vec<u8>> {
+    const ANFANG: &str = "-----BEGIN CERTIFICATE-----";
+    let text = String::from_utf8_lossy(roh);
+    if text.contains(ANFANG) {
+        text.split(ANFANG)
+            .skip(1)
+            .filter_map(|stueck| base64_lesen(stueck.split("-----END CERTIFICATE-----").next()?))
+            .filter(|der| ist_zertifikat(der))
+            .collect()
+    } else if ist_zertifikat(roh) {
+        vec![roh.to_vec()]
+    } else {
+        Vec::new()
+    }
+}
+
+/// `netz_trau(datei)`: Dem Zertifikat in dieser Datei wird ab jetzt beim Holen mit HTTPS getraut,
+/// auch wenn es keine bekannte Stelle ausgestellt hat (ein selbst unterschriebenes, zum Beispiel
+/// das vom eigenen Wirt).
+///
+/// # Safety
+/// `datei` muss ein gültiger Text sein.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oida_netz_trauen(datei: *const TextKopf) -> bool {
+    let datei = unsafe { text_von(datei) };
+    let Ok(roh) = std::fs::read(&datei) else {
+        merke_meldung(&format!("Des Zertifikat {datei} find i ned oda kaun's ned lesn."));
+        return false;
+    };
+    let neue = zertifikate_aus(&roh);
+    if neue.is_empty() {
+        merke_meldung(&format!("In {datei} is ka Zertifikat (.crt, .pem oda .cer)."));
+        return false;
+    }
+    let mut vertraut = sperre(&VERTRAUT);
+    for neu in neue {
+        if !vertraut.contains(&neu) {
+            vertraut.push(neu);
+        }
+    }
+    true
+}
+
+/// Am Ende des Programms: Was ein sicherer Wirt beim System abgelegt hat, kommt wieder weg.
+pub(crate) fn aufraeumen() {
+    if let Ok(sicherheiten) = SICHERHEITEN.try_lock() {
+        for sicherheit in sicherheiten.iter() {
+            sicherheit.aufraeumen();
+        }
+    }
+}
 /// Wie lange auf das Netz gewartet wird, in Sekunden (0: ohne Ende).
 static WARTEZEIT: AtomicU64 = AtomicU64::new(30);
 
@@ -117,7 +299,7 @@ fn verbinde(host: &str, port: u16) -> Result<TcpStream, String> {
     Err(letzter)
 }
 
-fn verbindung_ablegen(strom: TcpStream) -> i64 {
+fn verbindung_ablegen(strom: Strom) -> i64 {
     let Ok(lesen) = strom.try_clone() else {
         merke_meldung("De Vabindung losst si ned aufmochn.");
         return -1;
@@ -157,7 +339,7 @@ pub unsafe extern "C" fn oida_netz_verbinden(host: *const TextKopf, port: i64) -
         return -1;
     };
     match verbinde(&host, port) {
-        Ok(strom) => verbindung_ablegen(strom),
+        Ok(strom) => verbindung_ablegen(Strom::Tcp(strom)),
         Err(meldung) => {
             merke_meldung(&meldung);
             -1
@@ -305,7 +487,19 @@ pub extern "C" fn oida_netz_annehmen(nummer: i64) -> i64 {
             let _ = strom.set_read_timeout(wartezeit());
             let _ = strom.set_write_timeout(wartezeit());
             let _ = strom.set_nodelay(true);
-            verbindung_ablegen(strom)
+            // Bei einem sicheren Horcher wird verschlüsselt. Ausgehandelt wird das erst beim
+            // ersten Lesen: Ein Gast, der sich dabei Zeit lässt, hält hier niemanden auf.
+            let sicherheit = sperre(&SICHERE_HORCHER).get(&nummer).cloned();
+            match sicherheit {
+                None => verbindung_ablegen(Strom::Tcp(strom)),
+                Some(sicherheit) => match tls::TlsStrom::neu(strom, sicherheit, wartezeit()) {
+                    Ok(sicher) => verbindung_ablegen(Strom::Tls(Arc::new(sicher))),
+                    Err(fehler) => {
+                        merke_netz(&fehler);
+                        -1
+                    }
+                },
+            }
         }
         None => -1,
     }
@@ -313,7 +507,64 @@ pub extern "C" fn oida_netz_annehmen(nummer: i64) -> i64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn oida_netz_horcher_zu(nummer: i64) {
+    sperre(&SICHERE_HORCHER).remove(&nummer);
     drop(HORCHER.nimm(nummer));
+}
+
+/// Horcht zu einem Horcher dazu auf demselben Port über IPv6 (`::1`, mit `alle` überall). Wer
+/// "localhost" sagt, meint oft zuerst diese Adresse; ist dort niemand, vergehen unter Windows zwei
+/// Sekunden, bis er es über IPv4 versucht. Gibt die Nummer des zweiten Horchers zurück, oder -1:
+/// Dann gibt es hier kein IPv6, oder der Port ist dort schon vergeben.
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_netz_horchen_dazu(nummer: i64, alle: bool) -> i64 {
+    let Some(port) = mit_horcher(nummer, |h| h.local_addr()).map(|adresse| adresse.port()) else { return -1 };
+    let Ok(horcher) = TcpListener::bind((if alle { "::" } else { "::1" }, port)) else { return -1 };
+    let neu = HORCHER.ablegen(Arc::new(horcher));
+    // Redet der erste verschlüsselt, tut es auch der zweite.
+    let sicherheit = sperre(&SICHERE_HORCHER).get(&nummer).cloned();
+    if let Some(sicherheit) = sicherheit {
+        sperre(&SICHERE_HORCHER).insert(neu, sicherheit);
+    }
+    neu
+}
+
+/// Liest ein Zertifikat mit Schlüssel aus einer `.pfx`- oder `.p12`-Datei. Gibt seine Nummer
+/// zurück, oder -1 (dann sagt die Meldung, warum).
+///
+/// # Safety
+/// `datei` und `passwort` müssen gültige Texte sein.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oida_netz_sicherheit_laden(datei: *const TextKopf, passwort: *const TextKopf) -> i64 {
+    let (datei, passwort) = unsafe { (text_von(datei), text_von(passwort)) };
+    match tls::Einstellung::laden(&datei, &passwort) {
+        Ok(sicherheit) => {
+            let mut alle = sperre(&SICHERHEITEN);
+            alle.push(sicherheit);
+            alle.len() as i64 - 1
+        }
+        Err(meldung) => {
+            merke_meldung(&meldung);
+            -1
+        }
+    }
+}
+
+/// Wie [`oida_netz_horchen`], aber wer sich hier verbindet, redet verschlüsselt (mit dem
+/// Zertifikat unter dieser Nummer). Eine Nummer unter 0 heißt: ein gewöhnlicher Horcher.
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_netz_horchen_sicher(port: i64, alle: bool, sicherheit: i64) -> i64 {
+    if sicherheit < 0 {
+        return oida_netz_horchen(port, alle);
+    }
+    let Some(sicherheit) = sperre(&SICHERHEITEN).get(sicherheit as usize).cloned() else {
+        merke_meldung("Des Zertifikat gibt's ned.");
+        return -1;
+    };
+    let nummer = oida_netz_horchen(port, alle);
+    if nummer >= 0 {
+        sperre(&SICHERE_HORCHER).insert(nummer, sicherheit);
+    }
+    nummer
 }
 
 // --------------------------------------------------------------------- HTTP
@@ -424,6 +675,7 @@ fn anfrage(methode: &str, adresse: &str, koepfe: &[String], inhalt: &[u8]) -> Re
 
 /// Die Meldungen, die auf allen Systemen gleich lauten sollen.
 mod sockn;
+mod tls;
 mod wirt;
 
 mod meldung {
@@ -556,7 +808,13 @@ mod windows {
         query_data_available: unsafe extern "system" fn(Griff, *mut u32) -> i32,
         read_data: unsafe extern "system" fn(Griff, *mut c_void, u32, *mut u32) -> i32,
         close_handle: unsafe extern "system" fn(Griff) -> i32,
+        set_option: unsafe extern "system" fn(Griff, u32, *const c_void, u32) -> i32,
+        query_option: unsafe extern "system" fn(Griff, u32, *mut c_void, *mut u32) -> i32,
+        set_status_callback: unsafe extern "system" fn(Griff, Option<Rueckruf>, u32, usize) -> *mut c_void,
     }
+
+    /// So ruft WinHTTP zurück: Auftrag, mitgegebener Wert, was gerade geschieht, Angaben dazu.
+    type Rueckruf = unsafe extern "system" fn(Griff, usize, u32, *mut c_void, u32);
 
     // Die Zeiger zeigen auf Code in winhttp.dll, der bis zum Ende des Programms geladen bleibt.
     unsafe impl Sync for Winhttp {}
@@ -586,6 +844,9 @@ mod windows {
                     "WinHttpQueryDataAvailable",
                     "WinHttpReadData",
                     "WinHttpCloseHandle",
+                    "WinHttpSetOption",
+                    "WinHttpQueryOption",
+                    "WinHttpSetStatusCallback",
                 ];
                 let z: Vec<Griff> = namen.iter().map(|name| GetProcAddress(dll, format!("{name}\0").as_ptr())).collect();
                 // Erst wenn alle da sind, werden aus den Zeigern Funktionen.
@@ -604,6 +865,9 @@ mod windows {
                     query_data_available: std::mem::transmute(z[8]),
                     read_data: std::mem::transmute(z[9]),
                     close_handle: std::mem::transmute(z[10]),
+                    set_option: std::mem::transmute(z[11]),
+                    query_option: std::mem::transmute(z[12]),
+                    set_status_callback: std::mem::transmute(z[13]),
                 })
             })
             .as_ref()
@@ -630,10 +894,77 @@ mod windows {
     const WINHTTP_QUERY_RAW_HEADERS_CRLF: u32 = 22;
     const WINHTTP_QUERY_FLAG_NUMBER: u32 = 0x2000_0000;
 
+    const WINHTTP_OPTION_SECURITY_FLAGS: u32 = 31;
+    const WINHTTP_OPTION_SERVER_CERT_CONTEXT: u32 = 78;
+    const SECURITY_FLAG_IGNORE_UNKNOWN_CA: u32 = 0x100;
+    const WINHTTP_CALLBACK_STATUS_SENDING_REQUEST: u32 = 0x10;
+    /// ERROR_WINHTTP_SECURE_FAILURE: Am Zertifikat der anderen Seite stimmt etwas nicht.
+    const KEIN_VERTRAUEN: u32 = 12175;
+
+    thread_local! {
+        /// Die Nummer des letzten Fehlers von WinHTTP in diesem Thread.
+        static LETZTER: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Der Anfang eines `CERT_CONTEXT` (wincrypt.h): das Zertifikat in seiner rohen Form.
+    #[repr(C)]
+    struct Zertifikat {
+        art: u32,
+        daten: *const u8,
+        groesse: u32,
+    }
+
+    /// Was der Rückruf vor dem Absenden braucht, um das Zertifikat der anderen Seite zu prüfen.
+    struct Pruefer<'a> {
+        w: &'static Winhttp,
+        vertraut: &'a [Vec<u8>],
+        /// `CertFreeCertificateContext` aus crypt32.dll.
+        freigeben: Option<unsafe extern "system" fn(*const Zertifikat) -> i32>,
+        /// Der Rückruf hat den Auftrag zugemacht: Das Zertifikat ist keines von den vertrauten.
+        zu: std::cell::Cell<bool>,
+    }
+
+    /// Läuft, wenn die Verbindung steht und noch nichts abgeschickt ist: Zeigt die andere Seite
+    /// keines der Zertifikate, denen das Programm traut, wird der Auftrag zugemacht. So geht an
+    /// eine fremde Seite kein Byte der Anfrage.
+    unsafe extern "system" fn vor_dem_schicken(auftrag: Griff, zusatz: usize, art: u32, _angabe: *mut c_void, _laenge: u32) {
+        if art != WINHTTP_CALLBACK_STATUS_SENDING_REQUEST || zusatz == 0 {
+            return;
+        }
+        unsafe {
+            let pruefer = &*(zusatz as *const Pruefer);
+            let mut zertifikat: *const Zertifikat = std::ptr::null();
+            let mut groesse = std::mem::size_of::<usize>() as u32;
+            let bekommen = (pruefer.w.query_option)(
+                auftrag,
+                WINHTTP_OPTION_SERVER_CERT_CONTEXT,
+                (&raw mut zertifikat).cast(),
+                &mut groesse,
+            );
+            let mut passt = false;
+            if bekommen != 0 && !zertifikat.is_null() {
+                let z = &*zertifikat;
+                if !z.daten.is_null() {
+                    let roh = std::slice::from_raw_parts(z.daten, z.groesse as usize);
+                    passt = pruefer.vertraut.iter().any(|v| v.as_slice() == roh);
+                }
+                if let Some(freigeben) = pruefer.freigeben {
+                    freigeben(zertifikat);
+                }
+            }
+            if !passt {
+                pruefer.zu.set(true);
+                (pruefer.w.close_handle)(auftrag);
+            }
+        }
+    }
+
     /// Was der letzte Fehler von WinHTTP bedeutet (die Nummern stehen in winhttp.h ab 12000).
     fn fehler(adresse: &Adresse) -> String {
         let host = adresse.host.as_str();
-        match unsafe { GetLastError() } {
+        let nummer = unsafe { GetLastError() };
+        LETZTER.with(|l| l.set(nummer));
+        match nummer {
             12002 => meldung::stumm(host),
             12007 => meldung::unbekannt(host),
             12029 => format!("{host} nimmt auf Port {} kane Vabindungen au.", adresse.port),
@@ -645,6 +976,37 @@ mod windows {
     }
 
     pub fn anfrage(methode: &str, adresse: &Adresse, koepfe: &[(String, String)], inhalt: &[u8]) -> Result<Antwort, String> {
+        /// Rechner (mit Port), bei denen Windows dem Zertifikat nicht traut, das Programm aber
+        /// schon: Dort wird gleich mit dem eigenen Vertrauen angefragt.
+        static EIGENES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+        let wo = format!("{}:{}", adresse.host, adresse.port);
+        let bekannt = super::sperre(&EIGENES).contains(&wo);
+        if !bekannt {
+            LETZTER.with(|l| l.set(0));
+            let erster = einmal(methode, adresse, koepfe, inhalt, &[]);
+            if erster.is_ok() || LETZTER.with(|l| l.get()) != KEIN_VERTRAUEN {
+                return erster;
+            }
+            // Windows traut dem Zertifikat nicht. Traut ihm das Programm selbst (netz_trau)? Dann
+            // noch einmal, und diesmal wird vor dem Absenden nachgesehen, ob es genau dieses ist.
+            if super::vertraute().is_empty() {
+                return erster;
+            }
+        }
+        let antwort = einmal(methode, adresse, koepfe, inhalt, &super::vertraute());
+        if antwort.is_ok() && !bekannt {
+            super::sperre(&EIGENES).push(wo);
+        }
+        antwort
+    }
+
+    fn einmal(
+        methode: &str,
+        adresse: &Adresse,
+        koepfe: &[(String, String)],
+        inhalt: &[u8],
+        vertraut: &[Vec<u8>],
+    ) -> Result<Antwort, String> {
         let w = winhttp()?;
         let host = adresse.host.as_str();
         let pruef = |griff: Griff| if griff.is_null() { Err(fehler(adresse)) } else { Ok(Offen(w, griff)) };
@@ -685,8 +1047,35 @@ mod windows {
             let laenge = u32::try_from(inhalt.len()).map_err(|_| "Der Inhalt is z'groß zum Schickn (üba 4 GB).".to_string())?;
             // Ohne Inhalt will WinHTTP hier ausdrücklich nichts (null) sehen.
             let daten = if inhalt.is_empty() { std::ptr::null() } else { inhalt.as_ptr().cast() };
-            klappt((w.send_request)(auftrag.1, std::ptr::null(), 0, daten, laenge, laenge, 0))?;
+            let pruefer = Pruefer {
+                w,
+                vertraut,
+                freigeben: {
+                    let crypt = LoadLibraryW(breit("crypt32.dll").as_ptr());
+                    let zeiger = if crypt.is_null() { std::ptr::null_mut() } else { GetProcAddress(crypt, c"CertFreeCertificateContext".as_ptr().cast()) };
+                    if zeiger.is_null() { None } else { Some(std::mem::transmute::<Griff, unsafe extern "system" fn(*const Zertifikat) -> i32>(zeiger)) }
+                },
+                zu: std::cell::Cell::new(false),
+            };
+            let mut zusatz = 0usize;
+            if !vertraut.is_empty() && adresse.sicher {
+                let schalter = SECURITY_FLAG_IGNORE_UNKNOWN_CA;
+                klappt((w.set_option)(auftrag.1, WINHTTP_OPTION_SECURITY_FLAGS, (&raw const schalter).cast(), 4))?;
+                (w.set_status_callback)(auftrag.1, Some(vor_dem_schicken), WINHTTP_CALLBACK_STATUS_SENDING_REQUEST, 0);
+                zusatz = &raw const pruefer as usize;
+            }
+            let geschickt = (w.send_request)(auftrag.1, std::ptr::null(), 0, daten, laenge, laenge, zusatz);
+            if pruefer.zu.get() {
+                // Der Rückruf hat den Auftrag schon zugemacht.
+                std::mem::forget(auftrag);
+                return Err(meldung::zertifikat(host, ""));
+            }
+            klappt(geschickt)?;
             klappt((w.receive_response)(auftrag.1, std::ptr::null_mut()))?;
+            if pruefer.zu.get() {
+                std::mem::forget(auftrag);
+                return Err(meldung::zertifikat(host, ""));
+            }
 
             let (mut code, mut groesse) = (0u32, 4u32);
             klappt((w.query_headers)(
@@ -955,6 +1344,12 @@ mod eigen {
             verify_cert_error_string: unsafe extern "C" fn(c_long) -> *const c_char,
             err_clear_error: unsafe extern "C" fn(),
             err_get_error: unsafe extern "C" fn() -> c_ulong,
+            get0_param: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
+            param_set1_ip_asc: unsafe extern "C" fn(*mut c_void, *const c_char) -> c_int,
+            ctx_get_cert_store: unsafe extern "C" fn(*const c_void) -> *mut c_void,
+            d2i_x509: unsafe extern "C" fn(*mut *mut c_void, *mut *const u8, c_long) -> *mut c_void,
+            store_add_cert: unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int,
+            x509_free: unsafe extern "C" fn(*mut c_void),
         }
 
         unsafe impl Sync for Openssl {}
@@ -999,6 +1394,12 @@ mod eigen {
                         (crypto, "X509_verify_cert_error_string"),
                         (crypto, "ERR_clear_error"),
                         (crypto, "ERR_get_error"),
+                        (ssl, "SSL_CTX_get_cert_store"),
+                        (crypto, "d2i_X509"),
+                        (crypto, "X509_STORE_add_cert"),
+                        (crypto, "X509_free"),
+                        (ssl, "SSL_get0_param"),
+                        (crypto, "X509_VERIFY_PARAM_set1_ip_asc"),
                     ];
                     let z: Vec<*mut c_void> =
                         namen.iter().map(|(bibliothek, name)| dlsym(*bibliothek, CString::new(*name).unwrap().as_ptr())).collect();
@@ -1027,6 +1428,12 @@ mod eigen {
                         verify_cert_error_string: std::mem::transmute(z[17]),
                         err_clear_error: std::mem::transmute(z[18]),
                         err_get_error: std::mem::transmute(z[19]),
+                        ctx_get_cert_store: std::mem::transmute(z[20]),
+                        d2i_x509: std::mem::transmute(z[21]),
+                        store_add_cert: std::mem::transmute(z[22]),
+                        x509_free: std::mem::transmute(z[23]),
+                        get0_param: std::mem::transmute(z[24]),
+                        param_set1_ip_asc: std::mem::transmute(z[25]),
                     })
                 })
                 .as_ref()
@@ -1058,6 +1465,16 @@ mod eigen {
                         return Err(kaputt());
                     }
                     (o.ctx_set_default_verify_paths)(ctx);
+                    // Dazu kommt, wem das Programm selbst traut (netz_trau).
+                    for roh in super::super::vertraute() {
+                        let mut anfang = roh.as_ptr();
+                        let zertifikat = (o.d2i_x509)(std::ptr::null_mut(), &mut anfang, roh.len() as c_long);
+                        if !zertifikat.is_null() {
+                            (o.store_add_cert)((o.ctx_get_cert_store)(ctx), zertifikat);
+                            (o.x509_free)(zertifikat);
+                        }
+                    }
+                    (o.err_clear_error)();
                     (o.ctx_set_verify)(ctx, SSL_VERIFY_PEER, std::ptr::null());
                     // Älteres als TLS 1.2 gilt nicht mehr als sicher.
                     (o.ctx_ctrl)(ctx, SSL_CTRL_SET_MIN_PROTO_VERSION, TLS1_2_VERSION, std::ptr::null_mut());
@@ -1068,11 +1485,17 @@ mod eigen {
                     }
                     let sicher = Sicher { o, ctx, ssl, _strom: strom };
                     // Der anderen Seite sagen, welcher Rechner gemeint ist (bei einer Adresse aus Zahlen nicht).
-                    if host.parse::<std::net::IpAddr>().is_err() {
+                    let aus_zahlen = host.parse::<std::net::IpAddr>().is_ok();
+                    if !aus_zahlen {
                         (o.ctrl)(ssl, SSL_CTRL_SET_TLSEXT_HOSTNAME, 0, name.as_ptr() as *mut c_void);
                     }
-                    // Das Zertifikat muss für genau diesen Namen gelten.
-                    if (o.set1_host)(ssl, name.as_ptr()) != 1 || (o.set_fd)(ssl, sicher._strom.as_raw_fd()) != 1 {
+                    // Das Zertifikat muss für genau diesen Namen gelten (oder für genau diese Adresse).
+                    let gesetzt = if aus_zahlen {
+                        (o.param_set1_ip_asc)((o.get0_param)(ssl), name.as_ptr())
+                    } else {
+                        (o.set1_host)(ssl, name.as_ptr())
+                    };
+                    if gesetzt != 1 || (o.set_fd)(ssl, sicher._strom.as_raw_fd()) != 1 {
                         return Err(kaputt());
                     }
                     (o.err_clear_error)();

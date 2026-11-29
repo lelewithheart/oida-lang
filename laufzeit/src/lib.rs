@@ -1123,6 +1123,7 @@ pub extern "C" fn oida_ende() {
     nebnbei::toepfe_leeren();
     kreis::sammeln();
     leeren();
+    netz::aufraeumen();
     // Dateien, die noch zum Schreiben offen sind, bekommen ihren Rest.
     dateien::alles_zu();
     if pruefen() {
@@ -1261,6 +1262,7 @@ fn abbruch(zeile: i64, meldung: &str) -> ! {
     leeren();
     eprintln!("Heast! Zeile {zeile}: {meldung}");
     oida_debug_abbruch();
+    netz::aufraeumen();
     std::process::exit(1);
 }
 
@@ -1269,6 +1271,7 @@ fn abbruch_ohne_zeile(meldung: &str) -> ! {
     leeren();
     eprintln!("Heast! {meldung}");
     oida_debug_abbruch();
+    netz::aufraeumen();
     std::process::exit(1);
 }
 

@@ -760,6 +760,39 @@ fn http_roh(port: u16, anfrage: &str) -> String {
 }
 
 #[test]
+fn wirt_redet_sicher() {
+    // HTTPS: Der Wirt zeigt ein Zertifikat (selbst unterschrieben, nur für diesen Test), der Kunde
+    // im selben Programm traut ihm erst, wenn man es ihm sagt. Unter Windows verschlüsselt
+    // SChannel, sonst OpenSSL.
+    let arbeit = arbeitsordner("sicha");
+    let werkzeug = tests().join("werkzeug");
+    for datei in ["probe.pfx", "probe.crt", "aundas.crt"] {
+        fs::copy(werkzeug.join(datei), arbeit.join(datei)).unwrap();
+    }
+    let quelle = werkzeug.join("sicha.oida");
+    let exe = arbeit.join("sicha.exe");
+    uebersetze(&quelle, &exe, &[]);
+    let mut lauf =
+        befehl(&exe, None).env("OIDA_TEXTE_PRUEFEN", "1").stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    // Redet der Wirt nicht verschlüsselt, kann ihn sein Kunde nicht beenden: Dann soll der Test
+    // scheitern und nicht ewig warten.
+    let bis = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while lauf.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > bis {
+            let _ = lauf.kill();
+            let _ = lauf.wait();
+            panic!("der sichere Wirt hört nicht auf");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let lauf = lauf.wait_with_output().unwrap();
+    assert_eq!(text(&lauf.stdout), lies(&quelle.with_extension("erwartet")));
+    assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig
+");
+    assert_eq!(lauf.status.code(), Some(0));
+}
+
+#[test]
 fn wirt_hat_sockn() {
     // WebSockets: Der Wirt (ein OIDA-Programm) führt eine Plauderstube, die Gäste sind hier von
     // Hand gebaut. Geprüft wird, was bei den Gästen ankommt und was der Wirt dabei ausgibt.

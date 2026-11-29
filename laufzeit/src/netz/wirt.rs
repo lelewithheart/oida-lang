@@ -7,11 +7,35 @@
 
 use std::io::{BufRead, Read, Write};
 use std::net::Shutdown;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
-use super::{VERBINDUNGEN, mit_verbindung, text_von};
+use super::{VERBINDUNGEN, mit_verbindung, text_von, wartezeit};
 use crate::dateien::merke_fehler;
 use crate::{ListenKopf, TextKopf, bytes, neuer_text};
+
+/// Der Wirt hört auf: Wer noch auf eine Anfrage wartet, soll es lassen.
+static SCHLUSS: AtomicBool = AtomicBool::new(false);
+
+/// So lange wartet ein Leser am Stück, bevor er nachsieht, ob der Wirt noch bedient.
+const STUECK: Duration = Duration::from_millis(200);
+
+/// `bedien()` fängt an (`false`) oder hört auf (`true`). Beim Aufhören geben alle auf, die gerade
+/// auf den Rest einer Anfrage warten: Sonst hielte ein Gast, der sich verbindet und schweigt, den
+/// Schluss so lange auf, wie die Wartezeit dauert.
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_netz_wirt_schluss(jo: bool) {
+    SCHLUSS.store(jo, Ordering::SeqCst);
+}
+
+/// Beim Lesen ist die Zeit für ein Stück um. Weiter warten, wenn der Wirt noch bedient und die
+/// ganze Wartezeit (`bis`) noch nicht vorbei ist.
+fn weiter_warten(fehler: &std::io::Error, bis: Option<Instant>) -> bool {
+    use std::io::ErrorKind::*;
+    matches!(fehler.kind(), WouldBlock | TimedOut | Interrupted)
+        && !SCHLUSS.load(Ordering::SeqCst)
+        && bis.is_none_or(|bis| Instant::now() < bis)
+}
 
 /// Die nächste Zeile ohne ihr Ende, wenn sie höchstens `hoechstens` Bytes hat. Ist sie länger,
 /// kommt ein Text zurück, der nur aus einem Zeilenende besteht (das kann eine Zeile nie sein).
@@ -20,10 +44,20 @@ use crate::{ListenKopf, TextKopf, bytes, neuer_text};
 pub extern "C" fn oida_netz_zeile_bis(nummer: i64, hoechstens: i64) -> *mut TextKopf {
     let grenze = hoechstens.clamp(1, 1 << 24) as usize;
     let zeile = mit_verbindung(nummer, |v| {
+        let bis = wartezeit().map(|zeit| Instant::now() + zeit);
+        // (Die Wartezeit gehört unter Windows zum einzelnen Griff: Sie muss an dem stehen, der liest.)
+        let _ = v.lesen.get_ref().set_read_timeout(Some(STUECK));
         let mut zeile = Vec::new();
         // Zwei Bytes mehr: für das Zeilenende.
-        (&mut v.lesen).take(grenze as u64 + 2).read_until(b'\n', &mut zeile)?;
-        Ok(zeile)
+        let mut begrenzt = (&mut v.lesen).take(grenze as u64 + 2);
+        loop {
+            // Was vor einer Pause schon gelesen war, steht in `zeile` und bleibt dort.
+            match begrenzt.read_until(b'\n', &mut zeile) {
+                Ok(_) => return Ok(zeile),
+                Err(fehler) if weiter_warten(&fehler, bis) => {}
+                Err(fehler) => return Err(fehler),
+            }
+        }
     });
     let Some(mut zeile) = zeile.filter(|z| !z.is_empty()) else { return std::ptr::null_mut() };
     if zeile.last() == Some(&b'\n') {
@@ -43,8 +77,18 @@ pub extern "C" fn oida_netz_zeile_bis(nummer: i64, hoechstens: i64) -> *mut Text
 pub extern "C" fn oida_netz_text_genau(nummer: i64, anzahl: i64) -> *mut TextKopf {
     let anzahl = anzahl.clamp(0, 1 << 30) as usize;
     let gelesen = mit_verbindung(nummer, |v| {
+        let bis = wartezeit().map(|zeit| Instant::now() + zeit);
+        let _ = v.lesen.get_ref().set_read_timeout(Some(STUECK));
         let mut puffer = vec![0u8; anzahl];
-        v.lesen.read_exact(&mut puffer)?;
+        let mut da = 0;
+        while da < anzahl {
+            match v.lesen.read(&mut puffer[da..]) {
+                Ok(0) => return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof)),
+                Ok(dazu) => da += dazu,
+                Err(fehler) if weiter_warten(&fehler, bis) => {}
+                Err(fehler) => return Err(fehler),
+            }
+        }
         Ok(puffer)
     });
     match gelesen {

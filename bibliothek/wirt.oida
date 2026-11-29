@@ -33,7 +33,11 @@ FUNKTIAUN wirt_roh_genau(numma ZOI, wia_vü ZOI) GIBT ZRUCK VIELLEICHT KETTN VON
 FUNKTIAUN wirt_roh_antwort(numma ZOI, code ZOI, köpf LISTN VON KETTN, inhalt KETTN, nur_kopf JONA) GIBT ZRUCK JONA VON DRAUSSN "oida_netz_http_antwort" OIDA
 FUNKTIAUN wirt_roh_datei(numma ZOI, code ZOI, köpf LISTN VON KETTN, pfad KETTN, nur_kopf JONA) GIBT ZRUCK JONA VON DRAUSSN "oida_netz_http_datei" OIDA
 FUNKTIAUN wirt_roh_zua(numma ZOI) VON DRAUSSN "oida_netz_http_zu" OIDA
+FUNKTIAUN wirt_roh_schluss(jo JONA) VON DRAUSSN "oida_netz_wirt_schluss" OIDA
 FUNKTIAUN wirt_roh_auspockn(inhalt KETTN, plus JONA) GIBT ZRUCK KETTN VON DRAUSSN "oida_netz_url_auspacken" OIDA
+FUNKTIAUN wirt_roh_sicha_lodn(datei KETTN, passwort KETTN) GIBT ZRUCK ZOI VON DRAUSSN "oida_netz_sicherheit_laden" OIDA
+FUNKTIAUN wirt_roh_horchn(port ZOI, olle JONA, sichaheit ZOI) GIBT ZRUCK ZOI VON DRAUSSN "oida_netz_horchen_sicher" OIDA
+FUNKTIAUN wirt_roh_horchn_dazua(numma ZOI, olle JONA) GIBT ZRUCK ZOI VON DRAUSSN "oida_netz_horchen_dazu" OIDA
 FUNKTIAUN wirt_roh_sockn_auf(numma ZOI, schlüssl KETTN) GIBT ZRUCK JONA VON DRAUSSN "oida_netz_sockn_auf" OIDA
 FUNKTIAUN wirt_roh_sockn_lies(numma ZOI, höchstns ZOI) GIBT ZRUCK VIELLEICHT KETTN VON DRAUSSN "oida_netz_sockn_lesen" OIDA
 FUNKTIAUN wirt_roh_sockn_weg(numma ZOI) VON DRAUSSN "oida_netz_sockn_weg" OIDA
@@ -491,7 +495,11 @@ KLASSE Wirt
     GHEIM ordna_weg LISTN VON KETTN = []
     GHEIM ordna_wo LISTN VON KETTN = []
     GHEIM horcha ZOI = -1
+    # Derselbe Port über IPv6 (wer "localhost" sagt, kommt oft dort an), wenn es das hier gibt.
+    GHEIM horcha6 ZOI = -1
     GHEIM aus JONA = FOISCH
+    # Das Zertifikat, wenn der Wirt verschlüsselt redet (sonst -1).
+    GHEIM sichaheit ZOI = -1
     GHEIM sockn_wege LISTN VON WirtSockn = []
     # Die Gäste am Sockn: womit jeder gekommen ist, und zu welchem Weg er gehört.
     GHEIM sockn_gäst VAZEICHNIS VON ZOI UND Anfrog = VAZEICHNIS VON ZOI UND Anfrog()
@@ -542,25 +550,44 @@ KLASSE Wirt
         HAU EINE(MEI.ordna_wo, ordna) OIDA
     PASST SCHO
 
+    # Macht aus dem Wirt einen sicheren: Ab jetzt redet er verschlüsselt (HTTPS, und am Sockn wss).
+    # Dazu braucht er ein Zertifikat samt Schlüssel, als .pfx- oder .p12-Datei, und ihr Passwort.
+    # Gerufen wird das vor horch() oder sperr_auf():
+    #     PROBIER w.sicha("wirt.pfx", "gheim") OIDA
+    FUNKTIAUN sicha(zertifikat KETTN, passwort KETTN) GIBT ZRUCK NIX ODA FEHLA
+        SOG AU numma = wirt_roh_sicha_lodn(zertifikat, passwort) OIDA
+        WENN numma < 0 DAUN
+            GIB ZRUCK FEHLA(datei_fehla()) OIDA
+        PASST SCHO
+        MEI.sichaheit = numma OIDA
+    PASST SCHO
+
+    # Redet der Wirt verschlüsselt?
+    FUNKTIAUN is_sicha() GIBT ZRUCK JONA
+        GIB ZRUCK MEI.sichaheit >= 0 OIDA
+    PASST SCHO
+
     # Macht den Port auf, erreichbar nur von diesem Rechner aus. Gibt zurück, welcher es ist
     # (mit 0 nimmt man irgendeinen freien). Bedient wird dann mit bedien().
     FUNKTIAUN sperr_auf(port ZOI) GIBT ZRUCK ZOI ODA FEHLA
-        SOG AU numma = netz_roh_horchn(port, FOISCH) OIDA
+        SOG AU numma = wirt_roh_horchn(port, FOISCH, MEI.sichaheit) OIDA
         WENN numma < 0 DAUN
             GIB ZRUCK FEHLA("Port " + KETTN(port) + ": " + datei_fehla()) OIDA
         PASST SCHO
         MEI.horcha = numma OIDA
+        MEI.horcha6 = wirt_roh_horchn_dazua(numma, FOISCH) OIDA
         GIB ZRUCK netz_roh_horcha_port(numma) OIDA
     PASST SCHO
 
     # Wie sperr_auf, aber erreichbar auch von anderen Rechnern im Netz. Das will überlegt sein:
     # Wer hier horcht, lässt andere herein.
     FUNKTIAUN sperr_auf_fia_olle(port ZOI) GIBT ZRUCK ZOI ODA FEHLA
-        SOG AU numma = netz_roh_horchn(port, WOAHR) OIDA
+        SOG AU numma = wirt_roh_horchn(port, WOAHR, MEI.sichaheit) OIDA
         WENN numma < 0 DAUN
             GIB ZRUCK FEHLA("Port " + KETTN(port) + ": " + datei_fehla()) OIDA
         PASST SCHO
         MEI.horcha = numma OIDA
+        MEI.horcha6 = wirt_roh_horchn_dazua(numma, WOAHR) OIDA
         GIB ZRUCK netz_roh_horcha_port(numma) OIDA
     PASST SCHO
 
@@ -640,12 +667,16 @@ KLASSE Wirt
             GIB ZRUCK OIDA
         PASST SCHO
         MEI.aus = FOISCH OIDA
+        wirt_roh_schluss(FOISCH) OIDA
         SOG AU port = netz_roh_horcha_port(MEI.horcha) OIDA
         SOG AU neiche = neicha_kanal VON ZOI() OIDA
         SOG AU anfrogn = neicha_kanal VON Anfrog() OIDA
         SOG AU sendungen = neicha_kanal VON Sendung() OIDA
         SOG AU schluss = neicha_topf(FOISCH) OIDA
-        SOG AU tiasteha = NEBNBEI wirt_tiasteha(MEI.horcha, neiche, schluss) OIDA
+        SOG AU tiasteha LISTN VON Aufgab VON ZOI = [NEBNBEI wirt_tiasteha(MEI.horcha, neiche, schluss)] OIDA
+        WENN MEI.horcha6 >= 0 DAUN
+            HAU EINE(tiasteha, NEBNBEI wirt_tiasteha(MEI.horcha6, neiche, schluss)) OIDA
+        PASST SCHO
         SOG AU leit LISTN VON Aufgab VON ZOI = [] OIDA
         SOG AU wia_vü = GRÖSSTA(MEI.oabeita, 1) OIDA
         FIA i VON 1 BIS wia_vü TUA
@@ -734,15 +765,26 @@ KLASSE Wirt
         MEI.sockn_gäst = VAZEICHNIS VON ZOI UND Anfrog() OIDA
         MEI.sockn_wo = VAZEICHNIS VON ZOI UND ZOI() OIDA
 
-        # Dann der Türsteher (eine eigene Verbindung weckt ihn auf), dann die Leser,
+        # Dann die Türsteher (eine eigene Verbindung weckt jeden auf), dann die Leser,
         # dann, wer noch gewartet hat, dann die Schicker.
         leg_eine(schluss, WOAHR) OIDA
         SOG AU wecka = netz_roh_vabindn("127.0.0.1", port) OIDA
-        SOG AU aungnumma = WOAT AUF tiasteha OIDA
+        SOG AU wecka6 = -1 OIDA
+        WENN MEI.horcha6 >= 0 DAUN
+            wecka6 = netz_roh_vabindn("::1", port) OIDA
+        PASST SCHO
+        FIA JEDE ana IN tiasteha TUA
+            SOG AU aungnumma = WOAT AUF ana OIDA
+        PASST SCHO
         WENN wecka >= 0 DAUN
             netz_roh_zua(wecka) OIDA
         PASST SCHO
+        WENN wecka6 >= 0 DAUN
+            netz_roh_zua(wecka6) OIDA
+        PASST SCHO
         moch_zua(neiche) OIDA
+        # Wer noch auf den Rest einer Anfrage wartet, gibt jetzt auf.
+        wirt_roh_schluss(WOAHR) OIDA
         SOG AU i = 0 OIDA
         SOLONG i < LÄNGN(leit) TUA
             SOG AU glesn = WOAT AUF leit[i] OIDA
@@ -767,5 +809,9 @@ KLASSE Wirt
         PASST SCHO
         netz_roh_horcha_zua(MEI.horcha) OIDA
         MEI.horcha = -1 OIDA
+        WENN MEI.horcha6 >= 0 DAUN
+            netz_roh_horcha_zua(MEI.horcha6) OIDA
+            MEI.horcha6 = -1 OIDA
+        PASST SCHO
     PASST SCHO
 PASST SCHO

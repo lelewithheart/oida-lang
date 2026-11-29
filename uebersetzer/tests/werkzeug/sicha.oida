@@ -1,0 +1,92 @@
+# Ein sicherer Wirt (HTTPS) und sein Kunde in einem Programm. Das Zertifikat ist selbst
+# unterschrieben und nur für diesen Test da: Der Kunde traut ihm erst, wenn man es ihm sagt.
+BRAUCH wirt OIDA
+
+# Eine Anfrage; zurück kommt, was man davon sehen will, als eine Zeile.
+FUNKTIAUN frog(oat KETTN, adress KETTN, inhalt KETTN) GIBT ZRUCK KETTN
+    PROBIER antwort = aufrog(oat, adress, [], inhalt)
+        WENN LÄNGN(antwort.inhalt) > 60 DAUN
+            GIB ZRUCK $"{antwort.code} {LÄNGN(antwort.inhalt)} Zeichn, hintn: {STICKL(antwort.inhalt, LÄNGN(antwort.inhalt) - 8)}" OIDA
+        PASST SCHO
+        GIB ZRUCK $"{antwort.code} {antwort.inhalt}" OIDA
+    WONNS SCHIEFGEHT f
+        # Warum genau, sagt jedes System in eigenen Worten dazu (in Klammern): Das bleibt hier weg.
+        SOG AU klamma = SUACH(f.meldung, " (") OIDA
+        WENN klamma >= 0 DAUN
+            GIB ZRUCK STICKL(f.meldung, 0, klamma) + "." OIDA
+        PASST SCHO
+        GIB ZRUCK f.meldung OIDA
+    PASST SCHO
+PASST SCHO
+
+FUNKTIAUN trau(datei KETTN) GIBT ZRUCK KETTN
+    PROBIER netz_trau(datei)
+        GIB ZRUCK "trau jetzt: " + datei OIDA
+    WONNS SCHIEFGEHT f
+        GIB ZRUCK f.meldung OIDA
+    PASST SCHO
+PASST SCHO
+
+FUNKTIAUN kunde(port ZOI) GIBT ZRUCK LISTN VON KETTN
+    SOG AU do = "https://localhost:" + KETTN(port) OIDA
+    SOG AU z LISTN VON KETTN = [] OIDA
+    # Einem selbst unterschriebenen Zertifikat traut niemand von selbst.
+    HAU EINE(z, frog("GET", do + "/", "")) OIDA
+    # Was kein Zertifikat ist, lässt sich nicht eintragen; ein anderes Zertifikat hilft nicht.
+    HAU EINE(z, trau("gibtsned.crt")) OIDA
+    HAU EINE(z, trau("probe.pfx")) OIDA
+    HAU EINE(z, trau("aundas.crt")) OIDA
+    HAU EINE(z, frog("GET", do + "/", "")) OIDA
+    # Dem richtigen schon.
+    HAU EINE(z, trau("probe.crt")) OIDA
+    HAU EINE(z, frog("GET", do + "/", "")) OIDA
+    HAU EINE(z, frog("GET", do + "/griaß/" + url_eipockn("Grüß di"), "")) OIDA
+    # Mehr, als in ein verschlüsseltes Stück passt, in beide Richtungen.
+    SOG AU vü = "Servas! " OIDA
+    SOLONG LÄNGN(vü) < 60000 TUA
+        vü += vü OIDA
+    PASST SCHO
+    HAU EINE(z, frog("POST", do + "/echo", vü + "Schluss.")) OIDA
+    # Wer mit einem sicheren Wirt unverschlüsselt redet, bekommt keine Antwort; der Wirt hält das aus.
+    HAU EINE(z, frog("GET", "http://localhost:" + KETTN(port) + "/", "")) OIDA
+    HAU EINE(z, frog("GET", do + "/", "")) OIDA
+    HAU EINE(z, frog("POST", do + "/schluss", "")) OIDA
+    GIB ZRUCK z OIDA
+PASST SCHO
+
+FUNKTIAUN haupt() GIBT ZRUCK NIX ODA FEHLA
+    SOG AU w = Wirt() OIDA
+    # Was nicht geht, sagt sicha() gleich.
+    PROBIER w.sicha("gibtsned.pfx", "oida")
+    WONNS SCHIEFGEHT f
+        SCHREIB(f.meldung) OIDA
+    PASST SCHO
+    PROBIER w.sicha("probe.crt", "oida")
+    WONNS SCHIEFGEHT f
+        SCHREIB(f.meldung) OIDA
+    PASST SCHO
+    PROBIER w.sicha("probe.pfx", "foisch")
+    WONNS SCHIEFGEHT f
+        SCHREIB(f.meldung) OIDA
+    PASST SCHO
+    SCHREIB("sicha:", w.is_sicha()) OIDA
+    PROBIER w.sicha("probe.pfx", "oida") OIDA
+    SCHREIB("sicha:", w.is_sicha()) OIDA
+
+    w.weg("GET", "/", FUNKTIAUN(a Anfrog) => antwort_text("Servas, sicha!")) OIDA
+    w.weg("GET", "/griaß/:nam", FUNKTIAUN(a Anfrog) => antwort_text("Griaß di, " + weg_teil(a, "nam") + "!")) OIDA
+    w.weg("POST", "/echo", FUNKTIAUN(a Anfrog) => antwort_text(a.inhalt + a.inhalt)) OIDA
+    w.weg("POST", "/schluss", FUNKTIAUN(a Anfrog) => und_schluss(antwort_text("Pfiat di!"))) OIDA
+
+    SOG AU port = PROBIER w.sperr_auf(0) OIDA
+    SOG AU k = NEBNBEI kunde(port) OIDA
+    w.bedien() OIDA
+    FIA JEDE zeile IN WOAT AUF k TUA
+        SCHREIB(zeile) OIDA
+    PASST SCHO
+PASST SCHO
+
+PROBIER haupt()
+WONNS SCHIEFGEHT f
+    SCHREIB("Hoppala:", f.meldung) OIDA
+PASST SCHO

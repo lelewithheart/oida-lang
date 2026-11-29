@@ -1,0 +1,17 @@
+Des Zertifikat gibtsned.pfx find i ned oda kaun's ned lesn.
+probe.crt is ka Zertifikat mit Schlüssl (.pfx oda .p12).
+Des Passwort passt ned zu probe.pfx (oda de Datei is ned zum Lesn).
+sicha: FOISCH
+sicha: WOAHR
+Dem Zertifikat vo localhost trau i ned.
+Des Zertifikat gibtsned.crt find i ned oda kaun's ned lesn.
+In probe.pfx is ka Zertifikat (.crt, .pem oda .cer).
+trau jetzt: aundas.crt
+Dem Zertifikat vo localhost trau i ned.
+trau jetzt: probe.crt
+200 Servas, sicha!
+200 Griaß di, Grüß di!
+200 131088 Zeichn, hintn: Schluss.
+De Vabindung mit localhost is ogrissn.
+200 Servas, sicha!
+200 Pfiat di!

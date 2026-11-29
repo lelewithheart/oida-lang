@@ -411,7 +411,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.52)
+## Die Sprache (v0.53)
 
 ### Typen
 
@@ -2650,6 +2650,7 @@ PASST SCHO
 | `aufrog(oat, adress, köpf, inhalt)` | die allgemeine Anfrage: `aufrog("PUT", adress, ["Authorization: Bearer obc"], inhalt)` |
 | `is_guat(antwort)` | war der Code einer von 200 bis 299? |
 | `netz_wortzeit(sekundn)` | wie lange gewartet wird (am Anfang 30 Sekunden, 0: ohne Ende) |
+| `netz_trau(datei)` | traut ab jetzt auch dem Zertifikat in dieser Datei (`.crt`, `.pem`, `.cer`): für ein selbst unterschriebenes, etwa das vom [eigenen Wirt](#ein-http-server-brauch-wirt); `NIX ODA FEHLA` |
 
 Eine `Antwort` hat `code` (200: passt, 404: gibt's nicht, 500: der Server hat ein Problem),
 `inhalt` (als Text) und `köpf` (ein `VAZEICHNIS`, die Namen klein geschrieben).
@@ -2722,9 +2723,9 @@ ist ein kleiner Server, mit dem man plaudern kann.
 Der Server oben bedient einen Gast nach dem anderen. Wie er viele zugleich bedient, steht bei
 [Nebenbei](#ein-server-für-viele-zugleich).
 
-Einen fertigen Server für HTTP und WebSockets gibt es auch: [`BRAUCH wirt`](#ein-http-server-brauch-wirt).
+Einen fertigen Server für HTTP, HTTPS und WebSockets gibt es auch: [`BRAUCH wirt`](#ein-http-server-brauch-wirt).
 
-Was noch fehlt: Einen Server für `https` gibt es nicht, auch kein UDP und keine WebSockets als Gast. Antworten werden ungepackt verlangt (kein gzip). Unter Linux geht eine Anfrage
+Was noch fehlt: UDP und WebSockets als Gast. Antworten werden ungepackt verlangt (kein gzip). Unter Linux geht eine Anfrage
 immer direkt hinaus, ohne Proxy; Windows nimmt den Proxy, der dort eingestellt ist.
 
 Darunter: Unter Windows macht HTTP und HTTPS WinHTTP, das zu Windows gehört. Unter Linux spricht
@@ -2804,6 +2805,7 @@ wer will, baut sie selbst zusammen.
 |---|---|
 | `w.weg(oat, weg, funktion)` | sagt, was bei einer Anfrage dieser Art auf diesem Weg geschieht; auf `"GET"` wird auch `HEAD` beantwortet |
 | `w.ordna_unta(weg, ordna)` | gibt die Dateien eines Ordners her: mit `w.ordna_unta("/seitn", "öffentlich")` liefert `/seitn/büd.png` die Datei `öffentlich/büd.png`, und `/seitn/` die Datei `öffentlich/index.html` |
+| `w.sicha(zertifikat, passwort)` | macht aus dem Wirt einen sicheren (HTTPS); siehe unten |
 | `w.horch(port)` | macht den Port auf und bedient, bis Schluss ist; als `NIX ODA FEHLA` (der Port kann besetzt sein) |
 | `w.sperr_auf(port)` | macht nur den Port auf und gibt ihn zurück (mit `0` irgendeinen freien); bedient wird dann mit `w.bedien()` |
 | `w.sperr_auf_fia_olle(port)` | wie `sperr_auf`, aber erreichbar auch von anderen Rechnern |
@@ -2868,15 +2870,54 @@ und `sockn.onmessage = e => ...`.
 Ein ganzes Beispiel, eine Plauderstube für zwei Browserfenster:
 [`beispiele/netz/plaudastubn.oida`](beispiele/netz/plaudastubn.oida).
 
-Was noch fehlt: HTTPS (und damit `wss://`), Verbindungen, die bei HTTP offen bleiben (nach jeder
-Antwort wird zugemacht), Inhalte in Stücken (`Transfer-Encoding: chunked` gibt 501) und gepackte
-Antworten. Der Inhalt einer Anfrage und eine Nachricht am Sockn kommen als Text an: Für Bilder zum
-Hochladen ist das nichts. Bricht eine Funktion zu einem Weg mit einer Meldung ab, hört das ganze
-Programm auf. Einen Sockn als Gast aufmachen (von OIDA aus zu einem anderen Wirt) geht noch nicht.
+**HTTPS.** Mit einem Zertifikat redet der Wirt verschlüsselt: Aus `http://` wird `https://`, aus
+`ws://` wird `wss://`, sonst ändert sich nichts.
+
+```
+FUNKTIAUN haupt() GIBT ZRUCK NIX ODA FEHLA
+    SOG AU w = Wirt() OIDA
+    PROBIER w.sicha("wirt.pfx", "gheim") OIDA         # Zertifikat samt Schlüssel, und ihr Passwort
+    w.weg("GET", "/", FUNKTIAUN(a Anfrog) => antwort_text("Servas, sicha!")) OIDA
+    PROBIER w.horch(8443) OIDA                         # https://localhost:8443
+PASST SCHO
+```
+
+- `w.sicha(...)` steht vor `horch` oder `sperr_auf`. Es will eine `.pfx`- oder `.p12`-Datei: Darin
+  liegen das Zertifikat, sein Schlüssel und, wenn es welche gibt, die Zertifikate dazwischen bis
+  zu einer bekannten Stelle. Geht es nicht (keine solche Datei, falsches Passwort), ist das ein
+  `FEHLA`. `w.is_sicha()` sagt, ob der Wirt verschlüsselt redet.
+- **Zum Ausprobieren** reicht ein Zertifikat, das man sich selbst unterschreibt. Mit `openssl`
+  (bei Git für Windows dabei und auf jedem Linux):
+
+  ```
+  openssl req -x509 -newkey rsa:2048 -nodes -keyout wirt.key -out wirt.crt -days 365 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+  openssl pkcs12 -export -out wirt.pfx -inkey wirt.key -in wirt.crt -passout pass:gheim
+  ```
+
+  (In der Git Bash unter Windows `"//CN=localhost"` schreiben.) Einem solchen Zertifikat traut
+  niemand von selbst: Der Browser warnt, und `hol("https://localhost:8443/")` gibt einen `FEHLA`.
+  Einem OIDA-Programm sagt man, dass es passt: `PROBIER netz_trau("wirt.crt") OIDA`.
+- **Für draußen** nimmt man ein Zertifikat von einer bekannten Stelle. Aus den Dateien von Let's
+  Encrypt wird so eine `.pfx`:
+  `openssl pkcs12 -export -out wirt.pfx -inkey privkey.pem -in fullchain.pem`
+- Darunter: Unter Windows verschlüsselt SChannel, das zu Windows gehört (TLS 1.2), unter Linux
+  die OpenSSL-Bibliothek des Systems (TLS 1.2 und 1.3). Windows will den Schlüssel dafür beim
+  Benutzer abgelegt haben: Das geschieht beim Einlesen, und am Ende des Programms (auch bei
+  Strg+C) wird er dort wieder gelöscht.
+
+Was noch fehlt: Verbindungen, die bei HTTP offen bleiben (nach jeder Antwort wird zugemacht),
+Inhalte in Stücken (`Transfer-Encoding: chunked` gibt 501) und gepackte Antworten. Der Inhalt
+einer Anfrage und eine Nachricht am Sockn kommen als Text an: Für Bilder zum Hochladen ist das
+nichts. Bricht eine Funktion zu einem Weg mit einer Meldung ab, hört das ganze Programm auf. Einen
+Sockn als Gast aufmachen (von OIDA aus zu einem anderen Wirt) geht noch nicht. Beim sicheren Wirt
+schickt Windows die Zertifikate zwischen dem eigenen und der bekannten Stelle nicht mit (Linux
+schon): Für ein gekauftes Zertifikat ist darum Linux die bessere Wahl. Zertifikate nimmt der Wirt
+nur als `.pfx` oder `.p12`.
 
 Darunter: Der Wirt ist in OIDA geschrieben ([`bibliothek/wirt.oida`](bibliothek/wirt.oida)), mit
 [Threads und Kanälen](#nebenbei-mehrere-dinge-gleichzeitig): Einer nimmt Verbindungen an, einige
-lesen Anfragen, einige schicken Antworten; dazwischen liegen Kanäle.
+lesen Anfragen, einige schicken Antworten; dazwischen liegen Kanäle. Gehorcht wird über IPv4 und,
+wo es das gibt, über IPv6 (`localhost` ist oft das zweite).
 
 ### Nebenbei: mehrere Dinge gleichzeitig
 
@@ -4015,7 +4056,8 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   hingehört. Ein Paket, das C-Code mitbringt, wird beim Übersetzen mitgebaut wie eigener.
 - `oida format` bricht keine langen Zeilen um und ordnet nichts neu (etwa die `BRAUCH`-Zeilen);
   `oida doku` beschreibt eine Datei für sich, ohne Verweise zwischen Dateien und ohne Suche.
-- Im Netz: kein Server für `https`, kein UDP, WebSockets nur als Wirt (nicht als Gast), kein gzip; unter Linux kein Proxy.
+- Im Netz: kein UDP, WebSockets nur als Wirt (nicht als Gast), kein gzip; unter Linux kein Proxy. Der sichere
+  Wirt (HTTPS) redet unter Windows TLS 1.2 und schickt dort keine Zertifikate dazwischen mit.
   Der HTTP-Server (`BRAUCH wirt`) macht nach jeder Antwort zu und nimmt den Inhalt einer Anfrage nur als Text.
 - Tests: `ERWOAT` geht nur direkt im `TESTFOI`, nicht in einer Funktion, die er aufruft. Es
   gibt nichts, das vor oder nach jedem Test läuft, und keine Zeitgrenze: Ein Test, der nie
@@ -4151,7 +4193,7 @@ größeres Programm neben RogueWave.
 | 45 | Im [Fenster](#ein-fenster-zeichnen-tasten-und-maus): getippter Text (`eingabe_text()`), Tasten, die sich beim Halten wiederholen (`taste_wieda`), Vollbild (`voibüd`) | fertig |
 | 46 | Eine [Bedienoberfläche](#knöpfe-textfelder-und-listen-brauch-knepf) im Fenster (`BRAUCH knepf`): Knöpfe, Textfelder, Häkchen, Schieber und Listen zum Auswählen, ganz in OIDA geschrieben | fertig |
 | 47 | Ein [HTTP-Server](#ein-http-server-brauch-wirt) als Bibliothek (`BRAUCH wirt`): Wege mit benannten Stücken, Formulare, JSON, Dateien aus einem Ordner; in OIDA geschrieben, mit Threads zum Lesen und Schicken | fertig |
-| 48 | HTTPS-Server und WebSockets: die [WebSockets](#ein-http-server-brauch-wirt) sind da (`w.sockn`, `sockn_schick`), HTTPS noch nicht | zum Teil |
+| 48 | [HTTPS-Server und WebSockets](#ein-http-server-brauch-wirt): `w.sockn` für Sockn, `w.sicha` für HTTPS und `wss` (unter Windows SChannel, unter Linux OpenSSL); der Gast traut mit `netz_trau` einem eigenen Zertifikat | fertig |
 | 49 | Datenbank: Zeilen Stück für Stück, rohe Bytes, eine Zeile direkt in eine `STRUKTUR` | offen |
 | 50 | Schnelleres Übersetzen großer Programme | offen |
 | 51 | Editor-Hilfe außerhalb von VS Code (Language Server) | offen |

@@ -105,6 +105,7 @@ pub extern "C" fn oida_programm_temp_ordner() -> *mut TextKopf {
 pub extern "C" fn oida_programm_aufhoeren(code: i64) -> ! {
     super::leeren();
     super::dateien::alles_zu();
+    super::netz::aufraeumen();
     std::process::exit(code.clamp(i32::MIN as i64, i32::MAX as i64) as i32)
 }
 

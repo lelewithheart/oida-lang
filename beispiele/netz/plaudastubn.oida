@@ -21,7 +21,7 @@ FUNKTIAUN seitn() GIBT ZRUCK KETTN
     s += "const zeile = text => { const p = document.createElement('p'); p.textContent = text; p.style.margin = '.2em 0'; el('gsogt').append(p); el('gsogt').scrollTop = el('gsogt').scrollHeight; };" OIDA
     s += "let sockn;" OIDA
     s += "el('eine').onclick = () => {" OIDA
-    s += "  sockn = new WebSocket('ws://' + location.host + '/plaudan?nam=' + encodeURIComponent(el('nam').value));" OIDA
+    s += "  sockn = new WebSocket((location.protocol == 'https:' ? 'wss://' : 'ws://') + location.host + '/plaudan?nam=' + encodeURIComponent(el('nam').value));" OIDA
     s += "  sockn.onopen = () => { el('stubn').style.display = ''; el('eine').disabled = true; el('wos').focus(); };" OIDA
     s += "  sockn.onmessage = e => zeile(e.data);" OIDA
     s += "  sockn.onclose = () => zeile('(Die Vabindung is zua.)');" OIDA
