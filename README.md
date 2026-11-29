@@ -3074,7 +3074,13 @@ Das zweite Ziel: mit den großen Sprachen mithalten können. Dafür fehlte, was 
 und Programme im Netz braucht (die Schritte 10 bis 17).
 
 Das dritte: der Abstand dort, wo er jetzt am größten ist. Die Sprache selbst hält in vielem mit;
-es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (die Schritte ab 18).
+es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (die Schritte 18 bis 28).
+
+Das vierte: für eigene Programme rund werden, sodass man bei Werkzeugen, Schulprojekten und
+Spielen kaum mehr an Wände stößt (die Schritte 29 bis 38). Der wichtigste davon ist der erste:
+Wer C-Bibliotheken aufrufen kann, kommt an alles, was es für C schon gibt, statt dass jede
+Bibliothek einzeln nachgebaut werden muss. Ob das Ziel erreicht ist, zeigt danach ein zweites
+größeres Programm neben RogueWave.
 
 | Schritt | Was dazukommt | Stand |
 |---|---|---|
@@ -3095,7 +3101,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 11 | [JSON](#json) lesen und schreiben, direkt aus einer `STRUKTUR` und zurück, und frei mit dem Typ `Json` | fertig |
 | 11a | Unabhängig von Windows: Compiler und alle Programme ohne Fenster und Ton laufen auch unter [Linux](#windows-und-linux) | fertig |
 | 11b | [Installer](#installieren): eine `setup.exe` für Windows, für Linux eine Datei, die sich selbst auspackt, und ein `.deb` | fertig |
-| 11c | Fenster und Ton unter Linux | später |
+| 11c | Fenster und Ton unter Linux | jetzt Schritt 37 |
 | 12 | Die Sprache selbst, Teil 1: [Texte mit eingesetzten Werten](#texte-mit-eingesetzten-werten), Kommastellen, Zahlen wie `1_000`, `0xFF`, `1e9`; `==` für Strukturen, Listen und Verzeichnisse | fertig |
 | 13 | [Netzwerk](#netzwerk): HTTP und HTTPS als Client, dazu TCP-Verbindungen in beide Richtungen | fertig |
 | 14 | Die Sprache selbst, Teil 2: [Aufzählungen](#aufzählungen), [`JE NOCHDEM`](#nach-fällen-je-nochdem) mit Prüfung, dass kein Fall fehlt; fragen, was ein Objekt wirklich ist (`OIS`, `IS A`) | fertig |
@@ -3114,9 +3120,25 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 26 | Der [Leistungsvergleich](#wie-schnell-ist-das) neu gemessen: mit v0.25 und nach Schritt 25 noch einmal mit v0.30 (davor war er von v0.4). Offen: Programme mit Threads | zum Teil |
 | 27 | Aufzählungen, deren [Werte Daten tragen](#werte-mit-daten) (`KREIS(radius KOMMAZOI)`), und `JE NOCHDEM`, das sie herausholt (`BEI Form.KREIS(r) DAUN`) | fertig |
 | 28 | [Parameter mit Vorgabe](#vorgaben-und-werte-mit-namen) (`foab KETTN = "rot"`) und Werte mit Namen beim Aufruf und beim Bauen (`zeichn(1, 2, dick: 3)`) | fertig |
+| 29 | C-Bibliotheken aus eigenen Programmen aufrufen (bisher kann das nur die mitgelieferte Bibliothek, mit `VON DRAUSSN`) | offen |
+| 30 | Tupel: mehrere Werte auf einmal zurückgeben und zerlegen | offen |
+| 31 | Klassen: eigener Code beim Anlegen eines Objekts; Felder und Methoden, die zur Klasse gehören statt zu einem Objekt | offen |
+| 32 | Funktionen ohne Namen, die Variablen von außen ändern können (bisher bekommen sie eine Kopie) | offen |
+| 33 | Verzeichnis mit beliebigen Schlüsseln (bisher nur `ZOI` und `KETTN`) und eine Menge | offen |
+| 34 | Überladen (mehrere Funktionen mit demselben Namen) und Operatoren für eigene Typen (`a + b` bei Vektoren) | offen |
+| 35 | Vorlagen: Bedingungen wie "ist eine Zahl" und "lässt sich vergleichen"; Vorlagen, die eine Schnittstelle können | offen |
+| 36 | Werkzeuge: ein Formatierer (`oida format`) und Doku aus dem Quelltext | offen |
+| 37 | Fenster und Ton unter Linux | offen |
+| 38 | Eine Datenbank (SQLite) als erste Bibliothek, die über Schritt 29 angebunden ist | offen |
 
 Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen
 zur Definition, Umbenennen und der Debugger sind die Schritte 19 und 20.
 
-Später, ohne festen Platz: Fenster und Ton unter Linux (11c), der `oidasql`-Block (9), der Rest
-des Spiels (8c).
+Später, ohne festen Platz: der `oidasql`-Block (9), der Rest des Spiels (8c), Programme mit
+Threads im Leistungsvergleich (26).
+
+Was danach noch fehlt, damit auch andere OIDA ernsthaft verwenden könnten, ist mehr als das
+bisher Geplante, geschätzt noch einmal 15 bis 20 Schritte: macOS und ARM, Editor-Hilfe
+außerhalb von VS Code, ein Paketverzeichnis mit Versionsnummern, Kreise im Speicher von selbst
+erkennen, Objekte zwischen Threads teilen, eine Bedienoberfläche mit Knöpfen und Textfeldern,
+ein HTTPS-Server, viel mehr Tests und eine Einführung zum Lernen.
