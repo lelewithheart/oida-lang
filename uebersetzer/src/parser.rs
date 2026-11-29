@@ -1339,6 +1339,18 @@ impl Parser<'_> {
                 TokenArt::Schluessel(Schluessel::Is) => {
                     let pos = self.weiter().pos;
                     let angabe = self.typ_kern()?;
+                    // fehla IS A DateiFehla.NED_DO: Hinter dem Typ steht noch ein Wert der Aufzählung.
+                    if self.aktuell().art == TokenArt::Punkt {
+                        if let TokenArt::Name(wert) = self.naechstes().clone() {
+                            self.weiter();
+                            self.weiter();
+                            ausdruck = Ausdruck::neu(
+                                AusdruckArt::FehlerIst { fehler: Box::new(ausdruck), angabe, wert, aufzaehlung: 0, nummer: 0 },
+                                pos,
+                            );
+                            continue;
+                        }
+                    }
                     let als = Ausdruck::neu(AusdruckArt::Als { objekt: Box::new(ausdruck), angabe, klasse: 0 }, pos);
                     ausdruck = Ausdruck::neu(
                         AusdruckArt::Binaer {
@@ -1469,6 +1481,13 @@ impl Parser<'_> {
                     self.weiter();
                     self.erwarte(TokenArt::KlammerAuf, "a '('")?;
                     let innen = self.ausdruck()?;
+                    // FEHLA(meldung, art): ein Fehler mit einer Art.
+                    if ziel == Typ::Fehla && self.aktuell().art == TokenArt::Komma {
+                        self.weiter();
+                        let art = self.ausdruck()?;
+                        self.erwarte(TokenArt::KlammerZu, "a ')'")?;
+                        return Ok(Ausdruck::neu(AusdruckArt::FehlerMitArt { meldung: Box::new(innen), art: Box::new(art) }, pos));
+                    }
                     self.erwarte(TokenArt::KlammerZu, "a ')'")?;
                     AusdruckArt::Umwandlung { ziel, innen: Box::new(innen) }
                 } else if self.ist(Schluessel::Try) {
@@ -1625,6 +1644,8 @@ mod tests {
                 format!("NEU({})", argumente.join(", "))
             }
             AusdruckArt::FunktionsWert { .. } => unreachable!("entsteht erst in der Typprüfung"),
+            AusdruckArt::FehlerMitArt { meldung, art } => format!("FEHLA({}, {})", klammern(meldung), klammern(art)),
+            AusdruckArt::FehlerIst { fehler, wert, .. } => format!("({} IS A ?.{wert})", klammern(fehler)),
             AusdruckArt::OdaHoid { links, rechts } => format!("({} ODA HOID {})", klammern(links), klammern(rechts)),
             AusdruckArt::Probier { innen } => format!("PROBIER {}", klammern(innen)),
             AusdruckArt::Nebenbei { aufruf } => format!("NEBNBEI {}", klammern(aufruf)),
@@ -2164,5 +2185,10 @@ PASST SCHO");
         assert!(frage.starts_with("((a OIS Hund) != "), "{frage}");
         // Ohne ein A dahinter ist "is" ein Name wie jeder andere.
         assert_eq!(ausdruck("is + 1"), "(is + 1)");
+        // Fehler mit einer Art: FEHLA(meldung, art), und die Frage nach genau einer Art.
+        assert_eq!(ausdruck("FEHLA(\"a\" + b, Foab.ROT)"), "FEHLA((\"a\" + b), Foab.ROT)");
+        assert_eq!(ausdruck("f IS A Foab.ROT"), "(f IS A ?.ROT)");
+        assert_eq!(ausdruck("NED f IS A Foab.ROT UND x"), "((NED (f IS A ?.ROT)) UND x)");
+        assert!(ausdruck("FEHLA(\"a\")").starts_with("Fehla("), "{}", ausdruck("FEHLA(\"a\")"));
     }
 }

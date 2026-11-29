@@ -31,6 +31,7 @@
 //! Elemente macht der erzeugte Code selbst.
 
 mod dateien;
+mod fehlerart;
 // Fenster und Ton reden direkt mit Windows (Direct2D, DirectWrite, waveOut);
 // für andere Systeme gibt es sie noch nicht.
 #[cfg(windows)]
@@ -225,6 +226,8 @@ pub unsafe extern "C" fn oida_text_frei(text: *mut TextKopf) {
             abbruch_compiler("a Text wird freigebn, obwohl er no braucht wird");
         }
         gezaehlt(-1);
+        // Hatte der Text als Fehler eine Art (FEHLA(meldung, art)), geht sie mit ihm.
+        fehlerart::vergiss(text);
         if pruefen() {
             (*text).zaehler = TOT;
         } else {

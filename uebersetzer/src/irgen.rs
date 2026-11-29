@@ -96,6 +96,9 @@ declare ptr @oida_text_verbinden(ptr, ptr)
 declare ptr @oida_text_verbinden_viele(ptr, i64)
 declare i32 @oida_text_vergleich(ptr, ptr)
 declare void @oida_text_frei(ptr)
+declare ptr @oida_fehler_mit_art(ptr, ptr, i64)
+declare ptr @oida_fehler_wie(ptr, ptr)
+declare i64 @oida_fehler_art(ptr, ptr)
 declare ptr @oida_zoi_zu_text(i64)
 declare ptr @oida_kommazoi_zu_text(double)
 declare ptr @oida_zahl_auf_stellen(double, i64)
@@ -1241,6 +1244,13 @@ impl<'m, 't> FunktionsBau<'m, 't> {
         let _ = writeln!(self.plaetze, "  store {t} zeroinitializer, ptr %v{id}");
     }
 
+    /// Der Name einer Aufzählung als fester Text: Daran erkennt die Laufzeit, aus welcher
+    /// Aufzählung die Art eines Fehlers ist (der Name ist im ganzen Programm eindeutig).
+    fn aufzaehlungs_name(&mut self, typ: Typ) -> String {
+        let name = self.modul.typen.struktur(typ).map(|s| s.name.clone()).unwrap_or_default();
+        self.modul.text(&name)
+    }
+
     fn temp(&mut self) -> String {
         self.naechste_nummer += 1;
         format!("%t{}", self.naechste_nummer)
@@ -2154,6 +2164,49 @@ impl<'m, 't> FunktionsBau<'m, 't> {
             }
             AusdruckArt::OdaHoid { links, rechts } => self.oda_hoid(links, rechts, ausdruck.typ),
             AusdruckArt::Probier { innen } => self.probier(innen),
+            // FEHLA(meldung, art): ein neuer Text mit dieser Meldung; seine Art merkt sich die Laufzeit.
+            AusdruckArt::FehlerMitArt { meldung, art } => {
+                let (m, m_eigen) = self.geliehen(meldung);
+                let t = self.temp();
+                if art.typ == Typ::Fehla {
+                    let (a, a_eigen) = self.geliehen(art);
+                    self.zeile(&format!("{t} = call ptr @oida_fehler_wie(ptr {m}, ptr {a})"));
+                    self.lass_wenn_eigen(&a, Typ::Fehla, a_eigen);
+                } else {
+                    let a = self.ausdruck(art);
+                    let nummer = self.temp();
+                    self.zeile(&format!("{nummer} = extractvalue {} {a}, 0", ir_typ(art.typ)));
+                    let name = self.aufzaehlungs_name(art.typ);
+                    self.zeile(&format!("{t} = call ptr @oida_fehler_mit_art(ptr {m}, ptr {name}, i64 {nummer})"));
+                }
+                self.lass_wenn_eigen(&m, Typ::Kettn, m_eigen);
+                t
+            }
+            // fehla IS A DateiFehla.NED_DO: Die Laufzeit sagt, welche Nummer aus dieser Aufzählung der Fehler hat (-1: keine).
+            AusdruckArt::FehlerIst { fehler, aufzaehlung, nummer, .. } => {
+                let (f, eigen) = self.geliehen(fehler);
+                let name = self.aufzaehlungs_name(Typ::Struktur(*aufzaehlung));
+                let (hat, gleich) = (self.temp(), self.temp());
+                self.zeile(&format!("{hat} = call i64 @oida_fehler_art(ptr {f}, ptr {name})"));
+                self.zeile(&format!("{gleich} = icmp eq i64 {hat}, {nummer}"));
+                self.lass_wenn_eigen(&f, Typ::Fehla, eigen);
+                gleich
+            }
+            // fehla OIS DateiFehla: die Art als Wert der Aufzählung, oder NIX.
+            AusdruckArt::Als { objekt, klasse, .. } if objekt.typ == Typ::Fehla => {
+                let (f, eigen) = self.geliehen(objekt);
+                let aufzaehlung = Typ::Struktur(*klasse);
+                let name = self.aufzaehlungs_name(aufzaehlung);
+                let (vt, st) = (ir_typ(ausdruck.typ), ir_typ(aufzaehlung));
+                let (hat, da, wert, mit_merker, ergebnis) = (self.temp(), self.temp(), self.temp(), self.temp(), self.temp());
+                self.zeile(&format!("{hat} = call i64 @oida_fehler_art(ptr {f}, ptr {name})"));
+                self.zeile(&format!("{da} = icmp sge i64 {hat}, 0"));
+                self.zeile(&format!("{wert} = insertvalue {st} zeroinitializer, i64 {hat}, 0"));
+                self.zeile(&format!("{mit_merker} = insertvalue {vt} zeroinitializer, i1 {da}, 0"));
+                self.zeile(&format!("{ergebnis} = insertvalue {vt} {mit_merker}, {st} {wert}, 1"));
+                self.lass_wenn_eigen(&f, Typ::Fehla, eigen);
+                ergebnis
+            }
             AusdruckArt::Als { objekt, klasse, .. } => {
                 // Jedes Objekt trägt einen Zeiger auf die Angaben seiner Klasse. Ist es die gesuchte
                 // Klasse oder eine, die von ihr erbt, ist das Ergebnis das Objekt, sonst NIX.

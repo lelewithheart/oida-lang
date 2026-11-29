@@ -1,0 +1,105 @@
+# Fehler mit einer Art: FEHLA(meldung, Aufzählung.WERT), fehla IS A ..., fehla OIS ...
+BRAUCH nebnbei OIDA
+
+AUFZÖHLUNG DateiFehla
+    NED_DO, KA_ZUGRIFF, Z_GROSS
+PASST SCHO
+
+AUFZÖHLUNG NetzFehla
+    KA_VABINDUNG, Z_LAUNGSAM
+PASST SCHO
+
+FUNKTIAUN hol_datei(pfad KETTN) GIBT ZRUCK KETTN ODA FEHLA
+    WENN pfad == "" DAUN
+        GIB ZRUCK FEHLA("Ohne Nom geht nix") OIDA
+    PASST SCHO
+    WENN pfad == "geheim.txt" DAUN
+        GIB ZRUCK FEHLA("Do derfst ned eine: " + pfad, DateiFehla.KA_ZUGRIFF) OIDA
+    PASST SCHO
+    WENN pfad == "weit.weg" DAUN
+        GIB ZRUCK FEHLA("Kumm ned hin", NetzFehla.KA_VABINDUNG) OIDA
+    PASST SCHO
+    WENN pfad != "do.txt" DAUN
+        GIB ZRUCK FEHLA(pfad + " gibt's ned", DateiFehla.NED_DO) OIDA
+    PASST SCHO
+    GIB ZRUCK "Inhoit" OIDA
+PASST SCHO
+
+# Gibt den Fehler weiter, mit mehr in der Meldung; die Art bleibt.
+FUNKTIAUN lies_ollas(pfad KETTN) GIBT ZRUCK KETTN ODA FEHLA
+    PROBIER inhalt = hol_datei(pfad)
+        GIB ZRUCK inhalt OIDA
+    WONNS SCHIEFGEHT f
+        GIB ZRUCK FEHLA("Beim Lesn: " + f.meldung, f) OIDA
+    PASST SCHO
+PASST SCHO
+
+# Mit PROBIER weitergegeben bleibt der Fehler derselbe, samt Art.
+FUNKTIAUN zwamoi(pfad KETTN) GIBT ZRUCK KETTN ODA FEHLA
+    SOG AU a = PROBIER hol_datei(pfad) OIDA
+    GIB ZRUCK a + a OIDA
+PASST SCHO
+
+FUNKTIAUN zag(pfad KETTN)
+    PROBIER inhalt = hol_datei(pfad)
+        SCHREIB(pfad, "->", inhalt) OIDA
+    WONNS SCHIEFGEHT f
+        # Die Art als Wert: zum Unterscheiden mit JE NOCHDEM, und der Compiler prüft, dass keiner fehlt.
+        SOG AU oat = f OIS DateiFehla OIDA
+        WENN oat != NIX DAUN
+            JE NOCHDEM oat
+                BEI DateiFehla.NED_DO DAUN
+                    SCHREIB("  gibt's ned:", f.meldung) OIDA
+                BEI DateiFehla.KA_ZUGRIFF DAUN
+                    SCHREIB("  ka Zugriff:", f.meldung) OIDA
+                BEI DateiFehla.Z_GROSS DAUN
+                    SCHREIB("  z'groß:", f.meldung) OIDA
+            PASST SCHO
+        SUNST WENN f IS A NetzFehla DAUN
+            SCHREIB("  wos mit'm Netz:", f.meldung, f IS A NetzFehla.KA_VABINDUNG, f IS A NetzFehla.Z_LAUNGSAM) OIDA
+        SUNST
+            SCHREIB("  ohne Oat:", f.meldung, f IS A DateiFehla, f IS A DateiFehla.NED_DO, f OIS NetzFehla) OIDA
+        PASST SCHO
+    PASST SCHO
+PASST SCHO
+
+zag("do.txt") OIDA
+zag("fehlt.txt") OIDA
+zag("geheim.txt") OIDA
+zag("weit.weg") OIDA
+zag("") OIDA
+
+# Weitergeben und ergänzen.
+PROBIER x = lies_ollas("fehlt.txt")
+    SCHREIB(x) OIDA
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung, f IS A DateiFehla.NED_DO, f IS A DateiFehla.KA_ZUGRIFF, f OIS DateiFehla) OIDA
+PASST SCHO
+PROBIER x = lies_ollas("")
+    SCHREIB(x) OIDA
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung, f IS A DateiFehla, f OIS DateiFehla) OIDA
+PASST SCHO
+PROBIER x = zwamoi("geheim.txt")
+    SCHREIB(x) OIDA
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung, f OIS DateiFehla, f) OIDA
+PASST SCHO
+SCHREIB(zwamoi("do.txt") ODA HOID "nix") OIDA
+
+# In einer Liste, in einer Variable, und zwei Fehler mit derselben Meldung und verschiedenen Arten.
+SOG AU a = FEHLA("gleich", DateiFehla.Z_GROSS) OIDA
+SOG AU b = FEHLA("gleich", NetzFehla.Z_LAUNGSAM) OIDA
+SOG AU c = FEHLA("gleich") OIDA
+SOG AU olle = [a, b, c] OIDA
+FIA JEDE f IN olle TUA
+    SCHREIB(f.meldung, f IS A DateiFehla.Z_GROSS, f IS A NetzFehla.Z_LAUNGSAM, f IS A NetzFehla.KA_VABINDUNG) OIDA
+PASST SCHO
+
+# Auch durch einen anderen Thread kommt die Art durch.
+SOG AU aufgab = NEBNBEI hol_datei("geheim.txt") OIDA
+PROBIER x = WOAT AUF aufgab
+    SCHREIB(x) OIDA
+WONNS SCHIEFGEHT f
+    SCHREIB("aus'm Thread:", f.meldung, f IS A DateiFehla.KA_ZUGRIFF) OIDA
+PASST SCHO

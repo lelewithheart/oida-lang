@@ -1,0 +1,13 @@
+AUFZÖHLUNG Foab
+    ROT, GRÜN
+PASST SCHO
+STRUKTUR Punkt
+    x ZOI
+PASST SCHO
+SOG AU f = FEHLA("a", Foab.ROT) OIDA
+SOG AU g = FEHLA(3, Foab.ROT) OIDA
+SOG AU h = FEHLA("a", 5) OIDA
+SOG AU i = f IS A Foab.BLAU OIDA
+SOG AU j = f IS A Punkt.x OIDA
+SOG AU k = 5 IS A Foab.ROT OIDA
+SOG AU l = f OIS Punkt OIDA

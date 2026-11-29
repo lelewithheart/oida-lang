@@ -534,7 +534,16 @@ pub enum AusdruckArt {
     AusJson { angabe: TypAngabe, text: Box<Ausdruck> },
     /// `objekt OIS Klasse`: das Objekt als diese Klasse, wenn es wirklich eines davon ist, sonst
     /// `NIX`. `klasse` ist die Nummer der Klasse; die Typprüfung trägt sie ein.
+    ///
+    /// Auch `fehla OIS DateiFehla`: die Art des Fehlers, wenn er eine aus dieser Aufzählung
+    /// hat, sonst `NIX`. Dann ist `klasse` die Nummer der Aufzählung (unter den Strukturen).
     Als { objekt: Box<Ausdruck>, angabe: TypAngabe, klasse: u32 },
+    /// `FEHLA("Meldung", DateiFehla.NED_DO)`: ein Fehler mit einer Art. `art` ist ein Wert einer
+    /// Aufzählung oder ein anderer Fehler (dann hat der neue dessen Art).
+    FehlerMitArt { meldung: Box<Ausdruck>, art: Box<Ausdruck> },
+    /// `fehla IS A DateiFehla.NED_DO`: Hat der Fehler genau diese Art? `aufzaehlung` (die Nummer
+    /// unter den Strukturen) und `nummer` (die des Werts) trägt die Typprüfung ein.
+    FehlerIst { fehler: Box<Ausdruck>, angabe: TypAngabe, wert: String, aufzaehlung: u32, nummer: i64 },
     /// `NEBNBEI f(a, b)`: Die Funktion läuft in einem eigenen Thread, mit Kopien der Werte.
     /// `aufruf` ist ein [`AusdruckArt::Aufruf`]; der Wert des Ganzen ist die Aufgabe
     /// (`Aufgab VON <was f zurückgibt>` aus der Bibliothek `nebnbei`).

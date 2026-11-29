@@ -3158,6 +3158,21 @@ impl Pruefer<'_> {
                         self.melde(pos, meldung);
                         Typ::Fehler
                     }
+                    // fehla OIS DateiFehla: die Art des Fehlers, wenn er eine aus dieser Aufzählung hat.
+                    (Typ::Fehla, Typ::Struktur(n)) if self.ist_aufzaehlung(ziel) => {
+                        *klasse = n;
+                        self.typen.vielleicht_von(ziel)
+                    }
+                    (Typ::Fehla, _) => {
+                        let meldung = format!(
+                            "Bei an {} ghört noch {wort} a {}: de Oat, de er hom kunnt. Des do is {}.",
+                            self.wort(Schluessel::Error),
+                            self.wort(Schluessel::Enum),
+                            self.typ_name(ziel)
+                        );
+                        self.melde(pos, meldung);
+                        Typ::Fehler
+                    }
                     _ => {
                         let mut meldung = format!(
                             "{wort} geht nur mit an Objekt von ana {}, des do is oba {}.",
@@ -3176,6 +3191,67 @@ impl Pruefer<'_> {
                         Typ::Fehler
                     }
                 }
+            }
+            AusdruckArt::FehlerMitArt { meldung, art } => {
+                let (meldung_pos, art_pos) = (meldung.pos, art.pos);
+                let m = self.ausdruck(meldung);
+                let a = self.ausdruck(art);
+                let fehla = self.wort(Schluessel::Error).to_string();
+                if m != Typ::Fehler && m != Typ::Kettn {
+                    let text = format!("De Mödung von an {fehla} is a {}, des do is {}.", self.wort(Schluessel::Text), self.typ_name(m));
+                    self.melde(meldung_pos, text);
+                }
+                if a != Typ::Fehler && a != Typ::Fehla && !self.ist_aufzaehlung(a) {
+                    let text = format!(
+                        "De Oat von an {fehla} is a Wert von ana {} (oda a aundara {fehla}, daun gült dem sei Oat). Des do is {}.",
+                        self.wort(Schluessel::Enum),
+                        self.typ_name(a)
+                    );
+                    self.melde(art_pos, text);
+                }
+                Typ::Fehla
+            }
+            AusdruckArt::FehlerIst { fehler, angabe, wert, aufzaehlung, nummer } => {
+                let (angabe, wert) = (angabe.clone(), wert.clone());
+                let fehler_pos = fehler.pos;
+                let von = self.ausdruck(fehler);
+                let ziel = self.typ_aus(&angabe);
+                let (fehla, ist) = (self.wort(Schluessel::Error).to_string(), self.wort(Schluessel::Is).to_string());
+                match (von, ziel) {
+                    (Typ::Fehler, _) | (_, Typ::Fehler) => {}
+                    (Typ::Fehla, Typ::Struktur(n)) if self.ist_aufzaehlung(ziel) => {
+                        let werte = self.typen.strukturen[n as usize].werte.clone();
+                        match werte.iter().position(|w| *w == wert) {
+                            Some(stelle) => {
+                                *aufzaehlung = n;
+                                *nummer = stelle as i64;
+                            }
+                            None => {
+                                let name = self.typ_name(ziel);
+                                let name = name.trim_start_matches("an ").trim_start_matches("a ");
+                                let text = format!("An Wert '{wert}' hot {name} ned. Es gibt: {}.", werte.join(", "));
+                                self.melde(pos, text);
+                            }
+                        }
+                    }
+                    (Typ::Fehla, _) => {
+                        let text = format!(
+                            "Bei an {fehla} ghört noch {ist} a Wert von ana {}: de Oat, de er hom kunnt. Des do is {}.",
+                            self.wort(Schluessel::Enum),
+                            self.typ_name(ziel)
+                        );
+                        self.melde(pos, text);
+                    }
+                    _ => {
+                        let text = format!(
+                            "{ist} mit an Wert dahinta ({}.{wert}) geht nur bei an {fehla}, des do is oba {}.",
+                            self.typ_name(ziel).trim_start_matches("a ").trim_start_matches("an "),
+                            self.typ_name(von)
+                        );
+                        self.melde(fehler_pos, text);
+                    }
+                }
+                Typ::Jona
             }
             AusdruckArt::Umwandlung { ziel, innen } => {
                 let ziel = *ziel;

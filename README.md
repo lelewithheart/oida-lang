@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.27)
+## Die Sprache (v0.28)
 
 ### Typen
 
@@ -940,11 +940,71 @@ PASST SCHO
   ohne `GIB ZRUCK FEHLA(...)` ans Ende, hat es geklappt.
 - Den Namen hinter `PROBIER` und hinter `WONNS SCHIEFGEHT` kann man weglassen, wenn man den Wert
   oder den Fehler nicht braucht.
-- Ein `FEHLA` hat ein Feld: `f.meldung`. Eigene Arten von Fehlern gibt es noch nicht.
+- Ein `FEHLA` hat ein Feld: `f.meldung`. Dazu kann er eine Art haben (siehe gleich).
 - Aus einem Text eine Zahl machen, ohne dass das Programm bei `"abc"` abbricht:
   `ZOI AUS(text)` und `KOMMAZOI AUS(text)` geben `ZOI ODA FEHLA` bzw. `KOMMAZOI ODA FEHLA` zurück.
 
 Ein Beispiel mit beidem steht in [`beispiele/loga.oida`](beispiele/loga.oida).
+
+**Arten von Fehlern.** Wer einen Fehler auffängt, will oft wissen, *was* schiefgegangen ist, ohne
+die Meldung zu zerlegen. Dafür bekommt ein Fehler eine Art: einen Wert aus einer
+[Aufzählung](#aufzählungen), die man selbst anlegt.
+
+```
+AUFZÖHLUNG DateiFehla
+    NED_DO, KA_ZUGRIFF, Z_GROSS
+PASST SCHO
+
+FUNKTIAUN hol_datei(pfad KETTN) GIBT ZRUCK KETTN ODA FEHLA
+    WENN pfad == "geheim.txt" DAUN
+        GIB ZRUCK FEHLA("Do derfst ned eine: " + pfad, DateiFehla.KA_ZUGRIFF) OIDA
+    PASST SCHO
+    ...
+PASST SCHO
+
+PROBIER inhalt = hol_datei("geheim.txt")
+    SCHREIB(inhalt) OIDA
+WONNS SCHIEFGEHT f
+    WENN f IS A DateiFehla.KA_ZUGRIFF DAUN          # genau diese Art?
+        SCHREIB("Frog wen, der eine derf.") OIDA
+    SUNST WENN f IS A DateiFehla DAUN               # irgendeine Art aus dieser Aufzählung?
+        SCHREIB("Wos mit da Datei:", f.meldung) OIDA
+    SUNST
+        SCHREIB("Wos aundas:", f.meldung) OIDA
+    PASST SCHO
+PASST SCHO
+```
+
+| Schreibweise | Bedeutung |
+|---|---|
+| `FEHLA(meldung, DateiFehla.NED_DO)` | ein Fehler mit dieser Art |
+| `FEHLA(meldung, aundara_fehla)` | ein Fehler mit neuer Meldung und der Art des anderen (zum Ergänzen: `FEHLA("Beim Lodn: " + f.meldung, f)`) |
+| `f IS A DateiFehla.NED_DO` | hat der Fehler genau diese Art? |
+| `f IS A DateiFehla` | hat er eine Art aus dieser Aufzählung? |
+| `f OIS DateiFehla` | die Art als `VIELLEICHT DateiFehla`, oder `NIX` |
+
+Mit `f OIS DateiFehla` und [`JE NOCHDEM`](#nach-fällen-je-nochdem) prüft der Compiler, dass
+keine Art vergessen ist:
+
+```
+SOG AU oat = f OIS DateiFehla OIDA
+WENN oat != NIX DAUN
+    JE NOCHDEM oat
+        BEI DateiFehla.NED_DO DAUN ...
+        BEI DateiFehla.KA_ZUGRIFF DAUN ...
+        BEI DateiFehla.Z_GROSS DAUN ...
+    PASST SCHO
+PASST SCHO
+```
+
+- Die Art geht mit dem Fehler mit: beim Weitergeben mit `PROBIER`, in Listen und Variablen, und
+  wenn ihn eine Funktion zurückgibt, die [nebenbei](#nebenbei-mehrere-dinge-gleichzeitig) in
+  einem anderen Thread gelaufen ist.
+- Ein Fehler hat höchstens eine Art. Ohne Art ist er wie bisher: `f IS A ...` ist dann `FOISCH`,
+  `f OIS ...` ist `NIX`.
+- Zwei Aufzählungen sind zwei verschiedene Dinge, auch wenn ihre Werte gleich heißen.
+- Die Fehler aus der Bibliothek (`lies_datei`, `hol` ...) haben noch keine Arten; `SCHREIB(f)`
+  und der Debugger zeigen nur die Meldung.
 
 ### Funktionen als Werte
 
@@ -2793,7 +2853,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Objekte, die im Kreis aufeinander zeigen, werden erst am Ende des Programms freigegeben, wenn
   man den Kreis nicht selbst auftrennt. Verweise, die nicht mitzählen, fehlen noch.
 - Ob etwas `NIX` ist, merkt sich der Compiler nur bei Variablen, nicht bei Feldern und Listenstellen.
-- Einen `FEHLA` gibt es nur mit einer Meldung; eigene Arten von Fehlern kommen später.
+- Ein `FEHLA` hat eine Meldung und höchstens eine Art (einen Wert einer Aufzählung); eigene Daten
+  (etwa die Nummer einer Zeile) trägt er nicht, außer in der Meldung. Die Fehler aus der
+  Bibliothek haben noch keine Arten.
 - In einen Text mit `$` lassen sich Listen und Strukturen noch nicht als Ganzes einsetzen.
 - Schnittstellen: Eine Vorlage (`KLASSE Stapl VON T`) kann noch keine; eine Schnittstelle kann
   nicht von einer anderen erben und hat keine fertigen Methoden. Können die Elemente einer
@@ -2887,7 +2949,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 20 | Im Editor: [Springen zur Definition, alle Verweise, Umbenennen, Typ beim Drüberfahren](#sich-im-programm-zurechtfinden) | fertig |
 | 21 | [Datum und Uhrzeit](#datum-und-uhrzeit): `BRAUCH zeit`, rechnen mit dem Kalender, als Text und aus Text, Stoppuhr | fertig |
 | 22 | [Reguläre Ausdrücke](#muster-in-texten-reguläre-ausdrücke): `BRAUCH musta`, suchen, ersetzen, zerlegen, immer in linearer Zeit; Texte mit `@` davor | fertig |
-| 23 | Eigene Arten von Fehlern statt nur einer Meldung | offen |
+| 23 | [Arten von Fehlern](#fehler-fehla-und-probier): `FEHLA(meldung, Aufzählung.WERT)`, `f IS A ...`, `f OIS ...` | fertig |
 | 24 | Verweise, die nicht mitzählen: Objekte, die im Kreis aufeinander zeigen, werden freigegeben | offen |
 | 25 | `NIX` auch bei Feldern und Listenstellen merken; Bedingungen an Vorlagen (`VON T KAUN ...`) | offen |
 | 26 | Der [Leistungsvergleich](#wie-schnell-ist-das) neu gemessen: mit v0.25 erledigt (davor war er von v0.4), noch einmal nach Schritt 25; dazu Programme mit Threads | zum Teil |
