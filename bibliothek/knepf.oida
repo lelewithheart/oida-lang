@@ -1,0 +1,306 @@
+# OIDA-Bibliothek: Knöpfe, Textfelder, Häkchen, Schieber und Listen.     Dazuholen mit:  BRAUCH knepf OIDA
+#
+# Eine Bedienoberfläche für Programme mit Fenster (BRAUCH fensta). Sie wird in jedem Bild neu
+# gezeichnet, so wie alles im Fenster: Wer einen Knopf will, ruft knopf(...) auf, und zurück kommt,
+# ob er gerade gedrückt wurde. Es gibt nichts anzumelden und nichts aufzuräumen.
+#
+#     BRAUCH fensta OIDA
+#     BRAUCH knepf OIDA
+#
+#     fensta_auf("Eistöllungen", 400, 300) OIDA
+#     SOG AU ui = Obaflächn() OIDA
+#     SOG AU nam = "" OIDA
+#     SOG AU ton_au = WOAHR OIDA
+#     SOLONG fensta_offn() TUA
+#         foab_hex("#141a28") OIDA
+#         hintagrund() OIDA
+#         nam = ui.textföd("nam", nam, 20, 20, 240, 36) OIDA
+#         ton_au = ui.hakal("Ton", ton_au, 20, 70) OIDA
+#         WENN ui.knopf("Passt", 20, 110, 120, 40) DAUN
+#             SCHREIB("Servas,", nam) OIDA
+#         PASST SCHO
+#     PASST SCHO
+#
+# Was sich die Oberfläche von Bild zu Bild merkt (welches Textfeld gerade tippt, welcher Knopf
+# gerade gehalten wird, wie weit eine Liste gerollt ist), steht im Objekt. Textfelder, Schieber
+# und Listen brauchen dafür eine Kennung: irgendein Text, für jedes Element ein anderer.
+#
+# Die Elemente stellen Farbe und Schrift um und lassen sie so stehen: Wer danach selbst zeichnet,
+# setzt foab(...) und schrift(...) wieder selbst.
+
+BRAUCH fensta OIDA
+
+KLASSE Obaflächn
+    # Wie es aussieht. Alles lässt sich ändern: ui.foab_betont = "#ff8800" OIDA
+    schrift_greß KOMMAZOI = 18
+    rundung KOMMAZOI = 6
+    foab_grund KETTN = "#26324a"
+    foab_drüba KETTN = "#34466a"
+    foab_druckt KETTN = "#1b2436"
+    foab_rand KETTN = "#5b7bb5"
+    foab_schrift KETTN = "#ffffff"
+    foab_betont KETTN = "#33ccff"
+
+    # Welches Textfeld gerade tippt (seine Kennung, sonst "").
+    GHEIM fokus KETTN = ""
+    # Auf welchem Element die Maus gedrückt wurde und noch gehalten wird.
+    GHEIM hoit KETTN = ""
+    # Das Textfeld, in dem zuletzt TAB gedrückt wurde: Das nächste übernimmt.
+    GHEIM weida_von KETTN = ""
+    # Wie weit jede Liste gerollt ist (in Zeilen).
+    GHEIM groit VAZEICHNIS VON KETTN UND ZOI = VAZEICHNIS VON KETTN UND ZOI()
+
+    # Steht die Maus in dem Rechteck?
+    FUNKTIAUN drüba(x KOMMAZOI, y KOMMAZOI, breite KOMMAZOI, höhe KOMMAZOI) GIBT ZRUCK JONA
+        GIB ZRUCK maus_x() >= x UND maus_x() < x + breite UND maus_y() >= y UND maus_y() < y + höhe OIDA
+    PASST SCHO
+
+    # Gedrückt halten und loslassen auf einem Element: WOAHR in dem Bild, in dem die Maus über
+    # dem Element losgelassen wird, auf dem sie gedrückt wurde.
+    GHEIM FUNKTIAUN klick(kennung KETTN, x KOMMAZOI, y KOMMAZOI, breite KOMMAZOI, höhe KOMMAZOI) GIBT ZRUCK JONA
+        SOG AU drin = SÖWA.drüba(x, y, breite, höhe) OIDA
+        WENN maus_taste_neich(1) UND drin DAUN
+            SÖWA.hoit = kennung OIDA
+        PASST SCHO
+        WENN SÖWA.hoit == kennung UND NED maus_taste(1) DAUN
+            SÖWA.hoit = "" OIDA
+            GIB ZRUCK drin OIDA
+        PASST SCHO
+        GIB ZRUCK FOISCH OIDA
+    PASST SCHO
+
+    # Der Grund eines Elements: gefüllt, mit Rand.
+    GHEIM FUNKTIAUN kastl(x KOMMAZOI, y KOMMAZOI, breite KOMMAZOI, höhe KOMMAZOI, füllung KETTN, rand KETTN)
+        foab_hex(füllung) OIDA
+        rechteck_rund(x, y, breite, höhe, SÖWA.rundung) OIDA
+        foab_hex(rand) OIDA
+        rechteck_rund_rand(x, y, breite, höhe, SÖWA.rundung, 1.5) OIDA
+    PASST SCHO
+
+    # Ein Knopf. Gibt WOAHR zurück, wenn er gerade gedrückt (und wieder losgelassen) wurde.
+    FUNKTIAUN knopf(text KETTN, x KOMMAZOI, y KOMMAZOI, breite KOMMAZOI, höhe KOMMAZOI) GIBT ZRUCK JONA
+        SOG AU kennung = "knopf:" + text + ":" + KETTN(x) + ":" + KETTN(y) OIDA
+        SOG AU druckt = SÖWA.klick(kennung, x, y, breite, höhe) OIDA
+        SOG AU füllung = SÖWA.foab_grund OIDA
+        WENN SÖWA.hoit == kennung DAUN
+            füllung = SÖWA.foab_druckt OIDA
+        SUNST WENN SÖWA.drüba(x, y, breite, höhe) DAUN
+            füllung = SÖWA.foab_drüba OIDA
+        PASST SCHO
+        SÖWA.kastl(x, y, breite, höhe, füllung, SÖWA.foab_rand) OIDA
+        foab_hex(SÖWA.foab_schrift) OIDA
+        schrift_fett(SÖWA.schrift_greß) OIDA
+        text_mittig(x + breite / 2, y + höhe / 2, text) OIDA
+        GIB ZRUCK druckt OIDA
+    PASST SCHO
+
+    # Ein Text zur Beschriftung, links oben bei (x, y).
+    FUNKTIAUN beschriftung(text KETTN, x KOMMAZOI, y KOMMAZOI)
+        foab_hex(SÖWA.foab_schrift) OIDA
+        schrift(SÖWA.schrift_greß) OIDA
+        text_links(x, y, text) OIDA
+    PASST SCHO
+
+    # Ein Textfeld mit einer Zeile. Gibt den Inhalt zurück, wie er nach diesem Bild ist:
+    #     nam = ui.textföd("nam", nam, 20, 20, 240, 36) OIDA
+    # Ein Klick hinein, und es tippt; ZRUCK löscht das letzte Zeichen, ENTER oder ein Klick
+    # daneben hört auf, TAB geht zum nächsten Textfeld. Getippt wird immer am Ende.
+    FUNKTIAUN textföd(kennung KETTN, inhalt KETTN, x KOMMAZOI, y KOMMAZOI, breite KOMMAZOI, höhe KOMMAZOI) GIBT ZRUCK KETTN
+        SOG AU neich = inhalt OIDA
+        WENN maus_taste_neich(1) DAUN
+            WENN SÖWA.drüba(x, y, breite, höhe) DAUN
+                SÖWA.fokus = kennung OIDA
+            SUNST WENN SÖWA.fokus == kennung DAUN
+                SÖWA.fokus = "" OIDA
+            PASST SCHO
+        PASST SCHO
+        WENN SÖWA.weida_von == kennung DAUN
+            # Einmal rundherum, und kein anderes Textfeld hat übernommen: Es bleibt hier.
+            SÖWA.weida_von = "" OIDA
+        SUNST WENN SÖWA.weida_von != "" DAUN
+            SÖWA.fokus = kennung OIDA
+            SÖWA.weida_von = "" OIDA
+        SUNST WENN SÖWA.fokus == kennung DAUN
+            neich += eingabe_text() OIDA
+            WENN taste_wieda("ZRUCK") UND LÄNGN(neich) > 0 DAUN
+                neich = STICKL(neich, 0, LÄNGN(neich) - 1) OIDA
+            PASST SCHO
+            WENN taste_neich("ENTER") DAUN
+                SÖWA.fokus = "" OIDA
+            PASST SCHO
+            WENN taste_neich("TAB") DAUN
+                SÖWA.weida_von = kennung OIDA
+            PASST SCHO
+        PASST SCHO
+
+        SOG AU tippt = SÖWA.fokus == kennung OIDA
+        SOG AU rand = SÖWA.foab_rand OIDA
+        WENN tippt DAUN
+            rand = SÖWA.foab_betont OIDA
+        PASST SCHO
+        SÖWA.kastl(x, y, breite, höhe, SÖWA.foab_druckt, rand) OIDA
+        foab_hex(SÖWA.foab_schrift) OIDA
+        schrift(SÖWA.schrift_greß) OIDA
+        # Passt der Text nicht hinein, sieht man sein Ende (dort wird getippt).
+        SOG AU plotz = breite - 20 OIDA
+        SOG AU text_b = text_breite(neich) OIDA
+        SOG AU text_x = x + 10 OIDA
+        WENN text_b > plotz DAUN
+            text_x = x + 10 + plotz - text_b OIDA
+        PASST SCHO
+        ausschnitt_rechteck(x + 6, y, breite - 12, höhe) OIDA
+        text_links_mitte(text_x, y + höhe / 2, neich) OIDA
+        ausschnitt_aus() OIDA
+        # Der Strich, an dem getippt wird: Er blinkt.
+        WENN tippt UND ZOI(zeit() * 2) % 2 == 0 DAUN
+            foab_hex(SÖWA.foab_betont) OIDA
+            SOG AU strich_x = text_x + text_b + 2 OIDA
+            WENN strich_x > x + breite - 8 DAUN
+                strich_x = x + breite - 8 OIDA
+            PASST SCHO
+            linie(strich_x, y + 7, strich_x, y + höhe - 7, 2) OIDA
+        PASST SCHO
+        GIB ZRUCK neich OIDA
+    PASST SCHO
+
+    # Tippt gerade das Textfeld mit dieser Kennung?
+    FUNKTIAUN tippt_in(kennung KETTN) GIBT ZRUCK JONA
+        GIB ZRUCK SÖWA.fokus == kennung OIDA
+    PASST SCHO
+
+    # Lässt dieses Textfeld tippen (mit "" keines).
+    FUNKTIAUN tipp_in(kennung KETTN)
+        SÖWA.fokus = kennung OIDA
+    PASST SCHO
+
+    # Ein Kästchen zum Anhaken mit Text daneben. Gibt zurück, ob es (jetzt) angehakt ist:
+    #     ton_au = ui.hakal("Ton", ton_au, 20, 70) OIDA
+    FUNKTIAUN hakal(text KETTN, wert JONA, x KOMMAZOI, y KOMMAZOI) GIBT ZRUCK JONA
+        SOG AU seitn = SÖWA.schrift_greß + 6 OIDA
+        schrift(SÖWA.schrift_greß) OIDA
+        SOG AU breite = seitn + 10 + text_breite(text) OIDA
+        SOG AU kennung = "hakal:" + text + ":" + KETTN(x) + ":" + KETTN(y) OIDA
+        SOG AU neich = wert OIDA
+        WENN SÖWA.klick(kennung, x, y, breite, seitn) DAUN
+            neich = NED wert OIDA
+        PASST SCHO
+        SOG AU füllung = SÖWA.foab_druckt OIDA
+        WENN SÖWA.drüba(x, y, breite, seitn) DAUN
+            füllung = SÖWA.foab_drüba OIDA
+        PASST SCHO
+        SÖWA.kastl(x, y, seitn, seitn, füllung, SÖWA.foab_rand) OIDA
+        WENN neich DAUN
+            foab_hex(SÖWA.foab_betont) OIDA
+            linien_rund(WOAHR) OIDA
+            linie(x + seitn * 0.22, y + seitn * 0.52, x + seitn * 0.42, y + seitn * 0.74, 3) OIDA
+            linie(x + seitn * 0.42, y + seitn * 0.74, x + seitn * 0.78, y + seitn * 0.26, 3) OIDA
+            linien_rund(FOISCH) OIDA
+        PASST SCHO
+        foab_hex(SÖWA.foab_schrift) OIDA
+        schrift(SÖWA.schrift_greß) OIDA
+        text_links_mitte(x + seitn + 10, y + seitn / 2, text) OIDA
+        GIB ZRUCK neich OIDA
+    PASST SCHO
+
+    # Ein Schieber: ein Wert von `klanst` bis `greßt`, den man mit der Maus zieht. Gibt den Wert zurück:
+    #     laut = ui.schieba("laut", laut, 0, 1, 20, 150, 240) OIDA
+    FUNKTIAUN schieba(kennung KETTN, wert KOMMAZOI, klanst KOMMAZOI, greßt KOMMAZOI, x KOMMAZOI, y KOMMAZOI, breite KOMMAZOI) GIBT ZRUCK KOMMAZOI
+        SOG AU höhe = SÖWA.schrift_greß + 6 OIDA
+        SOG AU neich = wert OIDA
+        WENN maus_taste_neich(1) UND SÖWA.drüba(x - 8, y, breite + 16, höhe) DAUN
+            SÖWA.hoit = kennung OIDA
+        PASST SCHO
+        WENN SÖWA.hoit == kennung DAUN
+            WENN maus_taste(1) DAUN
+                SOG AU anteil = (maus_x() - x) / breite OIDA
+                WENN anteil < 0 DAUN
+                    anteil = 0.0 OIDA
+                PASST SCHO
+                WENN anteil > 1 DAUN
+                    anteil = 1.0 OIDA
+                PASST SCHO
+                neich = klanst + (greßt - klanst) * anteil OIDA
+            SUNST
+                SÖWA.hoit = "" OIDA
+            PASST SCHO
+        PASST SCHO
+        SOG AU wo = 0.0 OIDA
+        WENN greßt != klanst DAUN
+            wo = (neich - klanst) / (greßt - klanst) OIDA
+        PASST SCHO
+        SOG AU mittn = y + höhe / 2 OIDA
+        foab_hex(SÖWA.foab_druckt) OIDA
+        rechteck_rund(x, mittn - 3, breite, 6, 3) OIDA
+        foab_hex(SÖWA.foab_betont) OIDA
+        rechteck_rund(x, mittn - 3, breite * wo, 6, 3) OIDA
+        kreis(x + breite * wo, mittn, höhe / 2 - 2) OIDA
+        foab_hex(SÖWA.foab_schrift) OIDA
+        kreis_rand(x + breite * wo, mittn, höhe / 2 - 2, 1.5) OIDA
+        GIB ZRUCK neich OIDA
+    PASST SCHO
+
+    # Eine Liste zum Auswählen: Zeilen untereinander, eine davon gewählt (ihre Stelle, ab 0;
+    # -1 heißt keine). Ein Klick wählt, mit dem Mausrad rollt man. Gibt die gewählte Stelle zurück:
+    #     wöche = ui.auswoi("spüoat", ["Leicht", "Normal", "Schwer"], wöche, 20, 190, 240, 100) OIDA
+    FUNKTIAUN auswoi(kennung KETTN, zeiln LISTN VON KETTN, gwöht ZOI, x KOMMAZOI, y KOMMAZOI, breite KOMMAZOI, höhe KOMMAZOI) GIBT ZRUCK ZOI
+        SOG AU zeiln_höhe = SÖWA.schrift_greß + 10 OIDA
+        SOG AU sichtboa = ZOI(höhe / zeiln_höhe) OIDA
+        WENN sichtboa < 1 DAUN
+            sichtboa = 1 OIDA
+        PASST SCHO
+        SOG AU zu_vü = LÄNGN(zeiln) - sichtboa OIDA
+        WENN zu_vü < 0 DAUN
+            zu_vü = 0 OIDA
+        PASST SCHO
+        SOG AU obn = SÖWA.groit[kennung] ODA HOID 0 OIDA
+        SOG AU drin = SÖWA.drüba(x, y, breite, höhe) OIDA
+        WENN drin DAUN
+            obn += ZOI(maus_radl()) OIDA
+        PASST SCHO
+        WENN obn > zu_vü DAUN
+            obn = zu_vü OIDA
+        PASST SCHO
+        WENN obn < 0 DAUN
+            obn = 0 OIDA
+        PASST SCHO
+        SÖWA.groit[kennung] = obn OIDA
+
+        SOG AU neich = gwöht OIDA
+        WENN SÖWA.klick("listn:" + kennung, x, y, breite, höhe) DAUN
+            SOG AU zeile = obn + ZOI((maus_y() - y) / zeiln_höhe) OIDA
+            WENN zeile >= 0 UND zeile < LÄNGN(zeiln) DAUN
+                neich = zeile OIDA
+            PASST SCHO
+        PASST SCHO
+
+        SÖWA.kastl(x, y, breite, höhe, SÖWA.foab_druckt, SÖWA.foab_rand) OIDA
+        ausschnitt_rund(x + 1, y + 1, breite - 2, höhe - 2, SÖWA.rundung) OIDA
+        schrift(SÖWA.schrift_greß) OIDA
+        FIA i VON 0 BIS sichtboa TUA
+            SOG AU zeile = obn + i OIDA
+            WENN zeile < LÄNGN(zeiln) DAUN
+                SOG AU zy = y + i * zeiln_höhe OIDA
+                WENN zeile == neich DAUN
+                    foab_hex(SÖWA.foab_betont) OIDA
+                    deckung(0.35) OIDA
+                    rechteck(x, zy, breite, zeiln_höhe) OIDA
+                    deckung(1) OIDA
+                SUNST WENN drin UND maus_y() >= zy UND maus_y() < zy + zeiln_höhe DAUN
+                    foab_hex(SÖWA.foab_drüba) OIDA
+                    rechteck(x, zy, breite, zeiln_höhe) OIDA
+                PASST SCHO
+                foab_hex(SÖWA.foab_schrift) OIDA
+                text_links_mitte(x + 10, zy + zeiln_höhe / 2, zeiln[zeile]) OIDA
+            PASST SCHO
+        PASST SCHO
+        # Rechts ein Strich, der zeigt, wo man in der Liste ist (nur, wenn nicht alles hineinpasst).
+        WENN zu_vü > 0 DAUN
+            SOG AU strich_h = höhe * sichtboa / LÄNGN(zeiln) OIDA
+            SOG AU strich_y = y + (höhe - strich_h) * obn / zu_vü OIDA
+            foab_hex(SÖWA.foab_rand) OIDA
+            rechteck_rund(x + breite - 7, strich_y + 2, 4, strich_h - 4, 2) OIDA
+        PASST SCHO
+        ausschnitt_aus() OIDA
+        GIB ZRUCK neich OIDA
+    PASST SCHO
+PASST SCHO

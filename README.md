@@ -411,7 +411,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.49)
+## Die Sprache (v0.50)
 
 ### Typen
 
@@ -2219,8 +2219,9 @@ Und **`BRAUCH json OIDA`** für [JSON](#json), dessen Aufbau man nicht vorher ke
 [Datum und Uhrzeit](#datum-und-uhrzeit), **`BRAUCH musta OIDA`** für
 [Muster in Texten](#muster-in-texten-reguläre-ausdrücke), **`BRAUCH speicha OIDA`** für
 Speicher, den [C-Bibliotheken](#c-bibliotheken-aufrufen-von-draussn) brauchen,
-**`BRAUCH mengen OIDA`** für [Mengen](#verzeichnis) und **`BRAUCH datnbank OIDA`** für eine
-[Datenbank](#eine-datenbank-sqlite).
+**`BRAUCH mengen OIDA`** für [Mengen](#verzeichnis), **`BRAUCH datnbank OIDA`** für eine
+[Datenbank](#eine-datenbank-sqlite) und **`BRAUCH knepf OIDA`** für
+[Knöpfe, Textfelder und Listen](#knöpfe-textfelder-und-listen-brauch-knepf) im Fenster.
 
 Weil alles im ganzen Programm gilt, kann eine eigene Funktion nicht so heißen wie eine aus einem
 Teil der Bibliothek, den man dazuholt. Eine Variable schon (`SOG AU summe = 0 OIDA` geht).
@@ -3428,6 +3429,68 @@ Was ein Programm immer wieder gleich braucht, hebt die Laufzeit auf: die Farben 
 fertig gesetzte Texte, den Stil für runde Linien. Ein Schein aus einem Farbverlauf, hundertmal im
 Bild, kostet darum nicht mehr als hundert Kreise.
 
+### Knöpfe, Textfelder und Listen: BRAUCH knepf
+
+Für Einstellungen, Menüs und kleine Werkzeuge gibt es eine fertige Bedienoberfläche. Sie zeichnet
+ins Fenster von `BRAUCH fensta` und funktioniert wie alles dort: In jedem Bild sagt das Programm,
+was zu sehen ist, und bekommt gleich die Antwort.
+
+```
+BRAUCH fensta OIDA
+BRAUCH knepf OIDA
+
+fensta_auf("Eistöllungen", 400, 300) OIDA
+SOG AU ui = Obaflächn() OIDA
+SOG AU nam = "" OIDA
+SOG AU ton_au = WOAHR OIDA
+SOG AU laut = 70.0 OIDA
+SOG AU stufn = 1 OIDA
+SOLONG fensta_offn() TUA
+    foab_hex("#141a28") OIDA
+    hintagrund() OIDA
+    nam = ui.textföd("nam", nam, 20, 20, 240, 36) OIDA
+    ton_au = ui.hakal("Ton", ton_au, 20, 70) OIDA
+    laut = ui.schieba("laut", laut, 0, 100, 20, 110, 240) OIDA
+    stufn = ui.auswoi("stufn", ["Leicht", "Normal", "Schwer"], stufn, 20, 150, 240, 84) OIDA
+    WENN ui.knopf("Passt", 20, 250, 120, 40) DAUN
+        SCHREIB("Servas,", nam) OIDA
+        fensta_zua() OIDA
+    PASST SCHO
+PASST SCHO
+```
+
+Es gibt nichts anzumelden und nichts aufzuräumen: Ein Knopf ist da, solange `knopf(...)` aufgerufen
+wird. Die Werte (der Text, das Häkchen, die Lautstärke) gehören dem Programm: Jedes Element bekommt
+den Wert hinein und gibt ihn zurück, so wie er nach diesem Bild ist.
+
+| `Obaflächn()` | eine Bedienoberfläche; `x`, `y` sind immer die linke obere Ecke |
+|---|---|
+| `ui.knopf(text, x, y, breite, höhe)` | ein Knopf; `WOAHR` in dem Bild, in dem er gedrückt wurde (gedrückt und auf ihm wieder losgelassen) |
+| `ui.textföd(kennung, inhalt, x, y, breite, höhe)` | ein Textfeld mit einer Zeile; gibt den Inhalt zurück |
+| `ui.hakal(text, wert, x, y)` | ein Kästchen zum Anhaken mit Text daneben; gibt zurück, ob es angehakt ist |
+| `ui.schieba(kennung, wert, klanst, greßt, x, y, breite)` | ein Schieber für eine Zahl von `klanst` bis `greßt`; gibt die Zahl zurück |
+| `ui.auswoi(kennung, zeiln, gwöht, x, y, breite, höhe)` | eine Liste von Texten, eine Zeile gewählt (ihre Stelle ab 0, `-1` für keine); gibt die gewählte Stelle zurück |
+| `ui.beschriftung(text, x, y)` | ein Text in der Schrift der Oberfläche |
+| `ui.tippt_in(kennung)` | tippt gerade dieses Textfeld? |
+| `ui.tipp_in(kennung)` | lässt dieses Textfeld tippen (mit `""` keines) |
+| `ui.drüba(x, y, breite, höhe)` | steht die Maus in dem Rechteck? |
+
+- **Kennung.** Was sich die Oberfläche von Bild zu Bild merkt (welches Textfeld tippt, wie weit eine
+  Liste gerollt ist), hängt an der Kennung: irgendein Text, für jedes Element ein anderer.
+- **Textfeld.** Ein Klick hinein, und es tippt (der Rand leuchtet, ein Strich blinkt). `ZRUCK`
+  löscht das letzte Zeichen, `ENTER` oder ein Klick daneben hört auf, `TAB` geht zum nächsten
+  Textfeld. Passt der Text nicht hinein, sieht man sein Ende.
+- **Liste.** Ein Klick wählt, das Mausrad rollt; rechts zeigt ein Strich, wo man gerade ist.
+- **Aussehen.** Farben, Schriftgröße und Rundung sind Felder: `ui.foab_betont = "#ff8800" OIDA`,
+  `ui.schrift_greß = 22 OIDA`, `ui.rundung = 0 OIDA`. Es gibt `foab_grund`, `foab_drüba` (Maus
+  darüber), `foab_druckt`, `foab_rand`, `foab_schrift` und `foab_betont`.
+- Die Elemente stellen Farbe und Schrift um. Wer danach selbst zeichnet, setzt `foab(...)` und
+  `schrift(...)` wieder selbst.
+
+Ein ganzes Beispiel: [`beispiele/spui/eistöllungen.oida`](beispiele/spui/eistöllungen.oida).
+Die Bibliothek ist ganz in OIDA geschrieben ([`bibliothek/knepf.oida`](bibliothek/knepf.oida)); wer
+ein Element braucht, das fehlt, schaut dort ab.
+
 ### Töne
 
 `BRAUCH ton OIDA` macht Klänge, wie ein Spiel sie braucht. Sie werden errechnet, nicht aus
@@ -3821,6 +3884,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   mit `GHEIM` steht beim Ausgeben eines Objekts (`SCHREIB(konto)`) trotzdem der Wert.
 - Im Fenster fehlen noch: Gamepad, mehr als ein Fenster, die Zwischenablage. Unter Linux setzt
   `eingabe_text()` keine Zeichen aus zwei Tasten zusammen (´ und e ergibt kein é).
+- Die Bedienoberfläche (`BRAUCH knepf`) tippt in einem Textfeld nur am Ende: kein Strich mitten im
+  Text, kein Markieren, kein Einfügen. Es fehlen Textfelder mit mehreren Zeilen, Aufklappmenüs und
+  eine Anordnung, die sich selbst ausrechnet: Wo ein Element steht, sagt das Programm.
   Leuchten gibt es nur beim Zeichnen ins Fenster, nicht in ein Bild.
 - Tasten heißen nach dem, was auf ihnen steht, nicht nach ihrem Platz: Auf einer französischen
   Tastatur liegt `"W"` woanders.
@@ -3932,7 +3998,7 @@ größeres Programm neben RogueWave.
 | 43 | Mehr vom [Überladen](#mehrere-fassungen-und-eigene-rechenzeichen): eigenes `==` (und `!=` daraus), eine Funktion mit `VON` neben festen Fassungen, mehrere Fassungen einer Methode | fertig |
 | 44 | Musik unter Linux und WAV: MP3 entpackt dort libmpg123 (kein eigener Entpacker), [WAV-Dateien](#töne) gehen auf beiden Systemen; der Ton unter Linux ist jetzt wirklich geprüft | fertig |
 | 45 | Im [Fenster](#ein-fenster-zeichnen-tasten-und-maus): getippter Text (`eingabe_text()`), Tasten, die sich beim Halten wiederholen (`taste_wieda`), Vollbild (`voibüd`) | fertig |
-| 46 | Eine Bedienoberfläche mit Knöpfen, Textfeldern und Listen | offen |
+| 46 | Eine [Bedienoberfläche](#knöpfe-textfelder-und-listen-brauch-knepf) im Fenster (`BRAUCH knepf`): Knöpfe, Textfelder, Häkchen, Schieber und Listen zum Auswählen, ganz in OIDA geschrieben | fertig |
 | 47 | Ein HTTP-Server als Bibliothek | offen |
 | 48 | HTTPS-Server und WebSockets | offen |
 | 49 | Datenbank: Zeilen Stück für Stück, rohe Bytes, eine Zeile direkt in eine `STRUKTUR` | offen |

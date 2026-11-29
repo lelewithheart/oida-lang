@@ -1,0 +1,49 @@
+# Ein Fenster mit Einstellungen: ein Textfeld, ein Häkchen, ein Schieber, eine Liste und zwei Knöpfe.
+# Zeigt die Bedienoberfläche aus BRAUCH knepf.
+#
+#     oida eistöllungen.oida --renn
+BRAUCH fensta OIDA
+BRAUCH knepf OIDA
+
+fensta_auf("Eistöllungen", 420, 400) OIDA
+SOG AU ui = Obaflächn() OIDA
+SOG AU stufn_nam = ["Leicht", "Normal", "Schwer", "Brutal", "Wahnsinn"] OIDA
+SOG AU nam = "" OIDA
+SOG AU ton_au = WOAHR OIDA
+SOG AU laut = 70.0 OIDA
+SOG AU stufn = 1 OIDA
+# Gleich im Textfeld für den Namen tippen, ohne erst hineinzuklicken.
+ui.tipp_in("nam") OIDA
+
+SOLONG fensta_offn() TUA
+    foab_hex("#141a28") OIDA
+    hintagrund() OIDA
+
+    ui.beschriftung("Wia haaßt?", 20, 18) OIDA
+    nam = ui.textföd("nam", nam, 20, 46, 380, 36) OIDA
+
+    ton_au = ui.hakal("Ton", ton_au, 20, 100) OIDA
+    WENN ton_au DAUN
+        ui.beschriftung($"Lautstärkn: {ZOI(RUNDN(laut))}", 20, 138) OIDA
+        laut = ui.schieba("laut", laut, 0, 100, 20, 166, 380) OIDA
+    PASST SCHO
+
+    ui.beschriftung("Wia schwer?", 20, 204) OIDA
+    stufn = ui.auswoi("stufn", stufn_nam, stufn, 20, 232, 380, 84) OIDA
+
+    WENN ui.knopf("Passt", 20, 340, 180, 40) DAUN
+        SOG AU gwöht = stufn_nam[stufn] OIDA
+        WENN ton_au DAUN
+            SCHREIB($"{nam}: Ton mit {ZOI(RUNDN(laut))}, {gwöht}") OIDA
+        SUNST
+            SCHREIB($"{nam}: ohne Ton, {gwöht}") OIDA
+        PASST SCHO
+        fensta_zua() OIDA
+    PASST SCHO
+    WENN ui.knopf("Zrucksetzn", 220, 340, 180, 40) DAUN
+        nam = "" OIDA
+        ton_au = WOAHR OIDA
+        laut = 70.0 OIDA
+        stufn = 1 OIDA
+    PASST SCHO
+PASST SCHO

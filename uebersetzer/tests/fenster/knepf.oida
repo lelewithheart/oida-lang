@@ -1,0 +1,39 @@
+# Die Bedienoberfläche nach Drehbuch: zwei Textfelder, ein Häkchen, ein Schieber, eine Liste, ein Knopf.
+BRAUCH fensta OIDA
+BRAUCH knepf OIDA
+
+fensta_auf("Knepf", 400, 300) OIDA
+SOG AU ui = Obaflächn() OIDA
+SOG AU nam = "" OIDA
+SOG AU oat = "" OIDA
+SOG AU ton_au = FOISCH OIDA
+SOG AU laut = 0.0 OIDA
+SOG AU stufn = -1 OIDA
+SOG AU druckt = 0 OIDA
+SOG AU büd = 0 OIDA
+SOG AU davua = "" OIDA
+SOLONG fensta_offn() TUA
+    büd += 1 OIDA
+    foab_hex("#141a28") OIDA
+    hintagrund() OIDA
+    nam = ui.textföd("nam", nam, 20, 20, 240, 36) OIDA
+    oat = ui.textföd("oat", oat, 20, 64, 240, 36) OIDA
+    ton_au = ui.hakal("Ton", ton_au, 20, 110) OIDA
+    laut = ui.schieba("laut", laut, 0, 100, 20, 150, 240) OIDA
+    stufn = ui.auswoi("stufn", ["Kinderleicht", "Leicht", "Normal", "Schwer", "Brutal", "Wahnsinn"], stufn, 20, 190, 240, 84) OIDA
+    WENN ui.knopf("Passt", 280, 20, 100, 40) DAUN
+        druckt += 1 OIDA
+    PASST SCHO
+    SOG AU wo = "-" OIDA
+    WENN ui.tippt_in("nam") DAUN
+        wo = "nam" OIDA
+    PASST SCHO
+    WENN ui.tippt_in("oat") DAUN
+        wo = "oat" OIDA
+    PASST SCHO
+    SOG AU stand = $"[{nam}] [{oat}] Ton {ton_au} laut {RUNDN(laut)} Stufn {stufn} druckt {druckt} tippt {wo}" OIDA
+    WENN stand != davua DAUN
+        SCHREIB(büd, stand) OIDA
+        davua = stand OIDA
+    PASST SCHO
+PASST SCHO

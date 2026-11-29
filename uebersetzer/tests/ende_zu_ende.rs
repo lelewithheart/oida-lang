@@ -897,6 +897,61 @@ fn fenster_sagt_was_falsch_bedient_ist() {
 }
 
 #[test]
+fn fenster_hat_knoepfe_und_textfelder() {
+    // Die Bedienoberfläche (BRAUCH knepf) nach Drehbuch: in zwei Textfelder tippen (mit TAB von
+    // einem ins andere), ein Häkchen setzen, einen Schieber ziehen, in einer Liste rollen und
+    // wählen, einen Knopf drücken. Zuletzt: auf dem Knopf drücken und daneben loslassen zählt nicht.
+    let arbeit = arbeitsordner("fenster_knepf");
+    let quelle = tests().join("fenster").join("knepf.oida");
+    let exe = arbeit.join("knepf.exe");
+    uebersetze(&quelle, &exe, &[]);
+    let lauf = befehl(&exe, None)
+        .env("OIDA_FENSTER_BILDER", &arbeit)
+        .env("OIDA_FENSTER_ENDE", "36")
+        .env(
+            "OIDA_FENSTER_TASTEN",
+            "MAUS(100;38)@2-4,KLICK@3,TEXT(Mitzi)@5,ZRUCK@6,TAB@8,TEXT(Wean)@10,ENTER@12,TEXT(x)@13,\
+             MAUS(30;120)@14-16,KLICK@15,MAUS(80;162)@17,KLICK@17-19,MAUS(200;162)@18-20,\
+             MAUS(100;230)@21-26,RADL_OBE@22-23,KLICK@24,MAUS(330;40)@27-29,KLICK@28,\
+             MAUS(330;40)@31,KLICK@31-32,MAUS(10;290)@32-34",
+        )
+        .env("OIDA_TEXTE_PRUEFEN", "1")
+        .output()
+        .unwrap();
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert_eq!(text(&lauf.stdout), lies(&quelle.with_extension("erwartet")));
+    assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n");
+    // Und so sieht es am Ende aus: das Häkchen gesetzt, der Schieber bei drei Vierteln, in der
+    // Liste die zweite sichtbare Zeile gewählt.
+    let bild = Bild::lies(&arbeit.join("bild_036.bmp"));
+    assert_eq!((bild.breite, bild.hoehe), (400, 300));
+    let haken = zaehle(&bild, 20..44, 110..134, |f| f.0 < 110 && f.1 > 150 && f.2 > 200);
+    assert!(haken > 20, "Häkchen: {haken} Punkte");
+    assert_eq!(bild.farbe(100, 162), (51, 204, 255), "Schieber, gefüllter Teil");
+    assert_eq!(bild.farbe(240, 162), (27, 36, 54), "Schieber, leerer Teil");
+    let gewaehlt = bild.farbe(200, 232);
+    assert!(gewaehlt.1 > 70 && gewaehlt.2 > 100, "gewählte Zeile: {gewaehlt:?}");
+    assert_eq!(bild.farbe(200, 204), (27, 36, 54), "Zeile darüber");
+
+    // Das Beispiel dazu: Name tippen, Lautstärke ziehen, Stufe wählen, "Passt" drücken.
+    let exe = arbeit.join("eistoellungen.exe");
+    uebersetze(&wurzel().join("beispiele").join("spui").join("eistöllungen.oida"), &exe, &[]);
+    let lauf = befehl(&exe, None)
+        .env("OIDA_FENSTER_BILDER", &arbeit)
+        .env("OIDA_FENSTER_ENDE", "20")
+        .env(
+            "OIDA_FENSTER_TASTEN",
+            "TEXT(Mitzi)@2,MAUS(300;178)@4-6,KLICK@5,MAUS(100;300)@8-10,KLICK@9,MAUS(100;360)@12-14,KLICK@13",
+        )
+        .env("OIDA_TEXTE_PRUEFEN", "1")
+        .output()
+        .unwrap();
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert_eq!(text(&lauf.stdout), "Mitzi: Ton mit 74, Schwer\n");
+    assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n");
+}
+
+#[test]
 fn fenster_nimmt_getippten_text() {
     // Getippter Text kommt als Text an (mit Umlauten), eine gehaltene Taste meldet sich, und
     // Vollbild lässt sich ein- und ausschalten. Die Eingaben kommen nach Drehbuch.
