@@ -136,6 +136,7 @@ impl Parser<'_> {
             TokenArt::EckigZu => "']'".to_string(),
             TokenArt::Punkt => "'.'".to_string(),
             TokenArt::Komma => "','".to_string(),
+            TokenArt::Doppelpunkt => "':'".to_string(),
             TokenArt::Plus => "'+'".to_string(),
             TokenArt::Minus => "'-'".to_string(),
             TokenArt::Mal => "'*'".to_string(),
@@ -340,14 +341,34 @@ impl Parser<'_> {
     }
 
     /// Die Parameter einer Funktion bis zur schließenden Klammer; die öffnende ist schon gelesen.
-    fn parameter(&mut self) -> Result<Vec<Parameter>, Fehler> {
-        let mut parameter = Vec::new();
+    /// Die Parameter bis zur schließenden Klammer. Mit `vorgaben` darf hinter einem `= wert` stehen:
+    /// Den bekommt er, wenn der Aufruf nichts angibt.
+    fn parameter(&mut self, vorgaben: bool) -> Result<Vec<Parameter>, Fehler> {
+        let mut parameter: Vec<Parameter> = Vec::new();
         if self.aktuell().art != TokenArt::KlammerZu {
             loop {
                 let (pname, ppos) = self.name("den Parameter")?;
                 let angabe = self.typ_angabe()?;
                 let typ = einfacher_typ(&angabe);
-                parameter.push(Parameter { name: pname, angabe, typ, pos: ppos, id: 0 });
+                let mut vorgabe = None;
+                if self.aktuell().art == TokenArt::Gleich {
+                    if !vorgaben {
+                        let meldung = format!(
+                            "A {} ohne Nom kaun kane Vorgabn hom: Wer de aufruaft, siecht nur ihrn Typ.",
+                            self.wort(Schluessel::Function)
+                        );
+                        return Err(Fehler::neu(self.aktuell().pos, meldung));
+                    }
+                    self.weiter();
+                    vorgabe = Some(self.ausdruck()?);
+                } else if let Some(vorher) = parameter.iter().rev().find(|p| p.vorgabe.is_some()) {
+                    let meldung = format!(
+                        "'{}' hot a Vorgab, '{pname}' dahinta oba kane. De Parameter mit Vorgab ghörn olle ans End.",
+                        vorher.name
+                    );
+                    return Err(Fehler::neu(ppos, meldung));
+                }
+                parameter.push(Parameter { name: pname, angabe, typ, pos: ppos, id: 0, vorgabe });
                 if self.aktuell().art == TokenArt::Komma {
                     self.weiter();
                 } else {
@@ -364,7 +385,7 @@ impl Parser<'_> {
     ///  - kurz: `FUNKTIAUN(x ZOI) => x * 2`
     ///  - mit Block: `FUNKTIAUN(x ZOI) GIBT ZRUCK ZOI ... PASST SCHO`
     fn lambda(&mut self, pos: Position) -> Result<Ausdruck, Fehler> {
-        let parameter = self.parameter()?;
+        let parameter = self.parameter(false)?;
         let mut funktion = Funktion {
             name: String::new(),
             parameter,
@@ -783,7 +804,7 @@ impl Parser<'_> {
             let wofuer = format!("de {}", self.wort(Schluessel::Function));
             let (m_name, _) = self.name(&wofuer)?;
             self.erwarte(TokenArt::KlammerAuf, "a '('")?;
-            let parameter = self.parameter()?;
+            let parameter = self.parameter(true)?;
             let rueckgabe_angabe = if self.nimm(Schluessel::Returns) { Some(self.typ_angabe()?) } else { None };
             let rueckgabe = rueckgabe_angabe.as_ref().map_or(Typ::Nix, einfacher_typ);
             // Ein OIDA hinter dem Kopf darf sein, muss aber nicht.
@@ -824,7 +845,7 @@ impl Parser<'_> {
         let (name, _) = self.name(&wofuer)?;
         let (typ_parameter, typ_bedingungen) = self.typ_parameter()?;
         self.erwarte(TokenArt::KlammerAuf, "a '('")?;
-        let parameter = self.parameter()?;
+        let parameter = self.parameter(true)?;
         let rueckgabe_angabe = if self.nimm(Schluessel::Returns) { Some(self.typ_angabe()?) } else { None };
         let rueckgabe = rueckgabe_angabe.as_ref().map_or(Typ::Nix, einfacher_typ);
         // ... VON DRAUSSN "oida_x" OIDA: kein Rumpf, die Funktion steckt in der Laufzeit.
@@ -1178,7 +1199,18 @@ impl Parser<'_> {
             return Ok(argumente);
         }
         loop {
-            argumente.push(self.ausdruck()?);
+            // `foab: "rot"`: der Wert für den Parameter mit diesem Namen.
+            if let TokenArt::Name(name) = &self.aktuell().art
+                && *self.naechstes() == TokenArt::Doppelpunkt
+            {
+                let name = name.clone();
+                let pos = self.weiter().pos;
+                self.weiter();
+                let wert = Box::new(self.ausdruck()?);
+                argumente.push(Ausdruck::neu(AusdruckArt::Benannt { name, wert }, pos));
+            } else {
+                argumente.push(self.ausdruck()?);
+            }
             if self.aktuell().art == TokenArt::Komma {
                 self.weiter();
             } else {
@@ -1713,6 +1745,8 @@ mod tests {
             AusdruckArt::Probier { innen } => format!("PROBIER {}", klammern(innen)),
             AusdruckArt::Nebenbei { aufruf } => format!("NEBNBEI {}", klammern(aufruf)),
             AusdruckArt::WartAuf { aufgabe } => format!("WOAT AUF {}", klammern(aufgabe)),
+            AusdruckArt::Benannt { name, wert } => format!("{name}: {}", klammern(wert)),
+            AusdruckArt::Vorgabe { wert, .. } => klammern(wert),
             AusdruckArt::Bau { .. }
             | AusdruckArt::Neu { .. }
             | AusdruckArt::IstNix { .. }
@@ -2253,5 +2287,35 @@ PASST SCHO");
         assert_eq!(ausdruck("f IS A Foab.ROT"), "(f IS A ?.ROT)");
         assert_eq!(ausdruck("NED f IS A Foab.ROT UND x"), "((NED (f IS A ?.ROT)) UND x)");
         assert!(ausdruck("FEHLA(\"a\")").starts_with("Fehla("), "{}", ausdruck("FEHLA(\"a\")"));
+    }
+
+    #[test]
+    fn vorgaben_und_werte_mit_namen() {
+        // Hinter dem Typ eines Parameters: `= wert`.
+        let p = parse("FUNKTIAUN f(a ZOI, b KETTN = \"x\" + \"y\", c LISTN VON ZOI = [])\nPASST SCHO");
+        let parameter = &p.funktionen[0].parameter;
+        assert!(parameter[0].vorgabe.is_none());
+        assert_eq!(klammern(parameter[1].vorgabe.as_ref().unwrap()), "(\"x\" + \"y\")");
+        assert!(matches!(parameter[2].vorgabe.as_ref().unwrap().art, AusdruckArt::ListenWert { .. }));
+        // Auch bei Methoden und in einer Schnittstelle.
+        let p = parse("KLASSE K\n FUNKTIAUN m(a ZOI = 1)\n PASST SCHO\nPASST SCHO\nSCHNITTSTÖ S\n FUNKTIAUN m(a ZOI = 2)\nPASST SCHO");
+        assert!(p.klassen.iter().all(|k| k.methoden[0].parameter[0].vorgabe.is_some()));
+        assert_eq!(
+            fehler("FUNKTIAUN f(a ZOI = 1, b ZOI)\nPASST SCHO").meldung,
+            "'a' hot a Vorgab, 'b' dahinta oba kane. De Parameter mit Vorgab ghörn olle ans End."
+        );
+        assert!(fehler("SOG AU f = FUNKTIAUN(a ZOI = 1) => a OIDA").meldung.contains("ohne Nom kaun kane Vorgabn hom"));
+
+        // Beim Aufruf: `name: wert`, überall wo Werte in einer Klammer stehen.
+        assert_eq!(ausdruck("f(1, b: 2 + 3, c: g(d: 4))"), "f(1, b: (2 + 3), c: g(d: 4))");
+        assert_eq!(ausdruck("a.m(x: 1)"), "a.m(x: 1)");
+        // Ein Name ohne Doppelpunkt dahinter ist ein gewöhnlicher Wert.
+        assert_eq!(ausdruck("f(b, c)"), "f(b, c)");
+        // In einem Text mit $ gehört der Doppelpunkt in einer Klammer zum Aufruf, außerhalb zu den Kommastellen.
+        let p = parse("SOG AU t = $\"{f(1, b: 2):3}\" OIDA");
+        let AnweisungArt::Deklaration { wert, .. } = &p.haupt[0].art else { panic!() };
+        let text = klammern(wert);
+        assert!(text.contains("f(1, b: 2)") && text.contains(", 3)"), "{text}");
+        assert!(fehler("f(a: ) OIDA").meldung.contains("Do ghört a Wert her"), "{}", fehler("f(a: ) OIDA").meldung);
     }
 }

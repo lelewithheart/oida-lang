@@ -1,0 +1,49 @@
+STRUKTUR Punkt
+    x ZOI
+    y ZOI
+PASST SCHO
+
+KLASSE Hund
+    nam KETTN
+
+    FUNKTIAUN bell(wia_oft ZOI = 1, wos KETTN = "Wuff")
+        SCHREIB(SÖWA.nam, wia_oft, wos) OIDA
+    PASST SCHO
+
+    FUNKTIAUN laut(wia KETTN = SÖWA.nam)
+    PASST SCHO
+PASST SCHO
+
+FUNKTIAUN zeichn(x ZOI, y ZOI, foab KETTN = "rot", dick ZOI = 1)
+    SCHREIB(x, y, foab, dick) OIDA
+PASST SCHO
+
+FUNKTIAUN verkehrt(a ZOI = "ans", b ZOI = a + 1, c KETTN = gibts_ned())
+PASST SCHO
+
+FUNKTIAUN ohne(a ZOI)
+PASST SCHO
+
+zeichn(1) OIDA
+zeichn(1, 2, 3, 4, 5) OIDA
+zeichn(1, 2, farb: "blau") OIDA
+zeichn(1, 2, x: 3) OIDA
+zeichn(1, dick: 2) OIDA
+zeichn(foab: "blau") OIDA
+zeichn(1, y: 2, "blau") OIDA
+zeichn(1, 2, dick: "fett") OIDA
+zeichn(1, 2, foab: 5) OIDA
+verkehrt() OIDA
+verkehrt(1, 2) OIDA
+ohne(b: 1) OIDA
+SOG AU h = Hund(nom: "Rex") OIDA
+SOG AU g = Hund("Rex") OIDA
+g.bell(wia: 2) OIDA
+g.bell(1, "a", "b") OIDA
+SOG AU p = Punkt(x: 1) OIDA
+SOG AU q = Punkt(x: 1, z: 2) OIDA
+SCHREIB(a: 1) OIDA
+SOG AU l = LÄNGN(text: "abc") OIDA
+SOG AU f = zeichn OIDA
+f(1, 2) OIDA
+f(1, 2, foab: "x", dick: 1) OIDA

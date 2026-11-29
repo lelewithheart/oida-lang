@@ -1,0 +1,52 @@
+# Beim Heirign: Parameter mit Vorgabe und Werte mit Namen.
+#
+# Wer nur "an Veltliner" sagt, kriegt ein Viertel, nicht gespritzt. Alles andere sagt man dazu,
+# und zwar mit Namen: Dann sieht man beim Lesen, was die 1 und das WOAHR bedeuten.
+
+FIX PREIS_ACHTL = 160 OIDA          # in Cent
+FIX WOSSA_ZIAGT_OB = 40 OIDA        # gespritzt ist billiger
+
+STRUKTUR Postn
+    wos KETTN
+    wia_vü ZOI
+    cent ZOI
+PASST SCHO
+
+FUNKTIAUN wein(sortn KETTN, wia_vü ZOI = 1, achtl ZOI = 2, gspritzt JONA = FOISCH) GIBT ZRUCK Postn
+    SOG AU wos = $"{achtl}/8 {sortn}" OIDA
+    SOG AU cent = PREIS_ACHTL * achtl OIDA
+    WENN gspritzt DAUN
+        wos = wos + " gspritzt" OIDA
+        cent = cent - WOSSA_ZIAGT_OB OIDA
+    PASST SCHO
+    GIB ZRUCK Postn(wos: wos, wia_vü: wia_vü, cent: cent) OIDA
+PASST SCHO
+
+# Eine Zeile vom Zettel: links was, rechts der Preis, dazwischen Punkte.
+FUNKTIAUN zeiln(p Postn, breitn ZOI = 34, fülla KETTN = ".") GIBT ZRUCK KETTN
+    SOG AU links = $"{p.wia_vü}x {p.wos} " OIDA
+    SOG AU rechts = $" {KOMMAZOI(p.wia_vü * p.cent) / 100:2}" OIDA
+    SOLONG LÄNGN(links) + LÄNGN(rechts) < breitn TUA
+        links = links + fülla OIDA
+    PASST SCHO
+    GIB ZRUCK links + rechts OIDA
+PASST SCHO
+
+SOG AU zettl = [
+    wein("Veltliner"),
+    wein("Zweigelt", 2),
+    wein("Veltliner", gspritzt: WOAHR),
+    wein("Riesling", achtl: 1, wia_vü: 3),
+    wein(wia_vü: 2, sortn: "Muskateller", gspritzt: WOAHR, achtl: 4)
+] OIDA
+
+SOG AU summe = 0 OIDA
+FIA JEDE postn IN zettl TUA
+    SCHREIB(zeiln(postn)) OIDA
+    summe = summe + postn.wia_vü * postn.cent OIDA
+PASST SCHO
+SCHREIB(zeiln(Postn(wos: "Zamm", wia_vü: 1, cent: summe), fülla: "=")) OIDA
+SCHREIB() OIDA
+SCHREIB("Und fia den Wirtn, schmäler:") OIDA
+SCHREIB(zeiln(zettl[0], 24)) OIDA
+SCHREIB(zeiln(zettl[0], fülla: "-", breitn: 24)) OIDA

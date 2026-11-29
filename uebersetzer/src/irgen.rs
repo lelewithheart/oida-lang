@@ -2362,6 +2362,9 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                 self.zeile(&format!("{aufgabe} = insertvalue {} poison, i64 {nummer}, 0", ir_typ(ausdruck.typ)));
                 aufgabe
             }
+            AusdruckArt::Benannt { .. } | AusdruckArt::Vorgabe { .. } => {
+                unreachable!("Namen und Vorgaben löst die Typprüfung auf")
+            }
             AusdruckArt::WartAuf { aufgabe } => {
                 let a = self.ausdruck(aufgabe);
                 let nummer = self.temp();

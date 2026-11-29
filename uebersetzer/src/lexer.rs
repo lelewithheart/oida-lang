@@ -20,6 +20,8 @@ pub enum TokenArt {
     EckigAuf,
     EckigZu,
     Komma,
+    /// `:` zwischen dem Namen eines Parameters und seinem Wert: `zeichn(1, 2, foab: "rot")`
+    Doppelpunkt,
     /// `.` zwischen einem Wert und seinem Feld: `punkt.x`
     Punkt,
     Plus,
@@ -110,8 +112,10 @@ impl Leser<'_> {
     /// am Ende der Zeile Schluss.
     fn roh_bis(&mut self, im_text: bool, tokens: &mut Vec<Roh>) {
         let mut klebt = false;
+        // Wie viele Klammern gerade offen sind: Darin gehört ein Doppelpunkt zu einem Aufruf.
+        let mut tiefe = 0usize;
         while let Some(c) = self.schau(0) {
-            if im_text && matches!(c, '}' | ':' | '\n') {
+            if im_text && (matches!(c, '}' | '\n') || (c == ':' && tiefe == 0)) {
                 return;
             }
             if c.is_whitespace() {
@@ -180,6 +184,11 @@ impl Leser<'_> {
                     continue;
                 }
             };
+            match art {
+                TokenArt::KlammerAuf | TokenArt::EckigAuf => tiefe += 1,
+                TokenArt::KlammerZu | TokenArt::EckigZu => tiefe = tiefe.saturating_sub(1),
+                _ => {}
+            }
             tokens.push(Roh { token: Token { art, pos, ende: self.pos() }, klebt });
             klebt = true;
         }
@@ -480,6 +489,7 @@ impl Leser<'_> {
             ']' => TokenArt::EckigZu,
             '.' => TokenArt::Punkt,
             ',' => TokenArt::Komma,
+            ':' => TokenArt::Doppelpunkt,
             '+' => TokenArt::Plus,
             '-' => TokenArt::Minus,
             '*' => TokenArt::Mal,

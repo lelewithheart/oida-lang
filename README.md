@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.31)
+## Die Sprache (v0.32)
 
 ### Typen
 
@@ -591,6 +591,40 @@ Bei den Parametern steht erst der Name, dann der Typ. Funktionen stehen ganz au�
 anderen Blöcken), die Reihenfolge ist egal, und sie dürfen sich selbst aufrufen.
 Alles, was außerhalb von Funktionen steht, ist das Hauptprogramm. Funktionen sehen die
 Variablen des Hauptprogramms nicht; was sie brauchen, bekommen sie als Parameter.
+
+#### Vorgaben und Werte mit Namen
+
+Ein Parameter kann eine Vorgabe haben: Die bekommt er, wenn der Aufruf nichts angibt. Und beim
+Aufruf kann man dazuschreiben, für welchen Parameter ein Wert ist.
+
+```
+FUNKTIAUN zeichn(x ZOI, y ZOI, foab KETTN = "rot", dick ZOI = 1)
+    SCHREIB($"({x}, {y}) in {foab}, {dick} dick") OIDA
+PASST SCHO
+
+zeichn(1, 2) OIDA                        # (1, 2) in rot, 1 dick
+zeichn(1, 2, "blau") OIDA                # (1, 2) in blau, 1 dick
+zeichn(1, 2, dick: 3) OIDA               # foab bleibt "rot"
+zeichn(y: 5, x: 4, foab: "grün") OIDA    # mit Namen ist die Reihenfolge egal
+```
+
+- Die Parameter mit Vorgabe stehen am Ende.
+- Beim Aufruf kommen zuerst die Werte ohne Namen, der Reihe nach; hinter dem ersten Wert mit
+  Namen haben alle weiteren einen.
+- Die Vorgabe ist ein Ausdruck, der ohne die anderen Parameter auskommt: ein Wert, ein `FIX`,
+  ein Wert einer Aufzählung, `NIX`, `[]`, auch eine Rechnung oder ein Aufruf
+  (`bis ZOI = LÄNGN(ALPHABET)`). Sie wird bei jedem Aufruf, der sie braucht, frisch
+  ausgerechnet: Eine Liste als Vorgabe ist jedes Mal eine neue.
+- Beides geht auch bei [Methoden](#klassen), in einer [Schnittstelle](#schnittstellen) und bei
+  [Vorlagen](#vorlagen-von-t). Wird eine Methode überschrieben, gelten die Vorgaben der Klasse,
+  als die die Variable angesagt ist.
+- Namen gehen auch beim Bauen: `Punkt(y: 2, x: 1)`, `Gegner(nam: "Sepp", staerke: 30)`,
+  `Form.RECHTECK(hechn: 2, breitn: 1)`.
+- Eine `FUNKTIAUN` ohne Namen hat keine Vorgaben. Wer eine Funktion als Wert aufruft
+  (`SOG AU f = zeichn OIDA`), gibt alle Werte an, ohne Namen: Der Wert kennt nur die Typen.
+  Auch die eingebauten Funktionen (`LÄNGN`, `STICKL` ...) nehmen keine Namen.
+
+Ein Beispiel: [`beispiele/heiriga.oida`](beispiele/heiriga.oida).
 
 ### Strukturen
 
@@ -2983,6 +3017,10 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   Stufe tief (kein `BEI Form.KREIS(Punkt(x, y), r)`). Im Speicher braucht jeder Wert Platz für
   die Daten aller Werte zusammen, nur gleiche Typen teilen sich einen Platz; so sparsam wie eine
   `union` in C ist das nicht.
+- Parameter mit Vorgabe: Die Vorgabe kann die anderen Parameter nicht verwenden
+  (`bis ZOI = LÄNGN(liste)` geht nicht). Felder einer Klasse, die schon einen eigenen Wert haben,
+  lassen sich beim Bauen nicht mit Namen setzen. Eine Funktion als Wert kennt weder Vorgaben
+  noch Namen.
 - Im Netz: kein Server für `https`, kein UDP, keine WebSockets, kein gzip; unter Linux kein Proxy.
 - Tests: `ERWOAT` geht nur direkt im `TESTFOI`, nicht in einer Funktion, die er aufruft. Es
   gibt nichts, das vor oder nach jedem Test läuft, und keine Zeitgrenze: Ein Test, der nie
@@ -3075,6 +3113,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 25 | `NIX` auch bei [Feldern](#fehlende-werte-vielleicht-und-nix) merken (bei Listenstellen noch nicht); Bedingungen an [Vorlagen](#vorlagen-von-t) (`VON T IS A ...`) | fertig |
 | 26 | Der [Leistungsvergleich](#wie-schnell-ist-das) neu gemessen: mit v0.25 und nach Schritt 25 noch einmal mit v0.30 (davor war er von v0.4). Offen: Programme mit Threads | zum Teil |
 | 27 | Aufzählungen, deren [Werte Daten tragen](#werte-mit-daten) (`KREIS(radius KOMMAZOI)`), und `JE NOCHDEM`, das sie herausholt (`BEI Form.KREIS(r) DAUN`) | fertig |
+| 28 | [Parameter mit Vorgabe](#vorgaben-und-werte-mit-namen) (`foab KETTN = "rot"`) und Werte mit Namen beim Aufruf und beim Bauen (`zeichn(1, 2, dick: 3)`) | fertig |
 
 Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen
 zur Definition, Umbenennen und der Debugger sind die Schritte 19 und 20.

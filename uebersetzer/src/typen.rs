@@ -39,6 +39,20 @@ use crate::woerterbuch::{Schluessel, Woerterbuch};
 struct Signatur {
     parameter: Vec<Typ>,
     rueckgabe: Typ,
+    /// Wie die Parameter heißen, und was sie bekommen, wenn der Aufruf nichts angibt.
+    namen: Vec<String>,
+    vorgaben: Vec<Option<Ausdruck>>,
+}
+
+impl Signatur {
+    fn von(f: &Funktion) -> Signatur {
+        Signatur {
+            parameter: f.parameter.iter().map(|p| p.typ).collect(),
+            rueckgabe: f.rueckgabe,
+            namen: f.parameter.iter().map(|p| p.name.clone()).collect(),
+            vorgaben: f.parameter.iter().map(|p| p.vorgabe.clone()).collect(),
+        }
+    }
 }
 
 struct Variable {
@@ -132,6 +146,12 @@ struct Pruefer<'a> {
     /// Das nächste WENN stammt aus einem ERWOAT: In einer Meldung heißt es dann so.
     wenn_wort: Option<Schluessel>,
     konstanten_in_arbeit: Vec<(String, Position)>,
+    /// Zu jeder Methode (die Klasse, in der sie steht, und ihr Name): wie ihre Parameter heißen
+    /// und was sie bekommen, wenn der Aufruf nichts angibt.
+    methoden_vorgaben: HashMap<(u32, String), (Vec<String>, Vec<Option<Ausdruck>>)>,
+    /// Ein Fehler in einer Vorgabe, der beim Einsetzen aufgefallen ist. Gemeldet wird er dort, wo
+    /// die Vorgabe steht; das hier ist nur das Netz darunter, falls das einmal nicht geschieht.
+    vorgabe_fehler: Option<Fehler>,
 }
 
 /// Das Wort, unter dem eine eingebaute Funktion im Wörterbuch steht.
@@ -273,6 +293,8 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
         konstanten: HashMap::new(),
         konstanten_offen: HashMap::new(),
         konstanten_in_arbeit: Vec::new(),
+        methoden_vorgaben: HashMap::new(),
+        vorgabe_fehler: None,
     };
 
     p.strukturen(&programm.strukturen, &programm.klassen);
@@ -350,10 +372,7 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
             p.funktions_vorlagen.insert(f.name.clone(), f.clone());
             continue;
         }
-        p.signaturen.insert(
-            f.name.clone(),
-            Signatur { parameter: f.parameter.iter().map(|x| x.typ).collect(), rueckgabe: f.rueckgabe },
-        );
+        p.signaturen.insert(f.name.clone(), Signatur::von(f));
     }
 
     for f in &mut programm.funktionen {
@@ -411,6 +430,11 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
     p.fertige_klassen.sort_by_key(|(nummer, _)| *nummer);
     programm.klassen.extend(std::mem::take(&mut p.fertige_klassen).into_iter().map(|(_, k)| k));
 
+    if p.fehler.is_empty()
+        && let Some(fehler) = p.vorgabe_fehler.take()
+    {
+        p.fehler.push(fehler);
+    }
     if p.fehler.is_empty() {
         programm.typen = p.typen;
         Ok(())
@@ -562,6 +586,10 @@ impl Pruefer<'_> {
                 self.melde(m.pos, meldung);
                 continue;
             }
+            self.methoden_vorgaben.insert(
+                (nummer, m.name.clone()),
+                (m.parameter.iter().map(|p| p.name.clone()).collect(), m.parameter.iter().map(|p| p.vorgabe.clone()).collect()),
+            );
             methoden.push(MethodenInfo {
                 name: m.name.clone(),
                 parameter: m.parameter.iter().map(|p| p.typ).collect(),
@@ -650,10 +678,7 @@ impl Pruefer<'_> {
         }
         f.name = voller_name.clone();
         f.typ_parameter.clear();
-        self.signaturen.insert(
-            voller_name.clone(),
-            Signatur { parameter: f.parameter.iter().map(|x| x.typ).collect(), rueckgabe: f.rueckgabe },
-        );
+        self.signaturen.insert(voller_name.clone(), Signatur::von(&f));
         self.offene_funktionen.push((f, umgebung));
         voller_name
     }
@@ -852,6 +877,14 @@ impl Pruefer<'_> {
         let pos = ausdruck.pos;
         let AusdruckArt::Aufruf { name, argumente } = &mut ausdruck.art else { unreachable!() };
         let name = name.clone();
+        let feld_namen: Vec<String> = match (self.klassen_vorlagen.get(&name), self.struktur_vorlagen.get(&name)) {
+            (Some(k), _) => k.felder.iter().filter(|f| f.standard.is_none()).map(|f| f.name.clone()).collect(),
+            (_, Some(s)) => s.felder.iter().map(|f| f.name.clone()).collect(),
+            _ => unreachable!("nur für Vorlagen aufgerufen"),
+        };
+        if !self.ordne(&name, "Föd", argumente, &feld_namen, &[], &[], pos) {
+            return Typ::Fehler;
+        }
         let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
         if typen.contains(&Typ::Fehler) {
             return Typ::Fehler;
@@ -986,8 +1019,14 @@ impl Pruefer<'_> {
         let AusdruckArt::Methode { mut argumente, .. } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix) else {
             unreachable!()
         };
-        let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
         ausdruck.typ = Typ::Fehler;
+        if let Some(stelle) = werte.iter().position(|wert| *wert == name) {
+            let namen: Vec<String> = self.daten_von(nummer, stelle).into_iter().map(|(feld, _, _)| feld).collect();
+            if !namen.is_empty() && !self.ordne(&format!("{typ_name}.{name}"), "Wert", &mut argumente, &namen, &[], &[], pos) {
+                return Some(Typ::Fehler);
+            }
+        }
+        let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
         let Some(stelle) = werte.iter().position(|wert| *wert == name) else {
             self.melde(pos, format!("'{typ_name}' hot kan Wert '{name}'. Es gibt: {}.", werte.join(", ")));
             return Some(Typ::Fehler);
@@ -1464,6 +1503,9 @@ impl Pruefer<'_> {
             && self.funktions_vorlagen.contains_key(name)
         {
             let gewaehlt: Vec<Typ> = angaben.iter().map(|a| self.typ_aus(a)).collect();
+            if !self.ordne_funktion(name, &mut argumente, pos) {
+                return Typ::Fehler;
+            }
             let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
             let offen = self.funktions_vorlagen[name].typ_parameter.clone();
             if gewaehlt.contains(&Typ::Fehler)
@@ -1487,6 +1529,9 @@ impl Pruefer<'_> {
             return typ;
         }
         let typ = self.typ_aus(&angabe);
+        if !self.ordne_felder(typ, &mut argumente, pos) {
+            return Typ::Fehler;
+        }
         let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
         let name = self.typ_wort(typ);
         match typ {
@@ -2073,6 +2118,10 @@ impl Pruefer<'_> {
                     self.melde(m.pos, meldung);
                     continue;
                 }
+                self.methoden_vorgaben.insert(
+                    (n as u32, m.name.clone()),
+                    (m.parameter.iter().map(|p| p.name.clone()).collect(), m.parameter.iter().map(|p| p.vorgabe.clone()).collect()),
+                );
                 let info = MethodenInfo {
                     name: m.name.clone(),
                     parameter: m.parameter.iter().map(|p| p.typ).collect(),
@@ -2170,8 +2219,11 @@ impl Pruefer<'_> {
 
     /// Prüft, was in einer Klasse steht: die Werte, mit denen Felder beginnen, und die Methoden.
     fn klassen_inhalt(&mut self, nummer: u32, k: &mut KlassenDef) {
-        // In einer Schnittstelle stehen nur Köpfe: Da gibt es nichts zu prüfen.
+        // In einer Schnittstelle stehen nur Köpfe: Da gibt es nur die Vorgaben zu prüfen.
         if k.schnittstelle {
+            for m in &k.methoden {
+                self.vorgaben_pruefen(m);
+            }
             return;
         }
         for feld in &mut k.felder {
@@ -2224,6 +2276,10 @@ impl Pruefer<'_> {
             return Typ::Fehler;
         }
         let mut argumente = std::mem::take(argumente);
+        if geprueft.is_none() && !self.ordne_felder(Typ::Klasse(nummer), &mut argumente, ausdruck.pos) {
+            ausdruck.typ = Typ::Fehler;
+            return Typ::Fehler;
+        }
         // Sind die Werte schon geprüft (bei Vorlagen), kein zweites Mal.
         let typen: Vec<Typ> = match geprueft {
             Some(typen) => typen,
@@ -2637,6 +2693,7 @@ impl Pruefer<'_> {
     // -------------------------------------------------------- Funktionen
 
     fn funktion(&mut self, f: &mut Funktion) {
+        self.vorgaben_pruefen(f);
         if f.aussen.is_some() {
             // Kein Rumpf zu prüfen. Nur die Typen müssen welche sein, die die Laufzeit versteht.
             let einfach = |t: Typ| matches!(t, Typ::Zoi | Typ::Kommazoi | Typ::Jona | Typ::Kettn);
@@ -3312,6 +3369,25 @@ impl Pruefer<'_> {
         let pos = ausdruck.pos;
         // Gilt nur für diesen einen Ausdruck, nicht für die darin.
         let probier_erlaubt = std::mem::take(&mut self.probier_erlaubt);
+        if matches!(ausdruck.art, AusdruckArt::Vorgabe { .. }) {
+            return self.vorgabe(ausdruck);
+        }
+        // Ein Wert mit Namen, wo es keine Namen gibt (sonst hätte ihn `ordne` schon ausgepackt).
+        if matches!(ausdruck.art, AusdruckArt::Benannt { .. }) {
+            let AusdruckArt::Benannt { name, wert } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix) else {
+                unreachable!()
+            };
+            let meldung = format!(
+                "'{}:' geht do ned. An Wert mit Nom gibt's nur beim Aufruf von ana {} mit Nom oda ana Methode und beim Baun von an Wert.",
+                nackter_name(&name),
+                self.wort(Schluessel::Function)
+            );
+            self.melde(pos, meldung);
+            *ausdruck = *wert;
+            self.ausdruck(ausdruck);
+            ausdruck.typ = Typ::Fehler;
+            return Typ::Fehler;
+        }
         if let AusdruckArt::Binaer { op: BinaerOp::Gleich | BinaerOp::Ungleich, links, rechts } = &ausdruck.art
             && (matches!(links.art, AusdruckArt::Nix) || matches!(rechts.art, AusdruckArt::Nix))
         {
@@ -3454,9 +3530,15 @@ impl Pruefer<'_> {
                 self.binaer(op, links, rechts, l, r, pos)
             }
             AusdruckArt::Aufruf { name, argumente } => {
+                let geordnet = {
+                    let name = name.clone();
+                    self.ordne_funktion(&name, argumente, pos)
+                };
                 let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
                 // Eine Vorlage: Aus den Werten ergibt sich, welche Fassung gemeint ist.
-                if let Some(vorlage) = self.funktions_vorlagen.get(name.as_str()) {
+                if !geordnet {
+                    Typ::Fehler
+                } else if let Some(vorlage) = self.funktions_vorlagen.get(name.as_str()) {
                     let offen = vorlage.typ_parameter.clone();
                     let angaben: Vec<TypAngabe> = vorlage.parameter.iter().map(|p| p.angabe.clone()).collect();
                     let vorlagen_name = name.clone();
@@ -3811,8 +3893,12 @@ impl Pruefer<'_> {
             },
             AusdruckArt::Methode { objekt, name, argumente, nummer } => {
                 let mut objekt_typ = self.ausdruck(objekt);
-                let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
                 let name = name.clone();
+                let geordnet = self.ordne_methode(objekt_typ, &name, argumente, pos);
+                let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
+                if !geordnet {
+                    objekt_typ = Typ::Fehler;
+                }
                 if let Some(meldung) = self.nix_hinweis(objekt, objekt_typ) {
                     self.melde(pos, meldung);
                     objekt_typ = Typ::Fehler;
@@ -3844,7 +3930,9 @@ impl Pruefer<'_> {
             }
             AusdruckArt::ElternAufruf { name, argumente, klasse } => {
                 let name = name.clone();
-                match self.eltern_aufruf(&name, argumente, pos) {
+                let eltern = self.selbst.and_then(|(klasse, _)| self.typen.klassen[klasse as usize].eltern);
+                let geordnet = eltern.is_none_or(|eltern| self.ordne_methode(Typ::Klasse(eltern), &name, argumente, pos));
+                match self.eltern_aufruf(&name, argumente, pos).filter(|_| geordnet) {
                     Some((in_klasse, rueckgabe)) => {
                         *klasse = in_klasse;
                         rueckgabe
@@ -3869,7 +3957,9 @@ impl Pruefer<'_> {
                 let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
                 self.wert_aufruf(funktion, f_typ, argumente, &typen, pos)
             }
-            AusdruckArt::Erzeug { .. } => unreachable!("oben erledigt"),
+            AusdruckArt::Erzeug { .. } | AusdruckArt::Benannt { .. } | AusdruckArt::Vorgabe { .. } => {
+                unreachable!("oben erledigt")
+            }
             AusdruckArt::Nebenbei { aufruf } => {
                 let wort = self.wort(Schluessel::Spawn).to_string();
                 let typ = self.ausdruck(aufruf);
@@ -4201,6 +4291,10 @@ impl Pruefer<'_> {
             ausdruck.typ = Typ::Fehler;
             return Typ::Fehler;
         }
+        if geprueft.is_none() && !self.ordne_felder(Typ::Struktur(nummer), &mut argumente, ausdruck.pos) {
+            ausdruck.typ = Typ::Fehler;
+            return Typ::Fehler;
+        }
         let typen: Vec<Typ> = match geprueft {
             Some(typen) => typen,
             None => argumente.iter_mut().map(|a| self.ausdruck(a)).collect(),
@@ -4511,6 +4605,254 @@ impl Pruefer<'_> {
             }
         }
         rueckgabe
+    }
+}
+
+/// Der Name, wie er im Programm steht: ohne die Marken, die er beim Zusammenführen der Dateien
+/// bekommen haben kann (`raum.name`, `name#3`).
+fn nackter_name(name: &str) -> &str {
+    let name = name.rsplit('.').next().unwrap_or(name);
+    name.split('#').next().unwrap_or(name)
+}
+
+/// Muss die Klammer eines Aufrufs erst geordnet werden? Ja, wenn ein Wert einen Namen trägt
+/// oder nicht so viele Werte dastehen, wie es Parameter gibt.
+fn muss_ordnen(argumente: &[Ausdruck], parameter: usize) -> bool {
+    argumente.len() != parameter || argumente.iter().any(|a| matches!(a.art, AusdruckArt::Benannt { .. }))
+}
+
+impl Pruefer<'_> {
+    /// Prüft einen Ausdruck so, als stünde er ganz außen: ohne die Variablen und ohne das SÖWA
+    /// der Stelle, an der er eingesetzt wird. So gilt die Vorgabe eines Parameters überall gleich.
+    fn ganz_aussen(&mut self, wert: &mut Ausdruck) -> Typ {
+        let bereiche = std::mem::replace(&mut self.bereiche, vec![HashMap::new()]);
+        let selbst = self.selbst.take();
+        let lambdas = std::mem::take(&mut self.lambdas);
+        let sicher = std::mem::take(&mut self.sicher);
+        let typ = self.ausdruck(wert);
+        self.bereiche = bereiche;
+        self.selbst = selbst;
+        self.lambdas = lambdas;
+        self.sicher = sicher;
+        typ
+    }
+
+    /// Die Vorgaben der Parameter einer Funktion: Jede muss für sich stimmen und zum Typ passen.
+    fn vorgaben_pruefen(&mut self, f: &Funktion) {
+        for p in &f.parameter {
+            let Some(vorgabe) = &p.vorgabe else { continue };
+            let mut probe = vorgabe.clone();
+            let typ = self.ganz_aussen(&mut probe);
+            if typ == Typ::Nix {
+                self.melde(vorgabe.pos, "Des gibt nix zruck, des kaun ka Vorgab sei.");
+            } else if !self.anpassen(&mut probe, p.typ) {
+                let meldung = format!(
+                    "Da Parameter '{}' is {}, sei Vorgab is oba {}.",
+                    p.name,
+                    self.typ_name(p.typ),
+                    self.typ_name(typ)
+                );
+                self.melde(vorgabe.pos, meldung);
+            }
+        }
+    }
+
+    /// Eine eingesetzte Vorgabe prüfen. Was an ihr nicht stimmt, ist dort gemeldet, wo sie
+    /// steht (`vorgaben_pruefen`), nicht bei jedem Aufruf noch einmal.
+    fn vorgabe(&mut self, ausdruck: &mut Ausdruck) -> Typ {
+        let AusdruckArt::Vorgabe { wert, ziel } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix) else {
+            unreachable!()
+        };
+        let mut wert = *wert;
+        let vorher = self.fehler.len();
+        let mut typ = self.ganz_aussen(&mut wert);
+        if typ == Typ::Nix {
+            typ = Typ::Fehler;
+        }
+        if let Some(ziel) = ziel
+            && typ != Typ::Fehler
+            && !self.anpassen(&mut wert, ziel)
+        {
+            typ = Typ::Fehler;
+        }
+        if self.fehler.len() > vorher {
+            let erster = self.fehler[vorher].clone();
+            self.fehler.truncate(vorher);
+            self.vorgabe_fehler.get_or_insert(erster);
+            typ = Typ::Fehler;
+        }
+        if typ == Typ::Fehler && self.vorgabe_fehler.is_none() {
+            self.vorgabe_fehler = Some(Fehler::neu(wert.pos, "De Vorgab passt ned zu ihrm Parameter."));
+        }
+        *ausdruck = wert;
+        if typ == Typ::Fehler {
+            ausdruck.typ = Typ::Fehler;
+        }
+        ausdruck.typ
+    }
+
+    /// Bringt die Werte in der Klammer eines Aufrufs in die Reihenfolge der Parameter: die mit
+    /// Namen (`foab: "rot"`) an ihre Stelle, für die fehlenden die Vorgabe. Die Werte sind noch
+    /// nicht geprüft. Stimmt etwas nicht, ist es gemeldet und es kommt `false` zurück.
+    ///
+    /// `wort` ist, wie die Stellen heißen (Parameter, Föd); `vorgaben` und `typen` dürfen leer sein.
+    #[allow(clippy::too_many_arguments)]
+    fn ordne(
+        &mut self,
+        wer: &str,
+        wort: &str,
+        argumente: &mut Vec<Ausdruck>,
+        namen: &[String],
+        vorgaben: &[Option<Ausdruck>],
+        typen: &[Typ],
+        pos: Position,
+    ) -> bool {
+        let hat_namen = argumente.iter().any(|a| matches!(a.art, AusdruckArt::Benannt { .. }));
+        let hat_vorgaben = vorgaben.iter().any(Option::is_some);
+        // Nichts zu tun, oder ein Fehler, den die Prüfung dahinter ohnehin meldet.
+        if !hat_namen && (argumente.len() == namen.len() || !hat_vorgaben) {
+            return true;
+        }
+        let wer = crate::treiber::ohne_marken(wer);
+        let wer = nackter_name(&wer).to_string();
+        let gegeben = argumente.len();
+        let mut plaetze: Vec<Option<Ausdruck>> = namen.iter().map(|_| None).collect();
+        let mut gut = true;
+        let mut ohne_namen = 0;
+        let mut name_davor: Option<String> = None;
+        for argument in std::mem::take(argumente) {
+            let wo = argument.pos;
+            match argument.art {
+                AusdruckArt::Benannt { name, wert } => {
+                    let name = nackter_name(&name).to_string();
+                    match namen.iter().position(|n| nackter_name(n) == name) {
+                        None => {
+                            let alle: Vec<&str> = namen.iter().map(|n| nackter_name(n)).collect();
+                            let meldung = if alle.is_empty() {
+                                format!("'{wer}' hot kan {wort} '{name}': Do ghört gor nix in de Klammer.")
+                            } else {
+                                format!("'{wer}' hot kan {wort} '{name}'. Es gibt: {}.", alle.join(", "))
+                            };
+                            self.melde(wo, meldung);
+                            gut = false;
+                        }
+                        Some(stelle) if plaetze[stelle].is_some() => {
+                            self.melde(wo, format!("'{name}' kriagt bei '{wer}' zwamoi an Wert."));
+                            gut = false;
+                        }
+                        Some(stelle) => plaetze[stelle] = Some(*wert),
+                    }
+                    name_davor = Some(name);
+                }
+                art => {
+                    if let Some(davor) = &name_davor {
+                        let meldung =
+                            format!("Hinta an Wert mit Nom ('{davor}:') brauchn a olle weidan Werte ihrn Nom.");
+                        self.melde(wo, meldung);
+                        gut = false;
+                    } else if ohne_namen < plaetze.len() {
+                        plaetze[ohne_namen] = Some(Ausdruck { art, pos: wo, typ: argument.typ });
+                    }
+                    ohne_namen += 1;
+                }
+            }
+        }
+        if !gut {
+            return false;
+        }
+        // Wie viele Werte es sein dürfen: so viele wie Parameter, mit Vorgaben auch weniger.
+        let pflicht = (0..namen.len()).filter(|i| !vorgaben.get(*i).is_some_and(Option::is_some)).count();
+        let wie_viele = if pflicht == namen.len() {
+            anzahl(namen.len())
+        } else {
+            format!("{pflicht} bis {}", anzahl(namen.len()))
+        };
+        if ohne_namen > namen.len() {
+            self.melde(pos, format!("'{wer}' wü {wie_viele} hom, du gibst eam {}.", anzahl(gegeben)));
+            return false;
+        }
+        let mut fehlen: Vec<&str> = Vec::new();
+        for (stelle, platz) in plaetze.iter_mut().enumerate() {
+            if platz.is_some() {
+                continue;
+            }
+            match vorgaben.get(stelle).and_then(Option::as_ref) {
+                Some(vorgabe) => {
+                    let art = AusdruckArt::Vorgabe { wert: Box::new(vorgabe.clone()), ziel: typen.get(stelle).copied() };
+                    *platz = Some(Ausdruck::neu(art, pos));
+                }
+                None => fehlen.push(nackter_name(&namen[stelle])),
+            }
+        }
+        if !fehlen.is_empty() {
+            let meldung = if !hat_namen {
+                format!("'{wer}' wü {wie_viele} hom, du gibst eam {}.", anzahl(gegeben))
+            } else if fehlen.len() == 1 {
+                format!("Bei '{wer}' föht da Wert fia '{}'.", fehlen[0])
+            } else {
+                format!("Bei '{wer}' föhn de Werte fia '{}'.", fehlen.join("', '"))
+            };
+            self.melde(pos, meldung);
+            return false;
+        }
+        *argumente = plaetze.into_iter().flatten().collect();
+        true
+    }
+
+    /// [`Pruefer::ordne`] für den Aufruf einer Funktion mit Namen (auch einer Vorlage).
+    fn ordne_funktion(&mut self, name: &str, argumente: &mut Vec<Ausdruck>, pos: Position) -> bool {
+        let (namen, vorgaben, typen) = if let Some(vorlage) = self.funktions_vorlagen.get(name) {
+            if !muss_ordnen(argumente, vorlage.parameter.len()) {
+                return true;
+            }
+            (
+                vorlage.parameter.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
+                vorlage.parameter.iter().map(|p| p.vorgabe.clone()).collect::<Vec<_>>(),
+                Vec::new(),
+            )
+        } else if let Some(signatur) = self.signaturen.get(name) {
+            if !muss_ordnen(argumente, signatur.parameter.len()) {
+                return true;
+            }
+            (signatur.namen.clone(), signatur.vorgaben.clone(), signatur.parameter.clone())
+        } else {
+            return true;
+        };
+        self.ordne(name, "Parameter", argumente, &namen, &vorgaben, &typen, pos)
+    }
+
+    /// [`Pruefer::ordne`] für den Aufruf einer Methode an einem Objekt dieses Typs.
+    fn ordne_methode(&mut self, objekt_typ: Typ, name: &str, argumente: &mut Vec<Ausdruck>, pos: Position) -> bool {
+        let Some(klasse) = self.typen.klasse(objekt_typ) else { return true };
+        let Some(methode) = klasse.methoden.iter().find(|m| m.name == name) else { return true };
+        if !muss_ordnen(argumente, methode.parameter.len()) {
+            return true;
+        }
+        let typen = methode.parameter.clone();
+        let Some((namen, vorgaben)) = self.methoden_vorgaben.get(&(methode.klasse, name.to_string())).cloned() else {
+            return true;
+        };
+        self.ordne(name, "Parameter", argumente, &namen, &vorgaben, &typen, pos)
+    }
+
+    /// [`Pruefer::ordne`] für das Bauen eines Werts: Die Namen sind die der Felder (bei einer
+    /// Klasse der Felder ohne eigenen Wert), Vorgaben gibt es keine.
+    fn ordne_felder(&mut self, typ: Typ, argumente: &mut Vec<Ausdruck>, pos: Position) -> bool {
+        if !argumente.iter().any(|a| matches!(a.art, AusdruckArt::Benannt { .. })) {
+            return true;
+        }
+        let (wer, namen): (String, Vec<String>) = match typ {
+            Typ::Struktur(n) => {
+                let s = &self.typen.strukturen[n as usize];
+                (s.name.clone(), s.felder.iter().map(|(name, _)| name.clone()).collect())
+            }
+            Typ::Klasse(n) => {
+                let k = &self.typen.klassen[n as usize];
+                (k.name.clone(), k.felder.iter().filter(|f| !f.hat_standard).map(|f| f.name.clone()).collect())
+            }
+            _ => return true,
+        };
+        self.ordne(&wer, "Föd", argumente, &namen, &[], &[], pos)
     }
 }
 
@@ -6017,5 +6359,72 @@ mod tests {
         );
         assert_eq!(fehler(&format!("{VIECHA}SOG AU a = 5 OIS Hund OIDA")).meldung, "OIS geht nur mit an Objekt von ana KLASSE, des do is oba a ZOI.");
         assert!(fehler(&format!("{VIECHA}SOG AU v = Viech(\"a\") OIDA\nSOG AU h Hund = v OIS Hund OIDA")).meldung.contains("VIELLEICHT Hund"));
+    }
+
+    #[test]
+    fn vorgaben_und_werte_mit_namen() {
+        const KOPF: &str = "FIX STANDARD = \"rot\" OIDA\nSTRUKTUR Punkt\n x ZOI\n y ZOI\nPASST SCHO\n\
+             FUNKTIAUN zeichn(x ZOI, y KOMMAZOI, foab KETTN = STANDARD, dick KOMMAZOI = 1)\nPASST SCHO\n\
+             KLASSE Hund\n nam KETTN\n oita ZOI = 3\n FUNKTIAUN bell(wia_oft ZOI = 1, wos KETTN = \"Wuff\")\n PASST SCHO\nPASST SCHO\n";
+        let programm = ok(&format!(
+            "{KOPF}zeichn(1, 2) OIDA\nzeichn(dick: 3, y: 2, x: 1) OIDA\nSOG AU p = Punkt(y: 2, x: 1) OIDA\n\
+             SOG AU h = Hund(nam: \"Rex\") OIDA\nh.bell(wos: \"Grr\") OIDA\n\
+             FUNKTIAUN innen(STANDARD ZOI)\n zeichn(STANDARD, 2) OIDA\nPASST SCHO"
+        ));
+        let aufruf = |stelle: usize| {
+            let AnweisungArt::Ausdruck(a) = &programm.haupt[stelle].art else { panic!("{:?}", programm.haupt[stelle]) };
+            match &a.art {
+                AusdruckArt::Aufruf { argumente, .. } | AusdruckArt::Methode { argumente, .. } => argumente.clone(),
+                anders => panic!("{anders:?}"),
+            }
+        };
+        // zeichn(1, 2): Die Vorgaben stehen fertig geprüft dahinter, die 1 ist zur KOMMAZOI geworden.
+        let werte = aufruf(0);
+        assert_eq!(werte.len(), 4);
+        assert!(matches!(&werte[2].art, AusdruckArt::Text(t) if t == "rot"), "{:?}", werte[2].art);
+        assert!(matches!(werte[3].art, AusdruckArt::Umwandlung { ziel: Typ::Kommazoi, .. }), "{:?}", werte[3].art);
+        // Mit Namen: in der Reihenfolge der Parameter, die Lücke gefüllt.
+        let werte = aufruf(1);
+        assert!(matches!(werte[0].art, AusdruckArt::Zoi(1)) && matches!(&werte[2].art, AusdruckArt::Text(t) if t == "rot"));
+        assert!(matches!(&werte[3].art, AusdruckArt::Umwandlung { innen, .. } if matches!(innen.art, AusdruckArt::Zoi(3))));
+        // Bauen mit Namen; bei der Methode steht die Vorgabe für den ersten Parameter davor.
+        let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[2].art else { panic!() };
+        assert!(matches!(&wert.art, AusdruckArt::Bau { argumente, .. } if matches!(argumente[0].art, AusdruckArt::Zoi(1))));
+        let werte = aufruf(4);
+        assert!(matches!(werte[0].art, AusdruckArt::Zoi(1)) && matches!(&werte[1].art, AusdruckArt::Text(t) if t == "Grr"));
+        // Die Vorgabe meint den festen Wert STANDARD, auch wo eine Variable so heißt.
+        let innen = programm.funktionen.iter().find(|f| f.name == "innen").unwrap();
+        let AnweisungArt::Ausdruck(a) = &innen.rumpf[0].art else { panic!() };
+        let AusdruckArt::Aufruf { argumente, .. } = &a.art else { panic!() };
+        assert!(matches!(argumente[0].art, AusdruckArt::Variable { .. }) && matches!(&argumente[2].art, AusdruckArt::Text(t) if t == "rot"));
+        // Nirgends bleibt ein Name oder eine ungeprüfte Vorgabe stehen.
+        let alles = format!("{:?}{:?}", programm.haupt, programm.funktionen);
+        assert!(!alles.contains("Benannt") && !alles.contains("Vorgabe {"), "{alles}");
+
+        // Was nicht geht.
+        for (quelle, meldung) in [
+            ("zeichn(1) OIDA", "'zeichn' wü 2 bis 4 Werte hom, du gibst eam an Wert."),
+            ("zeichn(1, 2, \"a\", 4, 5) OIDA", "'zeichn' wü 2 bis 4 Werte hom, du gibst eam 5 Werte."),
+            ("zeichn(1, 2, farb: \"a\") OIDA", "'zeichn' hot kan Parameter 'farb'. Es gibt: x, y, foab, dick."),
+            ("zeichn(1, 2, x: 3) OIDA", "'x' kriagt bei 'zeichn' zwamoi an Wert."),
+            ("zeichn(1, dick: 2) OIDA", "Bei 'zeichn' föht da Wert fia 'y'."),
+            ("zeichn(foab: \"a\") OIDA", "Bei 'zeichn' föhn de Werte fia 'x', 'y'."),
+            ("zeichn(1, y: 2, \"a\") OIDA", "Hinta an Wert mit Nom ('y:') brauchn a olle weidan Werte ihrn Nom."),
+            ("zeichn(1, 2, dick: \"fett\") OIDA", "'zeichn' wü ois 4. Wert a KOMMAZOI, du gibst eam a KETTN."),
+            ("SOG AU h = Hund(oita: 5, nam: \"a\") OIDA", "'Hund' hot kan Föd 'oita'. Es gibt: nam."),
+            ("SOG AU p = Punkt(x: 1) OIDA", "Bei 'Punkt' föht da Wert fia 'y'."),
+            ("SOG AU h = Hund(\"a\") OIDA\nh.bell(1, \"a\", 3) OIDA", "'bell' wü 0 bis 2 Werte hom, du gibst eam 3 Werte."),
+            ("SOG AU f = zeichn OIDA\nf(1, 2) OIDA", "'f' wü 4 Werte hom, du gibst eam 2 Werte."),
+        ] {
+            assert_eq!(fehler(&format!("{KOPF}{quelle}")).meldung, meldung, "{quelle}");
+        }
+        assert!(fehler(&format!("{KOPF}SCHREIB(a: 1) OIDA")).meldung.starts_with("'a:' geht do ned."));
+        // Eine falsche Vorgabe wird einmal gemeldet, dort wo sie steht, nicht bei jedem Aufruf.
+        let f = fehler("FUNKTIAUN f(a ZOI = \"ans\")\nPASST SCHO\nf() OIDA\nf() OIDA");
+        assert_eq!((f.pos.zeile, f.meldung.as_str()), (1, "Da Parameter 'a' is a ZOI, sei Vorgab is oba a KETTN."));
+        // Andere Parameter und SÖWA gibt es in einer Vorgabe nicht.
+        assert_eq!(fehler("FUNKTIAUN f(a ZOI, b ZOI = a)\nPASST SCHO\nf(1) OIDA").meldung, "'a' kenn i ned. Host des mit SOG AU augsogt?");
+        let f = fehler("KLASSE K\n n ZOI\n FUNKTIAUN m(a ZOI = SÖWA.n)\n PASST SCHO\nPASST SCHO\nK(1).m() OIDA");
+        assert_eq!(f.meldung, "SÖWA gibt's nur in ana Methode.");
     }
 }

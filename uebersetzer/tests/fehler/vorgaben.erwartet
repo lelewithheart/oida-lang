@@ -1,0 +1,24 @@
+:13:32: SÖWA gibt's nur in ana Methode.
+:21:28: Da Parameter 'a' is a ZOI, sei Vorgab is oba a KETTN.
+:21:43: 'a' kenn i ned. Host des mit SOG AU augsogt?
+:21:60: De FUNKTIAUN 'gibts_ned' kenn i ned.
+:27:1: 'zeichn' wü 2 bis 4 Werte hom, du gibst eam an Wert.
+:28:1: 'zeichn' wü 2 bis 4 Werte hom, du gibst eam 5 Werte.
+:29:14: 'zeichn' hot kan Parameter 'farb'. Es gibt: x, y, foab, dick.
+:30:14: 'x' kriagt bei 'zeichn' zwamoi an Wert.
+:31:1: Bei 'zeichn' föht da Wert fia 'y'.
+:32:1: Bei 'zeichn' föhn de Werte fia 'x', 'y'.
+:33:17: Hinta an Wert mit Nom ('y:') brauchn a olle weidan Werte ihrn Nom.
+:34:20: 'zeichn' wü ois 4. Wert a ZOI, du gibst eam a KETTN.
+:35:20: 'zeichn' wü ois 3. Wert a KETTN, du gibst eam a ZOI.
+:38:6: 'ohne' hot kan Parameter 'b'. Es gibt: a.
+:39:17: 'Hund' hot kan Föd 'nom'. Es gibt: nam.
+:41:8: 'bell' hot kan Parameter 'wia'. Es gibt: wia_oft, wos.
+:42:3: 'bell' wü 0 bis 2 Werte hom, du gibst eam 3 Werte.
+:43:12: Bei 'Punkt' föht da Wert fia 'y'.
+:44:24: 'Punkt' hot kan Föd 'z'. Es gibt: x, y.
+:45:9: 'a:' geht do ned. An Wert mit Nom gibt's nur beim Aufruf von ana FUNKTIAUN mit Nom oda ana Methode und beim Baun von an Wert.
+:46:18: 'text:' geht do ned. An Wert mit Nom gibt's nur beim Aufruf von ana FUNKTIAUN mit Nom oda ana Methode und beim Baun von an Wert.
+:48:1: 'f' wü 4 Werte hom, du gibst eam 2 Werte.
+:49:9: 'foab:' geht do ned. An Wert mit Nom gibt's nur beim Aufruf von ana FUNKTIAUN mit Nom oda ana Methode und beim Baun von an Wert.
+:49:20: 'dick:' geht do ned. An Wert mit Nom gibt's nur beim Aufruf von ana FUNKTIAUN mit Nom oda ana Methode und beim Baun von an Wert.

@@ -683,7 +683,8 @@ fn sammle_namen(
                 if tokens.get(j).is_none_or(|t| t.art != TokenArt::KlammerAuf) {
                     continue;
                 }
-                let mut parameter: Vec<(String, String, usize)> = Vec::new();
+                // Zuletzt: Hat er eine Vorgabe (`foab KETTN = "rot"`)? Dann muss man ihn beim Aufruf nicht angeben.
+                let mut parameter: Vec<(String, String, usize, bool)> = Vec::new();
                 let mut tiefe = 0;
                 while let Some(t) = tokens.get(j) {
                     match t.art {
@@ -697,7 +698,12 @@ fn sammle_namen(
                     }
                     if tiefe == 1 && (t.art == TokenArt::KlammerAuf || t.art == TokenArt::Komma) {
                         if let Some(p) = name_bei(j + 1) {
-                            parameter.push((p, typ_lesen(tokens, j + 2).0, j + 1));
+                            parameter.push((p, typ_lesen(tokens, j + 2).0, j + 1, false));
+                        }
+                    }
+                    if tiefe == 1 && t.art == TokenArt::Gleich {
+                        if let Some(letzter) = parameter.last_mut() {
+                            letzter.3 = true;
                         }
                     }
                     j += 1;
@@ -714,7 +720,7 @@ fn sammle_namen(
                 funktion_bis = Some(ende);
                 let kopf = ab(&tokens[i + 1], draussen);
                 if haupt {
-                    for (p, typ, stelle) in &parameter {
+                    for (p, typ, stelle, _) in &parameter {
                         neu(*stelle, Eintrag {
                             name: p.clone(),
                             art: "variable",
@@ -738,7 +744,8 @@ fn sammle_namen(
                     text: kopf,
                     doku: doku(token.pos.zeile),
                     zu,
-                    parameter: parameter.into_iter().map(|(p, _, _)| p).collect(),
+                    // Was ein Vorschlag in die Klammer schreibt: nur die, die es braucht.
+                    parameter: parameter.into_iter().filter(|(_, _, _, vorgabe)| !vorgabe).map(|(p, _, _, _)| p).collect(),
                     typ: gibt,
                     von: if haupt { token.pos.zeile - 1 } else { 0 },
                     bis: if haupt { ende - 1 } else { 0 },
@@ -1646,6 +1653,25 @@ mod tests {
         assert!(finde("syntaxes/oida.tmLanguage.json").contains(r"AUS\\s+IS"));
         assert!(finde("language-configuration.json").contains(r"AUS\\s+IS"));
         assert!(finde("snippets/oida.json").contains("FOIS ${1:bedingung} NOCHA"));
+    }
+
+    #[test]
+    fn parameter_mit_vorgabe() {
+        let json = untersuche(
+            "FUNKTIAUN zeichn(x ZOI, y ZOI, foab KETTN = \"rot\", wo LISTN VON ZOI = [1, 2], dick ZOI = 1)\nPASST SCHO\n",
+            &wb(),
+        );
+        // Im Kopf steht alles; in die Klammer eines Vorschlags kommen nur die, die es braucht.
+        assert!(
+            json.contains(r#""text":"zeichn(x ZOI, y ZOI, foab KETTN = \"rot\", wo LISTN VON ZOI = [1, 2], dick ZOI = 1)","doku":"","aus":"","zu":"","parameter":["x","y"],"#),
+            "{json}"
+        );
+        // Drinnen sind alle fünf Variablen, mit ihrem Typ.
+        for (name, typ) in [("x", "INT"), ("foab", "TEXT"), ("wo", "[INT]"), ("dick", "INT")] {
+            let anfang = format!("{{\"name\":\"{name}\",\"art\":\"variable\",\"text\":\"Parameter von zeichn\"");
+            let eintrag = &json[json.find(&anfang).unwrap_or_else(|| panic!("{name}:\n{json}"))..];
+            assert!(eintrag[..eintrag.find('}').unwrap()].contains(&format!("\"typ\":\"{typ}\"")), "{name}: {eintrag}");
+        }
     }
 
     #[test]

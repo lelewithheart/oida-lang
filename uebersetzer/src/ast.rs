@@ -571,6 +571,13 @@ pub enum AusdruckArt {
     Nebenbei { aufruf: Box<Ausdruck> },
     /// `WOAT AUF aufgab`: wartet, bis die Funktion fertig ist; der Wert ist, was sie zurückgegeben hat.
     WartAuf { aufgabe: Box<Ausdruck> },
+    /// `foab: "rot"` in der Klammer eines Aufrufs: der Wert für den Parameter mit diesem Namen.
+    /// Die Typprüfung stellt ihn an seine Stelle; danach gibt es das nicht mehr.
+    Benannt { name: String, wert: Box<Ausdruck> },
+    /// Die Vorgabe eines Parameters, den der Aufruf weglässt. Die Typprüfung setzt sie ein und
+    /// prüft sie so, als stünde sie ganz außen (ohne die Variablen der Stelle des Aufrufs);
+    /// danach steht hier der Ausdruck selbst. `ziel` ist der Typ des Parameters, wenn er schon feststeht.
+    Vorgabe { wert: Box<Ausdruck>, ziel: Option<Typ> },
 }
 
 /// Ein Wert von außen, den eine Funktion ohne Namen mitnimmt. Er wird
@@ -655,6 +662,8 @@ pub struct Parameter {
     pub pos: Position,
     /// Nummer der Variable, die Typprüfung trägt sie ein.
     pub id: usize,
+    /// `foab KETTN = "rot"`: der Wert, wenn der Aufruf keinen angibt.
+    pub vorgabe: Option<Ausdruck>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

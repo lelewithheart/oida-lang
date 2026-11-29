@@ -1,0 +1,136 @@
+# Parameter mit Vorgabe und Werte mit Namen: bei Funktionen, Methoden, Vorlagen und beim Bauen.
+BRAUCH nebnbei OIDA
+
+FIX STANDARD_FOAB = "rot" OIDA
+
+AUFZÖHLUNG Greß
+    KLAA
+    GROSS
+PASST SCHO
+
+AUFZÖHLUNG Form
+    RECHTECK(breitn KOMMAZOI, hechn KOMMAZOI)
+    PUNKT
+PASST SCHO
+
+STRUKTUR Punkt
+    x ZOI
+    y ZOI
+PASST SCHO
+
+STRUKTUR Paar VON A UND B
+    erstes A
+    zweites B
+PASST SCHO
+
+FUNKTIAUN zeichn(x ZOI, y ZOI, foab KETTN = STANDARD_FOAB, dick ZOI = 1, greß Greß = Greß.KLAA)
+    SCHREIB($"{x}/{y} {foab} {dick}", greß) OIDA
+PASST SCHO
+
+FUNKTIAUN grias(nam KETTN, gruaß KETTN = "Servas", zeichn KETTN = "!") GIBT ZRUCK KETTN
+    GIB ZRUCK gruaß + " " + nam + zeichn OIDA
+PASST SCHO
+
+# Eine Liste als Vorgabe ist bei jedem Aufruf eine neue; aus der 1 wird eine KOMMAZOI.
+FUNKTIAUN zamm(zoin LISTN VON ZOI = [], dazua_wos KOMMAZOI = 1) GIBT ZRUCK KOMMAZOI
+    HAU EINE(zoin, 100) OIDA
+    SOG AU s = dazua_wos OIDA
+    FIA JEDE z IN zoin TUA
+        s = s + z OIDA
+    PASST SCHO
+    GIB ZRUCK s OIDA
+PASST SCHO
+
+FUNKTIAUN wer_do(wer VIELLEICHT KETTN = NIX) GIBT ZRUCK KETTN
+    GIB ZRUCK wer ODA HOID "kana" OIDA
+PASST SCHO
+
+# Die Vorgabe darf auch rechnen und Funktionen aufrufen.
+FUNKTIAUN laung(text KETTN = grias("du", zeichn: "?"), moi ZOI = LÄNGN(STANDARD_FOAB) * 2) GIBT ZRUCK ZOI
+    GIB ZRUCK LÄNGN(text) * moi OIDA
+PASST SCHO
+
+FUNKTIAUN erster VON T(liste LISTN VON T, ersatz T, ob ZOI = 0) GIBT ZRUCK T
+    WENN LÄNGN(liste) > ob DAUN
+        GIB ZRUCK liste[ob] OIDA
+    PASST SCHO
+    GIB ZRUCK ersatz OIDA
+PASST SCHO
+
+SCHNITTSTÖ Laut
+    FUNKTIAUN bell(wia_oft ZOI = 3, wos KETTN = "Laut") GIBT ZRUCK KETTN
+PASST SCHO
+
+KLASSE Hund KAUN Laut
+    nam KETTN
+    oita ZOI
+    laut ZOI = 3
+
+    FUNKTIAUN bell(wia_oft ZOI = 1, wos KETTN = "Wuff") GIBT ZRUCK KETTN
+        SOG AU aus = SÖWA.nam + ":" OIDA
+        FIA i VON 1 BIS wia_oft TUA
+            aus = aus + " " + wos OIDA
+        PASST SCHO
+        GIB ZRUCK aus OIDA
+    PASST SCHO
+PASST SCHO
+
+KLASSE Dackl ERBT VON Hund
+    FUNKTIAUN bell(wia_oft ZOI = 2, wos KETTN = "Wiff") GIBT ZRUCK KETTN
+        GIB ZRUCK DE OIDN.bell(wia_oft, wos: wos + "!") OIDA
+    PASST SCHO
+PASST SCHO
+
+KLASSE Stapl VON T
+    drin LISTN VON T
+    nam KETTN
+
+    FUNKTIAUN drauf(wert T, wia_oft ZOI = 1)
+        FIA i VON 1 BIS wia_oft TUA
+            HAU EINE(SÖWA.drin, wert) OIDA
+        PASST SCHO
+    PASST SCHO
+PASST SCHO
+
+zeichn(1, 2) OIDA
+zeichn(1, 2, "blau") OIDA
+zeichn(1, 2, dick: 5) OIDA
+zeichn(y: 9, x: 8, greß: Greß.GROSS) OIDA
+zeichn(3, 4, "grün", greß: Greß.GROSS, dick: 2) OIDA
+SCHREIB(grias("Sepp")) OIDA
+SCHREIB(grias("Sepp", zeichn: "?")) OIDA
+SCHREIB(grias(gruaß: "Grias di", nam: "Mitzi")) OIDA
+SCHREIB(zamm(), zamm()) OIDA
+SCHREIB(zamm([1, 2, 3])) OIDA
+SCHREIB(zamm(dazua_wos: 10, zoin: [1])) OIDA
+SCHREIB(wer_do(), wer_do("i")) OIDA
+SCHREIB(laung(), laung("ab"), laung(moi: 1)) OIDA
+SCHREIB(erster([5, 6], 0), erster([5, 6], 0, 1), erster([5, 6], 0, ob: 7), erster(ersatz: "nix", liste: ["a"])) OIDA
+
+# Methoden: Es gelten die Vorgaben des Typs, als der die Variable angesagt ist.
+SOG AU h = Hund("Rex", 3) OIDA
+SOG AU d = Dackl(oita: 5, nam: "Waldi") OIDA
+SCHREIB(h.bell()) OIDA
+SCHREIB(h.bell(2)) OIDA
+SCHREIB(h.bell(wos: "Grr")) OIDA
+SCHREIB(d.bell()) OIDA
+SOG AU viech Hund = d OIDA
+SCHREIB(viech.bell()) OIDA
+SOG AU lauta Laut = h OIDA
+SCHREIB(lauta.bell()) OIDA
+
+# Bauen mit Namen: Strukturen, Klassen, Vorlagen, Werte von Aufzählungen.
+SOG AU p = Punkt(y: 2, x: 1) OIDA
+SCHREIB(p, d.nam, d.oita) OIDA
+SCHREIB(Paar(zweites: "zwa", erstes: 1)) OIDA
+SCHREIB(Paar VON KETTN UND ZOI(zweites: 2, erstes: "ans")) OIDA
+SCHREIB(Form.RECHTECK(hechn: 2, breitn: 1)) OIDA
+SOG AU s = Stapl VON KETTN(nam: "Tölla", drin: []) OIDA
+s.drauf("a") OIDA
+s.drauf(wia_oft: 2, wert: "b") OIDA
+SCHREIB(s.nam, s.drin) OIDA
+
+# In einem Text mit $ und in einem eigenen Thread.
+SCHREIB($"{grias("Franz", zeichn: ".")} und {zamm([1], dazua_wos: 0.5):2}") OIDA
+SOG AU aufgab = NEBNBEI grias("Resi", zeichn: "!!") OIDA
+SCHREIB(WOAT AUF aufgab) OIDA
