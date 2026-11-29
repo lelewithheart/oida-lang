@@ -372,6 +372,31 @@ fn text_zu_kommazoi(inhalt: &[u8]) -> Option<f64> {
     std::str::from_utf8(inhalt).ok()?.trim().parse().ok()
 }
 
+/// `BYTE(zoi)`: die Zahl als Byte, wenn sie von 0 bis 255 geht; sonst hört das Programm auf.
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_zu_byte(zahl: i64, zeile: i64) -> u8 {
+    match u8::try_from(zahl) {
+        Ok(byte) => byte,
+        Err(_) => abbruch(zeile, &format!("{zahl} passt ned in a BYTE: Do gehn nur 0 bis 255 eine.")),
+    }
+}
+
+/// Eine Kommazahl mit 32 Bit zum Ausgeben: die KOMMAZOI, die geschrieben so kurz aussieht wie sie
+/// (0.1 statt 0.10000000149011612). Zum Rechnen ist das nichts: Dort gilt der genaue Wert.
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_komma32_kurz(zahl: f32) -> f64 {
+    zahl.to_string().parse().unwrap_or(zahl as f64)
+}
+
+/// `ZOI32(zoi)`: die Zahl mit 32 Bit, wenn sie hineinpasst; sonst hört das Programm auf.
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_zu_zoi32(zahl: i64, zeile: i64) -> i32 {
+    match i32::try_from(zahl) {
+        Ok(klein) => klein,
+        Err(_) => abbruch(zeile, &format!("{zahl} passt ned in 32 Bit: Do gehn nur {} bis {} eine.", i32::MIN, i32::MAX)),
+    }
+}
+
 /// # Safety
 /// `text` muss ein gültiger Text sein.
 #[unsafe(no_mangle)]
@@ -1290,6 +1315,15 @@ pub(crate) fn test_allein() -> std::sync::MutexGuard<'static, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kleine_zahlentypen() {
+        assert_eq!((oida_zu_byte(0, 1), oida_zu_byte(255, 1)), (0, 255));
+        assert_eq!((oida_zu_zoi32(-2_147_483_648, 1), oida_zu_zoi32(2_147_483_647, 1)), (i32::MIN, i32::MAX));
+        // Zum Ausgeben so kurz wie hingeschrieben; was sich genau darstellen lässt, bleibt gleich.
+        assert_eq!((oida_komma32_kurz(0.1), oida_komma32_kurz(0.5), oida_komma32_kurz(-3.25)), (0.1, 0.5, -3.25));
+        assert!(oida_komma32_kurz(f32::NAN).is_nan() && oida_komma32_kurz(f32::INFINITY).is_infinite());
+    }
 
     fn inhalt(text: *const TextKopf) -> String {
         String::from_utf8(unsafe { bytes(text) }.to_vec()).unwrap()

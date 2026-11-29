@@ -560,7 +560,9 @@ impl Pruefer<'_> {
             {
                 let erfuellt = match name.as_str() {
                     "Rechnzoi" => matches!(typ, Typ::Zoi | Typ::Kommazoi),
-                    "Vagleichboa" => matches!(typ, Typ::Zoi | Typ::Kommazoi | Typ::Kettn) || self.hat_kleiner(*typ),
+                    "Vagleichboa" => {
+                        matches!(typ, Typ::Zoi | Typ::Kommazoi | Typ::Kettn) || typ.breit().is_some() || self.hat_kleiner(*typ)
+                    }
                     _ => !matches!(typ, Typ::Verzeichnis(_) | Typ::Nix) && self.json_hindernis(*typ, &mut Vec::new()).is_none(),
                 };
                 if !erfuellt && *typ != Typ::Fehler {
@@ -1693,6 +1695,7 @@ impl Pruefer<'_> {
         gesehen.push(typ);
         match typ {
             Typ::Zoi | Typ::Kommazoi | Typ::Jona | Typ::Kettn | Typ::Klasse(_) | Typ::Fehler => None,
+            Typ::Byte | Typ::Zoi32 | Typ::Kommazoi32 => None,
             Typ::Struktur(_) => {
                 let felder: Vec<Typ> = self.typen.struktur(typ).map(|s| s.felder.iter().map(|(_, t)| *t).collect())?;
                 felder.into_iter().find_map(|feld| self.gleich_hindernis(feld, gesehen))
@@ -1714,6 +1717,7 @@ impl Pruefer<'_> {
         gesehen.push(typ);
         match typ {
             Typ::Zoi | Typ::Kommazoi | Typ::Jona | Typ::Kettn | Typ::Fehler => None,
+            Typ::Byte | Typ::Zoi32 | Typ::Kommazoi32 => None,
             // Für eine Aufzählung mit Daten gibt es noch keine Schreibweise in JSON.
             Typ::Struktur(_) if self.hat_daten(typ) => Some(typ),
             Typ::Struktur(_) => {
@@ -1846,6 +1850,9 @@ impl Pruefer<'_> {
             Typ::Zoi => self.wort(Schluessel::Int).to_string(),
             Typ::Kommazoi => self.wort(Schluessel::Float).to_string(),
             Typ::Jona => self.wort(Schluessel::Boolean).to_string(),
+            Typ::Byte => "BYTE".to_string(),
+            Typ::Zoi32 => format!("{}32", self.wort(Schluessel::Int)),
+            Typ::Kommazoi32 => format!("{}32", self.wort(Schluessel::Float)),
             Typ::Kettn => self.wort(Schluessel::Text).to_string(),
             Typ::Struktur(_) => self.typen.struktur(typ).map_or_else(String::new, |s| s.name.clone()),
             Typ::Klasse(_) => self.typen.klasse(typ).map_or_else(String::new, |k| k.name.clone()),
@@ -1903,6 +1910,20 @@ impl Pruefer<'_> {
         }
     }
 
+    /// `BYTE`, `ZOI32`, `KOMMAZOI32`: die kleinen Zahlentypen. Sie sind keine Wörter der Sprache,
+    /// sondern Namen; die mit 32 richten sich nach dem Wörterbuch (`INT32`, wenn `ZOI` dort `INT` heißt).
+    fn kleiner_typ(&self, name: &str) -> Option<Typ> {
+        if name == "BYTE" {
+            Some(Typ::Byte)
+        } else if name.strip_suffix("32") == Some(self.wort(Schluessel::Int)) {
+            Some(Typ::Zoi32)
+        } else if name.strip_suffix("32") == Some(self.wort(Schluessel::Float)) {
+            Some(Typ::Kommazoi32)
+        } else {
+            None
+        }
+    }
+
     /// Macht aus einem Typ, wie er im Quelltext steht, den Typ selbst.
     fn typ_aus(&mut self, angabe: &TypAngabe) -> Typ {
         match angabe {
@@ -1917,6 +1938,9 @@ impl Pruefer<'_> {
                 }
                 if let Some(nummer) = self.klassen_nummern.get(name) {
                     return Typ::Klasse(*nummer);
+                }
+                if let Some(typ) = self.kleiner_typ(name) {
+                    return typ;
                 }
                 let vorlage = self.klassen_vorlagen.contains_key(name) || self.struktur_vorlagen.contains_key(name);
                 let meldung = match self.wb.festes_wort(name) {
@@ -3224,6 +3248,27 @@ impl Pruefer<'_> {
                     self.melde(ziel.pos, meldung);
                     return;
                 }
+                // Gerechnet wird nie mit einem kleinen Zahlentyp: Der Wert rechts wird zur ZOI oder KOMMAZOI.
+                let wert_typ = if op.is_some() { breit_machen(wert, wert_typ) } else { wert_typ };
+                // Ist das Ziel so einer (`b += 1` bei einem BYTE), wird daraus `b = BYTE(b + 1)`: Das
+                // Ergebnis muss wieder hineinpassen, sonst hört das Programm mit einer Meldung auf.
+                // (Das Ziel wird dabei zweimal ausgerechnet: einmal zum Lesen, einmal zum Schreiben.)
+                if let (Some(rechen_op), Some(breit)) = (*op, ziel_typ.breit())
+                    && wert_typ != Typ::Fehler
+                    && let Some(ergebnis) = binaer_ergebnis(rechen_op, breit, wert_typ)
+                    && (ergebnis == breit || (ziel_typ == Typ::Kommazoi32 && ergebnis == Typ::Kommazoi))
+                {
+                    let mut links = ziel.clone();
+                    einpacken(&mut links, breit);
+                    let rechts = std::mem::replace(wert, Ausdruck::neu(AusdruckArt::Nix, pos));
+                    let mut rechnung =
+                        Ausdruck::neu(AusdruckArt::Binaer { op: rechen_op, links: Box::new(links), rechts: Box::new(rechts) }, pos);
+                    self.ausdruck(&mut rechnung);
+                    einpacken(&mut rechnung, ziel_typ);
+                    *wert = rechnung;
+                    *op = None;
+                    return;
+                }
                 // Was am Ende im Ziel landen soll: der Wert selbst oder das Ergebnis der Rechnung.
                 let ergebnis = match op {
                     None => Some(wert_typ),
@@ -3524,6 +3569,7 @@ impl Pruefer<'_> {
     /// VON, BIS und SCHRITT einer Zählschleife müssen ganze Zahlen sein.
     fn zoi_verlangt(&mut self, ausdruck: &mut Ausdruck, wort: Schluessel) {
         let typ = self.ausdruck(ausdruck);
+        let typ = if typ == Typ::Kommazoi32 { typ } else { breit_machen(ausdruck, typ) };
         if typ != Typ::Zoi && typ != Typ::Fehler {
             let meldung = format!(
                 "Noch {} brauch i {}, des do is oba {}.",
@@ -3661,6 +3707,39 @@ impl Pruefer<'_> {
             einpacken(ausdruck, Typ::Kommazoi);
             return true;
         }
+        // Ein kleiner Zahlentyp wird von selbst zur Zahl, mit der gerechnet wird: Das passt immer.
+        if let Some(breit) = ausdruck.typ.breit() {
+            let mut probe = ausdruck.clone();
+            einpacken(&mut probe, breit);
+            if self.anpassen(&mut probe, ziel) {
+                *ausdruck = probe;
+                return true;
+            }
+        }
+        // Ein BYTE passt in jede Zahl mit 32 Bit.
+        if ausdruck.typ == Typ::Byte && ziel == Typ::Zoi32 {
+            einpacken(ausdruck, Typ::Zoi);
+            einpacken(ausdruck, Typ::Zoi32);
+            return true;
+        }
+        // Umgekehrt nur eine hingeschriebene Zahl, die hineinpasst: SOG AU b BYTE = 200 OIDA
+        if ziel.breit().is_some() {
+            let passt = match (ziel, feste_zahl(ausdruck)) {
+                (Typ::Byte, Some(zahl)) => (0..=255).contains(&zahl),
+                (Typ::Zoi32, Some(zahl)) => i32::try_from(zahl).is_ok(),
+                (Typ::Kommazoi32, Some(_)) => true,
+                (Typ::Kommazoi32, None) => feste_kommazahl(ausdruck),
+                _ => false,
+            };
+            if !passt {
+                return false;
+            }
+            if ziel == Typ::Kommazoi32 && ausdruck.typ == Typ::Zoi {
+                einpacken(ausdruck, Typ::Kommazoi);
+            }
+            einpacken(ausdruck, ziel);
+            return true;
+        }
         // Wo etwas fehlen darf, passt NIX und jeder Wert, der dort sein darf.
         if let Some(innen) = self.typen.innen(ziel) {
             if ausdruck.typ == Typ::NixWert {
@@ -3732,6 +3811,19 @@ impl Pruefer<'_> {
 
     fn ausdruck_innen(&mut self, ausdruck: &mut Ausdruck) -> Typ {
         let pos = ausdruck.pos;
+        // BYTE(x), ZOI32(x), KOMMAZOI32(x): geschrieben wie ein Aufruf, gemeint ist eine Umwandlung
+        // (außer das Programm hat selbst etwas, das so heißt).
+        if let AusdruckArt::Aufruf { name, argumente } = &mut ausdruck.art
+            && argumente.len() == 1
+            && let Some(ziel) = self.kleiner_typ(name)
+            && !self.signaturen.contains_key(name.as_str())
+            && !self.ueberladen.contains_key(name.as_str())
+            && !self.struktur_nummern.contains_key(name.as_str())
+            && !self.klassen_nummern.contains_key(name.as_str())
+        {
+            let innen = Box::new(argumente.remove(0));
+            ausdruck.art = AusdruckArt::Umwandlung { ziel, innen };
+        }
         // Gilt nur für diesen einen Ausdruck, nicht für die darin.
         let probier_erlaubt = std::mem::take(&mut self.probier_erlaubt);
         if matches!(ausdruck.art, AusdruckArt::Vorgabe { .. }) {
@@ -3888,6 +3980,7 @@ impl Pruefer<'_> {
             }
             AusdruckArt::Unaer { op, innen } => {
                 let innen_typ = self.ausdruck(innen);
+                let innen_typ = breit_machen(innen, innen_typ);
                 match (*op, innen_typ) {
                     (_, Typ::Fehler) => Typ::Fehler,
                     (UnaerOp::Minus, Typ::Zoi | Typ::Kommazoi) => innen_typ,
@@ -3920,6 +4013,7 @@ impl Pruefer<'_> {
             AusdruckArt::Binaer { op, links, rechts } => {
                 let op = *op;
                 let l = self.ausdruck(links);
+                let l = breit_machen(links, l);
                 // Rechts von UND gilt, was links nachgeschaut wurde (x != NIX UND x.lebt());
                 // rechts von ODA das Gegenteil (x == NIX ODA x.lebt()).
                 let (wahr, falsch) = self.fakten(links);
@@ -3930,6 +4024,7 @@ impl Pruefer<'_> {
                 };
                 let dazu: Vec<usize> = fakten.into_iter().filter(|id| self.sicher.insert(*id)).collect();
                 let r = self.ausdruck(rechts);
+                let r = breit_machen(rechts, r);
                 for id in dazu {
                     self.sicher.remove(&id);
                 }
@@ -4155,7 +4250,33 @@ impl Pruefer<'_> {
             }
             AusdruckArt::Umwandlung { ziel, innen } => {
                 let ziel = *ziel;
-                let von = self.ausdruck(innen);
+                let mut von = self.ausdruck(innen);
+                // Aus einem kleinen Zahlentyp wird zuerst die Zahl, mit der gerechnet wird; von dort
+                // geht es weiter wie von jeder ZOI oder KOMMAZOI.
+                // (Eine KOMMAZOI32 wird direkt zum Text: so kurz, wie sie hingeschrieben wurde.)
+                if von != ziel && (von, ziel) != (Typ::Kommazoi32, Typ::Kettn) {
+                    von = breit_machen(innen, von);
+                }
+                if (von, ziel) == (Typ::Zoi, Typ::Kommazoi32) {
+                    einpacken(innen, Typ::Kommazoi);
+                    von = Typ::Kommazoi;
+                }
+                // Eine hingeschriebene Zahl, die nicht hineinpasst, fällt schon hier auf.
+                if let Some(zahl) = feste_zahl(innen) {
+                    let grenzen = match ziel {
+                        Typ::Byte => Some((0, 255)),
+                        Typ::Zoi32 => Some((i32::MIN as i64, i32::MAX as i64)),
+                        _ => None,
+                    };
+                    if let Some((von_zahl, bis_zahl)) = grenzen
+                        && !(von_zahl..=bis_zahl).contains(&zahl)
+                    {
+                        let meldung =
+                            format!("{zahl} passt ned in {}: Do gehn nur {von_zahl} bis {bis_zahl} eine.", self.typ_name(ziel));
+                        self.melde(pos, meldung);
+                        return Typ::Fehler;
+                    }
+                }
                 // Eine Aufzählung wird zum Namen ihres Werts (KETTN) oder zu seiner Nummer (ZOI).
                 let erlaubt = von == ziel
                     || (self.ist_aufzaehlung(von) && (ziel == Typ::Zoi || (ziel == Typ::Kettn && !self.hat_daten(von))))
@@ -4169,6 +4290,10 @@ impl Pruefer<'_> {
                             | (Typ::Zoi, Typ::Kettn)
                             | (Typ::Kommazoi, Typ::Kettn)
                             | (Typ::Jona, Typ::Kettn)
+                            | (Typ::Zoi, Typ::Byte)
+                            | (Typ::Zoi, Typ::Zoi32)
+                            | (Typ::Kommazoi, Typ::Kommazoi32)
+                            | (Typ::Kommazoi32, Typ::Kettn)
                             // FEHLA("..."): Ein Fehler ist ein Text mit der Meldung.
                             | (Typ::Kettn, Typ::Fehla)
                             | (Typ::Fehla, Typ::Kettn)
@@ -4265,6 +4390,8 @@ impl Pruefer<'_> {
             AusdruckArt::Stelle { liste, index } => {
                 let listen_typ = self.ausdruck(liste);
                 let index_typ = self.ausdruck(index);
+                let index_typ =
+                    if self.typen.verzeichnis(listen_typ).is_none() { breit_machen(index, index_typ) } else { index_typ };
                 if let Some((k, w)) = self.typen.verzeichnis(listen_typ) {
                     // verzeichnis[schlüssel]: der Wert, oder NIX, wenn es den Schlüssel nicht gibt.
                     if index_typ != Typ::Fehler && !self.anpassen(index, k) {
@@ -4789,6 +4916,11 @@ impl Pruefer<'_> {
             (r, r)
         } else if r == Typ::LeereListe && matches!(l, Typ::Liste(_)) && self.anpassen(rechts, l) {
             (l, l)
+        } else if l != r && matches!((l, r), (Typ::Liste(_), Typ::Liste(_))) && self.anpassen(rechts, l) {
+            // Eine hingeschriebene Liste passt sich an: bytes == [1, 2, 3] bei einer LISTN VON BYTE.
+            (l, l)
+        } else if l != r && matches!((l, r), (Typ::Liste(_), Typ::Liste(_))) && self.anpassen(links, r) {
+            (r, r)
         } else {
             (l, r)
         };
@@ -4906,7 +5038,11 @@ impl Pruefer<'_> {
             _ => {}
         }
         let alle = fassungen(funktion);
-        let passt = |von: Typ, ziel: Typ| von == ziel || (von == Typ::Zoi && ziel == Typ::Kommazoi);
+        // (Ein kleiner Zahlentyp zählt hier als die Zahl, mit der gerechnet wird.)
+        let passt = |von: Typ, ziel: Typ| {
+            let von = von.breit().unwrap_or(von);
+            von == ziel || (von == Typ::Zoi && ziel == Typ::Kommazoi)
+        };
 
         let mit_anzahl: Vec<&(&[Typ], Typ)> = alle.iter().filter(|(p, _)| p.len() == typen.len()).collect();
         if mit_anzahl.is_empty() {
@@ -5883,6 +6019,40 @@ fn nicht_fest(ausdruck: &Ausdruck) -> Option<Position> {
             argumente.iter().find_map(nicht_fest)
         }
         _ => Some(ausdruck.pos),
+    }
+}
+
+/// Die Zahl, wenn hier eine ganze Zahl hingeschrieben ist (`200`, `-5`).
+fn feste_zahl(ausdruck: &Ausdruck) -> Option<i64> {
+    match &ausdruck.art {
+        AusdruckArt::Zoi(zahl) => Some(*zahl),
+        AusdruckArt::Unaer { op: UnaerOp::Minus, innen } => match innen.art {
+            AusdruckArt::Zoi(zahl) => Some(-zahl),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Ist hier eine Kommazahl hingeschrieben (`2.5`, `-0.1`)?
+fn feste_kommazahl(ausdruck: &Ausdruck) -> bool {
+    match &ausdruck.art {
+        AusdruckArt::Kommazoi(_) => true,
+        AusdruckArt::Unaer { op: UnaerOp::Minus, innen } => matches!(innen.art, AusdruckArt::Kommazoi(_)),
+        AusdruckArt::Umwandlung { ziel: Typ::Kommazoi, innen } => feste_zahl(innen).is_some(),
+        _ => false,
+    }
+}
+
+/// Wird mit einem kleinen Zahlentyp gerechnet oder verglichen, wird daraus zuerst die Zahl, mit
+/// der gerechnet wird. Gibt den Typ zurück, der dann gilt.
+fn breit_machen(ausdruck: &mut Ausdruck, typ: Typ) -> Typ {
+    match typ.breit() {
+        Some(breit) => {
+            einpacken(ausdruck, breit);
+            breit
+        }
+        None => typ,
     }
 }
 
@@ -7254,6 +7424,42 @@ mod tests {
         assert_eq!(fehler("JE NOCHDEM 5\n BEI \"a\" DAUN\nPASST SCHO").meldung, "A ZOI == a KETTN? Des geht si ned aus.");
         // Eine Variable aus einem Fall gibt es im nächsten nicht mehr.
         assert!(fehler("JE NOCHDEM 5\n BEI 1 DAUN\n  SOG AU a = 1 OIDA\n BEI 2 DAUN\n  SCHREIB(a) OIDA\nPASST SCHO").meldung.contains("'a' kenn i ned"));
+    }
+
+    #[test]
+    fn kleine_zahlentypen() {
+        // Zum Speichern: Eine hingeschriebene Zahl passt hinein; gerechnet wird mit ZOI und KOMMAZOI.
+        let programm = ok(
+            "SOG AU b BYTE = 200 OIDA\nSOG AU k ZOI32 = -5 OIDA\nSOG AU h KOMMAZOI32 = 1 OIDA\nSOG AU s = b + k OIDA\nSOG AU t = h * 2 OIDA\n\
+             b += 1 OIDA\nb = BYTE(s) OIDA\nSOG AU z ZOI = b OIDA\nSOG AU weit ZOI32 = b OIDA\nSOG AU l LISTN VON BYTE = [1, 2] OIDA\nSOG AU g = l == [1, 2] UND l[b] > k OIDA",
+        );
+        let typ_von = |i: usize| match &programm.haupt[i].art {
+            AnweisungArt::Deklaration { wert, .. } => wert.typ,
+            _ => panic!(),
+        };
+        assert_eq!((typ_von(0), typ_von(1), typ_von(2), typ_von(3), typ_von(4)), (Typ::Byte, Typ::Zoi32, Typ::Kommazoi32, Typ::Zoi, Typ::Kommazoi));
+        assert_eq!((typ_von(7), typ_von(8)), (Typ::Zoi, Typ::Zoi32));
+        // b += 1 ist b = BYTE(b + 1): Das Ergebnis muss wieder hineinpassen.
+        let AnweisungArt::Zuweisung { op, wert, .. } = &programm.haupt[5].art else { panic!() };
+        assert!(op.is_none());
+        assert!(matches!(&wert.art, AusdruckArt::Umwandlung { ziel: Typ::Byte, innen } if matches!(innen.art, AusdruckArt::Binaer { .. })), "{:?}", wert.art);
+        for (quelle, meldung) in [
+            ("SOG AU b BYTE = 256 OIDA", "'b' soll a BYTE sei, oba des do is a ZOI."),
+            ("SOG AU z = 5 OIDA\nSOG AU b BYTE = z OIDA", "'b' soll a BYTE sei, oba des do is a ZOI."),
+            ("SOG AU k ZOI32 = 1 OIDA\nSOG AU b BYTE = k OIDA", "'b' soll a BYTE sei, oba des do is a ZOI32."),
+            ("SOG AU b = BYTE(300) OIDA", "300 passt ned in a BYTE: Do gehn nur 0 bis 255 eine."),
+            ("SOG AU b = BYTE(-1) OIDA", "-1 passt ned in a BYTE: Do gehn nur 0 bis 255 eine."),
+            ("SOG AU b = ZOI32(3000000000) OIDA", "3000000000 passt ned in a ZOI32: Do gehn nur -2147483648 bis 2147483647 eine."),
+            ("SOG AU b = BYTE(\"a\") OIDA", "Aus ana KETTN kaun i ka BYTE mochn."),
+            ("SOG AU b = BYTE(2.5) OIDA", "Aus ana KOMMAZOI kaun i ka BYTE mochn."),
+            ("FUNKTIAUN f(x ZOI) GIBT ZRUCK BYTE\n GIB ZRUCK x OIDA\nPASST SCHO", "De FUNKTIAUN 'f' gibt a BYTE zruck, ned a ZOI."),
+        ] {
+            assert_eq!(fehler(quelle).meldung, meldung, "{quelle}");
+        }
+        // Wer selbst etwas hat, das BYTE heißt, behält es.
+        ok("STRUKTUR BYTE\n wert ZOI\nPASST SCHO\nSOG AU b = BYTE(5) OIDA\nSCHREIB(b.wert) OIDA");
+        // Als Zahl gelten sie überall, wo eine verlangt ist: eingebaute Funktionen, Stellen, Schleifen.
+        ok("SOG AU h KOMMAZOI32 = 2 OIDA\nSOG AU b BYTE = 1 OIDA\nSCHREIB(WURZL(h), WURZL(b), [5, 6][b]) OIDA\nFIA i VON b BIS 3 TUA\nPASST SCHO");
     }
 
     #[test]

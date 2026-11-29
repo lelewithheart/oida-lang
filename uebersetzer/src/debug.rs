@@ -205,6 +205,9 @@ impl<'t> Debug<'t> {
             Typ::Zoi => w(Schluessel::Int).to_string(),
             Typ::Kommazoi => w(Schluessel::Float).to_string(),
             Typ::Jona => w(Schluessel::Boolean).to_string(),
+            Typ::Byte => "BYTE".to_string(),
+            Typ::Zoi32 => format!("{}32", w(Schluessel::Int)),
+            Typ::Kommazoi32 => format!("{}32", w(Schluessel::Float)),
             Typ::Kettn => w(Schluessel::Text).to_string(),
             Typ::Fehla => w(Schluessel::Error).to_string(),
             Typ::Struktur(_) => self.typen.struktur(typ).map_or_else(String::new, |s| anzeige(&s.name)),
@@ -252,6 +255,9 @@ impl<'t> Debug<'t> {
         let inhalt = match name {
             "long long" => "!DIBasicType(name: \"long long\", size: 64, encoding: DW_ATE_signed)".to_string(),
             "double" => "!DIBasicType(name: \"double\", size: 64, encoding: DW_ATE_float)".to_string(),
+            "byte" => "!DIBasicType(name: \"byte\", size: 8, encoding: DW_ATE_unsigned)".to_string(),
+            "int" => "!DIBasicType(name: \"int\", size: 32, encoding: DW_ATE_signed)".to_string(),
+            "float" => "!DIBasicType(name: \"float\", size: 32, encoding: DW_ATE_float)".to_string(),
             "unsigned char" => "!DIBasicType(name: \"unsigned char\", size: 8, encoding: DW_ATE_unsigned_char)".to_string(),
             // Ein Text am Heap: der Zähler und die Länge; dahinter stehen die Bytes.
             "oida_text" => {
@@ -335,6 +341,14 @@ impl<'t> Debug<'t> {
             }
             Typ::Kommazoi => {
                 let zahl = self.grundtyp("double");
+                format!("!DIDerivedType(tag: DW_TAG_typedef, name: {}, baseType: !{zahl})", text(&name))
+            }
+            Typ::Byte | Typ::Zoi32 | Typ::Kommazoi32 => {
+                let zahl = self.grundtyp(match typ {
+                    Typ::Byte => "byte",
+                    Typ::Zoi32 => "int",
+                    _ => "float",
+                });
                 format!("!DIDerivedType(tag: DW_TAG_typedef, name: {}, baseType: !{zahl})", text(&name))
             }
             // Ein Byte, 0 oder 1: als Aufzählung, damit der Debugger die Wörter der Sprache zeigt.

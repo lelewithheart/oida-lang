@@ -39,6 +39,10 @@ pub const ART_OBJEKT: i64 = 10;
 /// Eine Aufzählung: im Speicher die Nummer des Werts (64 Bit), im JSON sein Name als Text.
 /// Die Namen stehen in `felder`, in der Reihenfolge der Nummern.
 pub const ART_AUFZAEHLUNG: i64 = 11;
+/// Die kleinen Zahlentypen: ein Byte (0 bis 255), eine ganze Zahl und eine Kommazahl mit 32 Bit.
+pub const ART_BYTE: i64 = 12;
+pub const ART_ZOI32: i64 = 13;
+pub const ART_KOMMAZOI32: i64 = 14;
 
 // Was ein `Json`-Wert sein kann (das Feld `oat`); steht so auch in bibliothek/json.oida.
 const OAT_NIX: i64 = 0;
@@ -357,7 +361,9 @@ fn lies(text: &[u8]) -> Result<Wert<'_>, String> {
 unsafe fn erwartet(typ: &JsonTyp) -> &'static str {
     match typ.art {
         ART_ZOI => "a gaunze Zoi",
-        ART_KOMMAZOI => "a Zoi",
+        ART_BYTE => "a gaunze Zoi von 0 bis 255",
+        ART_ZOI32 => "a gaunze Zoi mit 32 Bit",
+        ART_KOMMAZOI | ART_KOMMAZOI32 => "a Zoi",
         ART_JONA => "true oda false",
         ART_KETTN => "a Text",
         ART_AUFZAEHLUNG => "a Text mit an von de Werte",
@@ -443,7 +449,11 @@ unsafe fn pruefe(wert: &Wert, typ: &JsonTyp) -> Result<(), Daneben> {
             (ART_ZOI, Wert::Ganz(_)) => Ok(()),
             // 3.0 ist auch eine ganze Zahl; JSON unterscheidet das nicht.
             (ART_ZOI, Wert::Komma(k)) if k.fract() == 0.0 && k.abs() < 9.0e18 => Ok(()),
-            (ART_KOMMAZOI, Wert::Ganz(_) | Wert::Komma(_)) => Ok(()),
+            (ART_KOMMAZOI | ART_KOMMAZOI32, Wert::Ganz(_) | Wert::Komma(_)) => Ok(()),
+            (ART_BYTE, Wert::Ganz(z)) if (0..=255).contains(z) => Ok(()),
+            (ART_BYTE, Wert::Komma(k)) if k.fract() == 0.0 && (0.0..=255.0).contains(k) => Ok(()),
+            (ART_ZOI32, Wert::Ganz(z)) if i32::try_from(*z).is_ok() => Ok(()),
+            (ART_ZOI32, Wert::Komma(k)) if k.fract() == 0.0 && k.abs() < 2_147_483_648.0 => Ok(()),
             (ART_JONA, Wert::Jona(_)) => Ok(()),
             (ART_KETTN, Wert::Text(_)) => Ok(()),
             (ART_AUFZAEHLUNG, Wert::Text(text)) => {
@@ -506,6 +516,12 @@ unsafe fn baue(wert: &Wert, typ: &JsonTyp, ziel: *mut u8) {
             (ART_ZOI, Wert::Komma(k)) => (ziel as *mut i64).write_unaligned(*k as i64),
             (ART_KOMMAZOI, Wert::Ganz(z)) => (ziel as *mut f64).write_unaligned(*z as f64),
             (ART_KOMMAZOI, Wert::Komma(k)) => (ziel as *mut f64).write_unaligned(*k),
+            (ART_BYTE, Wert::Ganz(z)) => ziel.write(*z as u8),
+            (ART_BYTE, Wert::Komma(k)) => ziel.write(*k as u8),
+            (ART_ZOI32, Wert::Ganz(z)) => (ziel as *mut i32).write_unaligned(*z as i32),
+            (ART_ZOI32, Wert::Komma(k)) => (ziel as *mut i32).write_unaligned(*k as i32),
+            (ART_KOMMAZOI32, Wert::Ganz(z)) => (ziel as *mut f32).write_unaligned(*z as f32),
+            (ART_KOMMAZOI32, Wert::Komma(k)) => (ziel as *mut f32).write_unaligned(*k as f32),
             (ART_JONA, Wert::Jona(j)) => ziel.write(*j as u8),
             (ART_KETTN, Wert::Text(t)) => (ziel as *mut *mut TextKopf).write_unaligned(neuer_text(t.as_bytes())),
             (ART_AUFZAEHLUNG, Wert::Text(text)) => {
@@ -669,6 +685,9 @@ unsafe fn gleich(a: *const u8, b: *const u8, typ: &JsonTyp, tiefe: usize, zeile:
         match typ.art {
             ART_ZOI => (a as *const i64).read_unaligned() == (b as *const i64).read_unaligned(),
             ART_KOMMAZOI => (a as *const f64).read_unaligned() == (b as *const f64).read_unaligned(),
+            ART_BYTE => a.read() == b.read(),
+            ART_ZOI32 => (a as *const i32).read_unaligned() == (b as *const i32).read_unaligned(),
+            ART_KOMMAZOI32 => (a as *const f32).read_unaligned() == (b as *const f32).read_unaligned(),
             ART_JONA => (a.read() != 0) == (b.read() != 0),
             ART_KETTN => bytes(zeiger(a).cast()) == bytes(zeiger(b).cast()),
             ART_AUFZAEHLUNG => (a as *const i64).read_unaligned() == (b as *const i64).read_unaligned(),
@@ -846,6 +865,14 @@ impl Schreiber {
             match typ.art {
                 ART_ZOI => self.aus.push_str(&(wert as *const i64).read_unaligned().to_string()),
                 ART_KOMMAZOI => self.kommazahl((wert as *const f64).read_unaligned()),
+                ART_BYTE => self.aus.push_str(&wert.read().to_string()),
+                ART_ZOI32 => self.aus.push_str(&(wert as *const i32).read_unaligned().to_string()),
+                // Die kürzeste Schreibweise, die wieder dieselbe Zahl mit 32 Bit ergibt.
+                ART_KOMMAZOI32 => {
+                    let zahl = (wert as *const f32).read_unaligned();
+                    let genau: f64 = zahl.to_string().parse().unwrap_or(zahl as f64);
+                    self.kommazahl(genau)
+                }
                 ART_JONA => self.aus.push_str(if wert.read() & 1 != 0 { "true" } else { "false" }),
                 ART_KETTN => self.text(bytes((wert as *const *const TextKopf).read_unaligned())),
                 ART_AUFZAEHLUNG => {

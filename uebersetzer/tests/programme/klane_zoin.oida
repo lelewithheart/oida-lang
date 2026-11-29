@@ -1,0 +1,130 @@
+# Die kleinen Zahlentypen: BYTE (0 bis 255), ZOI32 und KOMMAZOI32. Sie sind zum Speichern da;
+# gerechnet und verglichen wird mit ZOI und KOMMAZOI.
+BRAUCH json OIDA
+
+SOG AU b BYTE = 200 OIDA
+SOG AU klan ZOI32 = -70000 OIDA
+SOG AU hoib KOMMAZOI32 = 0.5 OIDA
+SCHREIB(b, klan, hoib) OIDA
+
+# Rechnen: Heraus kommt eine ZOI oder KOMMAZOI.
+SOG AU summe = b + 100 OIDA
+SOG AU mehr = klan * 100000 OIDA
+SOG AU komma = hoib * 3 OIDA
+SCHREIB(summe, mehr, komma, b + b, -klan, b > 100, b == 200, klan < 0) OIDA
+
+# Zurück hinein: nur mit Absicht.
+b = BYTE(summe - 100) OIDA
+klan = ZOI32(mehr / 100000) OIDA
+hoib = KOMMAZOI32(komma / 3) OIDA
+SCHREIB(b, klan, hoib) OIDA
+b -= 190 OIDA
+b *= 2 OIDA
+klan += 70001 OIDA
+hoib += 0.25 OIDA
+SCHREIB(b, klan, hoib) OIDA
+
+# Als Zahl, als Text
+SOG AU z ZOI = b OIDA
+SOG AU k KOMMAZOI = hoib OIDA
+SOG AU k2 KOMMAZOI = klan OIDA
+SCHREIB(z, k, k2, KETTN(b) + "!", $"{b} und {klan} und {hoib}", ZOI(b) + 1, KOMMAZOI(b) / 8) OIDA
+
+# Funktionen
+FUNKTIAUN doppelt(x ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK x * 2 OIDA
+PASST SCHO
+
+FUNKTIAUN hoibs(x BYTE) GIBT ZRUCK BYTE
+    GIB ZRUCK BYTE(x / 2) OIDA
+PASST SCHO
+
+FUNKTIAUN mittl(a KOMMAZOI32, c KOMMAZOI32) GIBT ZRUCK KOMMAZOI32
+    GIB ZRUCK KOMMAZOI32((a + c) / 2) OIDA
+PASST SCHO
+SCHREIB(doppelt(b), hoibs(b), hoibs(250), mittl(1, 2.5)) OIDA
+
+# Listen: Jedes Element braucht nur seinen Platz.
+SOG AU bytes LISTN VON BYTE = [72, 97, 108, 108, 111] OIDA
+HAU EINE(bytes, 33) OIDA
+HAU EINE(bytes, BYTE(b + 10)) OIDA
+SOG AU gsamt = 0 OIDA
+FIA JEDE byte IN bytes TUA
+    gsamt += byte OIDA
+PASST SCHO
+bytes[0] = 104 OIDA
+SCHREIB(bytes, LÄNGN(bytes), gsamt, bytes[1] + 1, bytes == [104, 97, 108, 108, 111, 33, 30]) OIDA
+SOG AU kurze LISTN VON ZOI32 = [1, -2, 3] OIDA
+SOG AU komman LISTN VON KOMMAZOI32 = [1, 2.5] OIDA
+SCHREIB(kurze, komman) OIDA
+
+# In Strukturen, Klassen, Tupeln, mit VIELLEICHT, als Schlüssel
+STRUKTUR Foab
+    rot BYTE
+    grün BYTE
+    blau BYTE
+    deckung KOMMAZOI32
+PASST SCHO
+
+KLASSE Zöhla
+    staund ZOI32 = 0
+    FUNKTIAUN hupf()
+        SÖWA.staund += 1 OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU f = Foab(255, 128, 0, 1) OIDA
+SOG AU g = Foab(255, 128, 0, 0.5) OIDA
+f.grün = 129 OIDA
+SCHREIB(f, g, f == g, f.rot + f.grün + f.blau) OIDA
+SOG AU zöhla = Zöhla() OIDA
+zöhla.hupf() OIDA
+zöhla.hupf() OIDA
+SCHREIB(zöhla.staund) OIDA
+SOG AU paarl (BYTE, KOMMAZOI32) = (7, 1.5) OIDA
+SCHREIB(paarl, paarl.0 + 1) OIDA
+SOG AU vielleicht_ans VIELLEICHT BYTE = NIX OIDA
+SCHREIB(vielleicht_ans, vielleicht_ans ODA HOID 9) OIDA
+vielleicht_ans = 42 OIDA
+WENN vielleicht_ans != NIX DAUN
+    SCHREIB(vielleicht_ans + 1) OIDA
+PASST SCHO
+SOG AU nama = VAZEICHNIS VON BYTE UND KETTN() OIDA
+nama[65] = "A" OIDA
+nama[BYTE(60 + 6)] = "B" OIDA
+SCHREIB(nama, nama[66] ODA HOID "?", nama[67] ODA HOID "?") OIDA
+
+# JSON
+SCHREIB(OIS JSON(g)) OIDA
+PROBIER glesn = AUS JSON VON Foab("{\"rot\": 1, \"grün\": 2, \"blau\": 3, \"deckung\": 0.25}")
+    SCHREIB(glesn) OIDA
+WONNS SCHIEFGEHT feh
+    SCHREIB(feh.meldung) OIDA
+PASST SCHO
+PROBIER glesn = AUS JSON VON Foab("{\"rot\": 256, \"grün\": 2, \"blau\": 3, \"deckung\": 1}")
+    SCHREIB(glesn) OIDA
+WONNS SCHIEFGEHT feh
+    SCHREIB(feh.meldung) OIDA
+PASST SCHO
+
+# Mit JE NOCHDEM und als Stelle in einer Liste
+JE NOCHDEM b
+    BEI 0 BIS 9 DAUN
+        SCHREIB("klan") OIDA
+    BEI 20 DAUN
+        SCHREIB("zwanzg") OIDA
+    SUNST
+        SCHREIB("groß") OIDA
+PASST SCHO
+SOG AU wöche BYTE = 2 OIDA
+SCHREIB(kurze[wöche]) OIDA
+FIA i VON wöche BIS 4 TUA
+    SCHREIB(i) OIDA
+PASST SCHO
+
+# Eine KOMMAZOI32 steht so kurz da, wie sie hingeschrieben wurde; beim Rechnen zeigt sich, was wirklich drinsteckt.
+SOG AU zehntl KOMMAZOI32 = 0.1 OIDA
+SOG AU ans BYTE = 7 OIDA
+SOG AU weit ZOI32 = ans OIDA
+SOG AU komman2 LISTN VON KOMMAZOI32 = [0.1, 2, -3.25] OIDA
+SCHREIB(zehntl, KETTN(zehntl) + "!", $"{zehntl} und {ans} und {weit}", komman2, zehntl + 0, (zehntl, weit), $"{zehntl:2}", WURZL(ans + 2)) OIDA

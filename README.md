@@ -410,7 +410,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.43)
+## Die Sprache (v0.44)
 
 ### Typen
 
@@ -422,6 +422,44 @@ Was der Debugger noch nicht kann:
 | `KETTN`    | Text                  | `"Servas"`, `'Oida'` |
 
 Dazu kommen eigene [Strukturen](#strukturen) und [Listen](#listen) (`LISTN VON ZOI`).
+
+**Kleine Zahlentypen: `BYTE`, `ZOI32`, `KOMMAZOI32`.** Sie sind zum *Speichern* da: für Bytes aus
+Dateien und vom Netz, für große Listen, die wenig Platz brauchen sollen, und für Daten, die
+C-Bibliotheken so haben wollen.
+
+| Typ | Bedeutung | Platz |
+|---|---|---|
+| `BYTE` | ganze Zahl von 0 bis 255 | 1 Byte |
+| `ZOI32` | ganze Zahl von -2147483648 bis 2147483647 | 4 Bytes |
+| `KOMMAZOI32` | Kommazahl mit etwa 7 Stellen | 4 Bytes |
+
+```
+SOG AU rot BYTE = 200 OIDA                      # eine hingeschriebene Zahl, die passt, geht direkt
+SOG AU punkte LISTN VON BYTE = [72, 97, 108] OIDA   # 3 Bytes statt 24
+
+SOG AU summe = rot + 100 OIDA                   # gerechnet wird immer mit ZOI: 300
+rot = BYTE(summe - 150) OIDA                    # zurück hinein nur mit Absicht
+rot += 50 OIDA                                  # ... oder mit += (150 + 50 = 200, passt)
+rot += 100 OIDA                                 # Heast! Zeile 7: 300 passt ned in a BYTE: Do gehn nur 0 bis 255 eine.
+```
+
+- **Gerechnet und verglichen wird mit `ZOI` und `KOMMAZOI`.** Ein `BYTE` oder `ZOI32` wird dabei
+  von selbst zur `ZOI`, eine `KOMMAZOI32` zur `KOMMAZOI`; das passt immer. `rot + rot` ist darum
+  eine `ZOI` (400) und läuft nicht über. Auch überall sonst, wo eine `ZOI` oder `KOMMAZOI` verlangt
+  ist (Parameter, Stelle in einer Liste, `WURZL(...)`), kann einer der kleinen stehen.
+- **Hinein geht es nur mit Absicht:** `BYTE(x)`, `ZOI32(x)`, `KOMMAZOI32(x)`. Passt die Zahl nicht,
+  hört das Programm mit einer Meldung auf, statt still etwas anderes zu speichern. Eine
+  hingeschriebene Zahl, die passt, braucht das nicht (`SOG AU b BYTE = 200`); eine, die nicht
+  passt, lehnt schon der Compiler ab. Ein `BYTE` passt von selbst in ein `ZOI32`.
+- Es gibt sie überall, wo es Typen gibt: Variablen, Felder, Parameter, Listen, Tupel,
+  `VIELLEICHT BYTE`, als Schlüssel im Verzeichnis, als [JSON](#json) (eine Zahl; beim Lesen muss
+  sie hineinpassen).
+- Eine `KOMMAZOI32` wird so kurz ausgegeben, wie sie hingeschrieben wurde (`0.1`). Beim Rechnen
+  zeigt sich, dass sie nur etwa 7 Stellen hat: `zehntl + 0` ist `0.10000000149011612`. Zum
+  Rechnen nimmt man `KOMMAZOI`.
+- `BYTE`, `ZOI32` und `KOMMAZOI32` sind keine Wörter der Sprache, sondern Namen: Wer selbst eine
+  Struktur `BYTE` hat, behält sie. Mit einem [eigenen Wörterbuch](#die-wörter-ändern) heißen die
+  beiden mit 32 wie das Wort für `ZOI` und `KOMMAZOI` darin, mit 32 dahinter.
 
 Zahlen kann man auch so schreiben:
 
@@ -1869,8 +1907,9 @@ man will, und wird aufgerufen wie jede andere (auch mit [Vorgaben und Namen](#vo
 | `ZEIGA` | jede Adresse: `void *`, `sqlite3 *`, `int *` ... | eine `ZOI` (0 ist "keine") |
 | nichts hinter `GIBT ZRUCK` | `void` | |
 
-`ZOI32`, `KOMMAZOI32` und `ZEIGA` gibt es nur im Kopf einer Funktion `VON DRAUSSN`; eine Variable
-davon ist eine `ZOI` oder `KOMMAZOI`.
+`ZEIGA` gibt es nur im Kopf einer Funktion `VON DRAUSSN`. Was so eine Funktion als `ZOI32` oder
+`KOMMAZOI32` nimmt und zurückgibt, ist in OIDA eine `ZOI` oder `KOMMAZOI` (anders als bei den
+[kleinen Zahlentypen](#typen) in Variablen und Listen, die ihren Platz wirklich so belegen).
 
 - Ein Text als Parameter wird für den Aufruf kopiert (mit einer 0 am Ende) und danach wieder
   freigegeben. Braucht C ihn länger, holt man ihm eigenen Speicher: `c_text(text)` (siehe unten).
@@ -3674,6 +3713,10 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   Programm mit einer Meldung ab, wenn man keine der [sicheren Formen](#fehlermeldungen) nimmt.
   Dass man sie nimmt, verlangt der Compiler nicht.
 - Ganze Zahlen laufen bei mehr als 64 Bit still über, außer man übersetzt mit `--mit-zoinprüfung`.
+- Kleine Zahlentypen: Es gibt keine Zahlen ohne Vorzeichen außer dem `BYTE` und keine mit 16 Bit. Die
+  Funktionen für Bytes in `dateien` und `netz` geben weiter eine `LISTN VON ZOI` zurück. `KOMMAZOI32(x)`
+  mit einer zu großen Zahl ergibt unendlich statt einer Meldung. Bei `b += 1` mit einem `BYTE` wird das
+  Ziel zweimal ausgerechnet (bei `liste[f()] += 1` läuft `f` zweimal). Im Debugger sind sie nicht eigens geprüft.
 - Für eine Stelle mitten in einer Kette (`spü.gegna[3].nam ODA HOID "?"`) gilt der Ersatz noch
   nicht; dort schreibt man `(spü.gegna[3] ODA HOID ersatz).nam`.
 - Die Meldungen beim Laufen (`Durch nix kaun ma ned teilen`) richten sich nicht nach dem Wörterbuch.
@@ -3754,7 +3797,7 @@ größeres Programm neben RogueWave.
 | 37 | [Fenster und Ton unter Linux](#windows-und-linux): Cairo und X11, Töne über ALSA; MP3-Musik dort noch nicht | fertig |
 | 38 | [Eine Datenbank](#eine-datenbank-sqlite): `BRAUCH datnbank` (SQLite), ganz in OIDA geschrieben und über Schritt 29 angebunden; Werte kommen über `?` ins SQL, nie in den Text | fertig |
 | 39 | [`JE NOCHDEM` mit Mustern](#nach-fällen-je-nochdem): Klassen und Schnittstellen (`BEI Dackl OIS d`), Tupel (`BEI (0, _)`), feste Werte und Muster ineinander (`BEI Auftrog.ZEICHN(Form.KREIS(r), (0, 0))`) | fertig |
-| 40 | Mehr Zahlentypen: ein Byte und Zahlen mit 32 Bit als eigene Typen | offen |
+| 40 | [Kleine Zahlentypen](#typen) zum Speichern: `BYTE`, `ZOI32`, `KOMMAZOI32`. Gerechnet wird mit `ZOI` und `KOMMAZOI`; hinein geht es nur mit Absicht (`BYTE(x)`), und was nicht passt, bricht ab | fertig |
 | 41 | Kreise im Speicher von selbst erkennen und freigeben | offen |
 | 42 | Objekte zwischen Threads teilen, mit Sperre | offen |
 | 43 | Reste vom Überladen: Methoden, Vorlagen, eigenes `==` | offen |

@@ -994,8 +994,8 @@ mod tests {
         assert!(meldung("KLASSE K\n FUNKTIAUN m() VON DRAUSSN \"x\" OIDA\nPASST SCHO").starts_with("VON DRAUSSN geht ned bei ana Methode."));
         assert_eq!(meldung("BRAUCH VON DRAUSSN \"gibts_ned.c\" OIDA"), "De Datei gibts_ned.c find i ned.");
         assert!(meldung("BRAUCH VON DRAUSSN \"-Wl,x\" OIDA").contains("is ka Nom von ana Bibliothek"));
-        // ZOI32 und ZEIGA gibt es nur im Kopf einer C-Funktion.
-        assert!(meldung("SOG AU x ZOI32 = 1 OIDA").contains("'ZOI32' kenn i ned"));
+        // ZEIGA gibt es nur im Kopf einer C-Funktion. (ZOI32 ist seit v0.44 auch sonst ein Typ.)
+        assert!(meldung("SOG AU x ZEIGA = 1 OIDA").contains("'ZEIGA' kenn i ned"));
     }
 
     #[test]

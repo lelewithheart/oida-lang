@@ -1,0 +1,5 @@
+# Was nicht in ein BYTE passt, kommt nicht still hinein: Das Programm hört auf.
+SOG AU b BYTE = 250 OIDA
+SCHREIB(b) OIDA
+b += 10 OIDA
+SCHREIB("des kummt nimma", b) OIDA

@@ -106,6 +106,9 @@ declare ptr @oida_zoi_zu_text(i64)
 declare ptr @oida_kommazoi_zu_text(double)
 declare ptr @oida_zahl_auf_stellen(double, i64)
 declare i64 @oida_text_zu_zoi(ptr, i64)
+declare i8 @oida_zu_byte(i64, i64)
+declare double @oida_komma32_kurz(float)
+declare i32 @oida_zu_zoi32(i64, i64)
 declare double @oida_text_zu_kommazoi(ptr, i64)
 declare ptr @oida_text_als_zoi(ptr, ptr)
 declare ptr @oida_text_als_kommazoi(ptr, ptr)
@@ -386,6 +389,9 @@ fn ir_typ(typ: Typ) -> String {
         Typ::Zoi => "i64".to_string(),
         Typ::Kommazoi => "double".to_string(),
         Typ::Jona => "i1".to_string(),
+        Typ::Byte => "i8".to_string(),
+        Typ::Zoi32 => "i32".to_string(),
+        Typ::Kommazoi32 => "float".to_string(),
         Typ::Kettn | Typ::Liste(_) | Typ::LeereListe | Typ::Klasse(_) | Typ::Fehla => "ptr".to_string(),
         Typ::Funktion(_) | Typ::Verzeichnis(_) => "ptr".to_string(),
         Typ::Vielleicht { zeiger: true, .. } => "ptr".to_string(),
@@ -594,6 +600,9 @@ impl Modul<'_> {
             Typ::Zoi => (0, "0".to_string(), nix(), nix()),
             Typ::Kommazoi => (1, "0".to_string(), nix(), nix()),
             Typ::Jona => (2, "0".to_string(), nix(), nix()),
+            Typ::Byte => (12, "0".to_string(), nix(), nix()),
+            Typ::Zoi32 => (13, "0".to_string(), nix(), nix()),
+            Typ::Kommazoi32 => (14, "0".to_string(), nix(), nix()),
             Typ::Kettn => (3, "0".to_string(), nix(), nix()),
             // Ein Objekt: nur zum Vergleichen (dasselbe Objekt oder nicht); als JSON geht es nicht.
             Typ::Klasse(_) => (10, "0".to_string(), nix(), nix()),
@@ -728,6 +737,15 @@ impl Modul<'_> {
         match typ {
             Typ::Zoi => format!("  call void @oida_schreib_zoi(i64 {wert})\n"),
             Typ::Kommazoi => format!("  call void @oida_schreib_kommazoi(double {wert})\n"),
+            // Die kleinen Zahlentypen: erst zur Zahl machen, mit der gerechnet wird, dann wie die.
+            Typ::Byte | Typ::Zoi32 | Typ::Kommazoi32 => {
+                let breit = typ.breit().expect("ein kleiner Zahlentyp");
+                let weiter = self.schreib_befehle(breit, &format!("%{name}.breit"), innen, name);
+                // Eine KOMMAZOI32 steht so kurz da, wie sie hingeschrieben wurde (0.1, nicht 0.10000000149).
+                let befehl =
+                    if typ == Typ::Kommazoi32 { format!("call double @oida_komma32_kurz(float {wert})") } else { breiter(typ, wert) };
+                format!("  %{name}.breit = {befehl}\n{weiter}")
+            }
             Typ::Kettn if innen => format!("  call void @oida_schreib_text_zitiert(ptr {wert})\n"),
             Typ::Kettn => format!("  call void @oida_schreib_text(ptr {wert})\n"),
             Typ::Jona => {
@@ -3097,6 +3115,12 @@ impl<'m, 't> FunktionsBau<'m, 't> {
         if (von, ziel) == (Typ::Jona, Typ::Kettn) {
             return self.jona_als_text(w);
         }
+        if (von, ziel) == (Typ::Kommazoi32, Typ::Kettn) {
+            let (kurz, t) = (self.temp(), self.temp());
+            self.zeile(&format!("{kurz} = call double @oida_komma32_kurz(float {w})"));
+            self.zeile(&format!("{t} = call ptr @oida_kommazoi_zu_text(double {kurz})"));
+            return t;
+        }
         if let Typ::Struktur(n) = von {
             // Eine Aufzählung: als Zahl die Nummer des Werts, als Text sein Name aus der Tabelle.
             let i = self.temp();
@@ -3116,6 +3140,11 @@ impl<'m, 't> FunktionsBau<'m, 't> {
             // "sat": zu große Kommazahlen werden zur größten ZOI statt zu Unsinn.
             (Typ::Kommazoi, Typ::Zoi) => format!("call i64 @llvm.fptosi.sat.i64.f64(double {w})"),
             (Typ::Jona, Typ::Zoi) => format!("zext i1 {w} to i64"),
+            (Typ::Byte, Typ::Zoi) | (Typ::Zoi32, Typ::Zoi) | (Typ::Kommazoi32, Typ::Kommazoi) => breiter(von, w),
+            // Hinein nur, wenn es passt: Das prüft die Laufzeit (und sagt sonst, in welcher Zeile).
+            (Typ::Zoi, Typ::Byte) => format!("call i8 @oida_zu_byte(i64 {w}, i64 {zeile})"),
+            (Typ::Zoi, Typ::Zoi32) => format!("call i32 @oida_zu_zoi32(i64 {w}, i64 {zeile})"),
+            (Typ::Kommazoi, Typ::Kommazoi32) => format!("fptrunc double {w} to float"),
             (Typ::Kettn, Typ::Zoi) => format!("call i64 @oida_text_zu_zoi(ptr {w}, i64 {zeile})"),
             (Typ::Kettn, Typ::Kommazoi) => format!("call double @oida_text_zu_kommazoi(ptr {w}, i64 {zeile})"),
             (Typ::Zoi, Typ::Kettn) => format!("call ptr @oida_zoi_zu_text(i64 {w})"),
@@ -3124,6 +3153,16 @@ impl<'m, 't> FunktionsBau<'m, 't> {
         };
         self.zeile(&format!("{t} = {befehl}"));
         t
+    }
+}
+
+/// Der Befehl, der aus einem kleinen Zahlentyp die Zahl macht, mit der gerechnet wird.
+fn breiter(von: Typ, w: &str) -> String {
+    match von {
+        Typ::Byte => format!("zext i8 {w} to i64"),
+        Typ::Zoi32 => format!("sext i32 {w} to i64"),
+        Typ::Kommazoi32 => format!("fpext float {w} to double"),
+        _ => unreachable!("kein kleiner Zahlentyp: {von:?}"),
     }
 }
 

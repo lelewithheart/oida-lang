@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use super::json::{
     ART_AUFZAEHLUNG, ART_BELIEBIG, ART_JONA, ART_KETTN, ART_KOMMAZOI, ART_LISTN, ART_STRUKTUR, ART_VAZEICHNIS,
-    ART_VIELLEICHT_WERT, ART_VIELLEICHT_ZEIGER, ART_ZOI, JsonTyp,
+    ART_BYTE, ART_KOMMAZOI32, ART_VIELLEICHT_WERT, ART_VIELLEICHT_ZEIGER, ART_ZOI, ART_ZOI32, JsonTyp,
 };
 use super::{
     ListenKopf, TOT, TextKopf, WbKopf, abbruch, abbruch_compiler, abbruch_ohne_zeile, bytes, neuer_text, oida_liste_neu,
@@ -43,7 +43,7 @@ unsafe fn text_kopie(text: *mut TextKopf) -> *mut TextKopf {
 
 /// Liegt ein Wert dieses Typs ganz an Ort und Stelle (ohne Zeiger woandershin)?
 fn flach(typ: &JsonTyp) -> bool {
-    matches!(typ.art, ART_ZOI | ART_KOMMAZOI | ART_JONA | ART_AUFZAEHLUNG)
+    matches!(typ.art, ART_ZOI | ART_KOMMAZOI | ART_JONA | ART_AUFZAEHLUNG | ART_BYTE | ART_ZOI32 | ART_KOMMAZOI32)
 }
 
 unsafe fn listen_kopie(quelle: *const ListenKopf, element: &JsonTyp, tiefe: usize) -> *mut ListenKopf {
@@ -80,7 +80,8 @@ pub(crate) unsafe fn kopiere(quelle: *const u8, ziel: *mut u8, typ: &JsonTyp, ti
         let setz = |wo: *mut u8, wert: *mut u8| (wo as *mut *mut u8).write_unaligned(wert);
         match typ.art {
             ART_ZOI | ART_KOMMAZOI | ART_AUFZAEHLUNG => std::ptr::copy_nonoverlapping(quelle, ziel, 8),
-            ART_JONA => ziel.write(quelle.read()),
+            ART_JONA | ART_BYTE => ziel.write(quelle.read()),
+            ART_ZOI32 | ART_KOMMAZOI32 => std::ptr::copy_nonoverlapping(quelle, ziel, 4),
             ART_KETTN => setz(ziel, text_kopie(zeiger(quelle).cast()).cast()),
             ART_VIELLEICHT_ZEIGER => {
                 if zeiger(quelle).is_null() {

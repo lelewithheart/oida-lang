@@ -12,6 +12,13 @@ pub enum Typ {
     Kommazoi,
     /// Wahrheitswert.
     Jona,
+    /// Ein Byte: ganze Zahl von 0 bis 255. Die drei kleinen Zahlentypen sind zum Speichern da;
+    /// wo gerechnet oder verglichen wird, macht die Typprüfung daraus eine `Zoi` oder `Kommazoi`.
+    Byte,
+    /// Ganze Zahl mit 32 Bit.
+    Zoi32,
+    /// Kommazahl mit 32 Bit.
+    Kommazoi32,
     /// Text.
     Kettn,
     /// Eine Struktur: Nummer in [`Typen::strukturen`]. Ein Wert, der direkt
@@ -318,12 +325,25 @@ impl Typen {
             | Typ::Verzeichnis(_) => true,
             Typ::Struktur(_) => self.struktur(typ).is_some_and(|s| s.felder.iter().any(|(_, t)| self.verwaltet(*t))),
             Typ::Vielleicht { .. } => self.innen(typ).is_some_and(|t| self.verwaltet(t)),
-            Typ::Zoi | Typ::Kommazoi | Typ::Jona | Typ::Nix | Typ::NixWert | Typ::Fehler => false,
+            Typ::Zoi | Typ::Kommazoi | Typ::Jona | Typ::Byte | Typ::Zoi32 | Typ::Kommazoi32 => false,
+            Typ::Nix | Typ::NixWert | Typ::Fehler => false,
         }
     }
 }
 
 /// Ein Typ, wie er im Quelltext steht. Die Typprüfung macht daraus einen [`Typ`].
+impl Typ {
+    /// Für die kleinen Zahlentypen: der Typ, mit dem gerechnet wird (`Byte` und `Zoi32` werden
+    /// zur `Zoi`, `Kommazoi32` zur `Kommazoi`). Für alle anderen `None`.
+    pub fn breit(self) -> Option<Typ> {
+        match self {
+            Typ::Byte | Typ::Zoi32 => Some(Typ::Zoi),
+            Typ::Kommazoi32 => Some(Typ::Kommazoi),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum TypAngabe {
     /// `ZOI`, `KOMMAZOI`, `JONA`, `KETTN`

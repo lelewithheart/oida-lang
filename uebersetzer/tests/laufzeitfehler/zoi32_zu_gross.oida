@@ -1,0 +1,4 @@
+# Dasselbe bei 32 Bit, mit der Umwandlung von Hand.
+SOG AU groß = 3000000000 OIDA
+SCHREIB(ZOI32(groß / 2)) OIDA
+SCHREIB(ZOI32(groß)) OIDA

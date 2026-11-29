@@ -4,6 +4,6 @@
 :9:1: "a-b" kaun ka Nom von ana C-Funktion sei: Do gehn nur Buchstobn, Ziffern und _.
 :10:1: "oida_text_frei": Nomen, de mit oida_ aufaungan, ghörn da Laufzeit von OIDA.
 :11:1: Zu ana C-Funktion (VON DRAUSSN) gehn nur ZOI, ZOI32, KOMMAZOI, KOMMAZOI32, JONA, KETTN und ZEIGA (a Adress, in OIDA a ZOI); zruck a no VIELLEICHT KETTN.
-:14:10: An Typ 'ZOI32' kenn i ned. Gibt's a STRUKTUR oda a KLASSE mit dem Nom?
+:14:10: An Typ 'ZEIGA' kenn i ned. Gibt's a STRUKTUR oda a KLASSE mit dem Nom?
 :15:3: 'g' wü ois 1. Wert a ZOI, du gibst eam a KETTN.
 :16:1: 'g' wü an Wert hom, du gibst eam 2 Werte.
