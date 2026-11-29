@@ -151,6 +151,14 @@ struct Pruefer<'a> {
     methoden_vorgaben: HashMap<(u32, String), (Vec<String>, Vec<Option<Ausdruck>>)>,
     /// Die Tupel, die es schon gibt: ihre Typen -> die Nummer der Struktur dazu.
     tupel: HashMap<Vec<Typ>, u32>,
+    /// Namen von Variablen, die in der Funktion, die gerade geprüft wird, als gemeinsamer Platz
+    /// angelegt werden (siehe [`ZELLE`]), und die, bei denen sich das in diesem Durchgang gezeigt hat.
+    geteilt: HashSet<String>,
+    zu_teilen: HashSet<String>,
+    /// Die Variablen (ihre Nummern), hinter denen so ein Platz steckt: Lesen und Schreiben geht über sein Feld.
+    zellen: HashSet<usize>,
+    /// Zählt herunter: Solange es nicht 0 ist, bleibt eine Variable, wie sie ist (so kommt man an den Platz selbst).
+    roh: u8,
     /// Ein Fehler in einer Vorgabe, der beim Einsetzen aufgefallen ist. Gemeldet wird er dort, wo
     /// die Vorgabe steht; das hier ist nur das Netz darunter, falls das einmal nicht geschieht.
     vorgabe_fehler: Option<Fehler>,
@@ -297,11 +305,16 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
         konstanten_in_arbeit: Vec::new(),
         methoden_vorgaben: HashMap::new(),
         tupel: HashMap::new(),
+        geteilt: HashSet::new(),
+        zu_teilen: HashSet::new(),
+        zellen: HashSet::new(),
+        roh: 0,
         vorgabe_fehler: None,
     };
 
     p.strukturen(&programm.strukturen, &programm.klassen);
     p.klassen(&mut programm.klassen);
+    p.klassen_vorlagen.insert(ZELLE.to_string(), zellen_vorlage());
 
     // Die festen Werte. Geprüft wird jeder, wenn er zum ersten Mal gebraucht
     // wird: So ist die Reihenfolge egal, auch über Dateien hinweg.
@@ -400,9 +413,13 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
     p.selbst = None;
     p.schleifen = 0;
     p.sicher.clear();
-    for a in &mut programm.haupt {
-        p.anweisung(a);
-    }
+    p.bis_geteilt_feststeht(&mut programm.haupt, |p, haupt| {
+        p.bereiche = vec![HashMap::new()];
+        p.sicher.clear();
+        for a in haupt.iter_mut() {
+            p.anweisung(a);
+        }
+    });
     // Auch die festen Werte, die niemand gebraucht hat, sollen stimmen.
     for (name, _) in &namen {
         p.konstante(name);
@@ -2475,6 +2492,9 @@ impl Pruefer<'_> {
         let pos = self.lambdas[ebene - 1].pos;
         let wert = Ausdruck { art: AusdruckArt::Variable { name: name.to_string(), id: aussen }, pos, typ };
         self.lambdas[ebene - 1].fang.push(Fang { name: name.to_string(), wert, id, typ });
+        if self.zellen.contains(&aussen) {
+            self.zellen.insert(id);
+        }
         Some((id, typ))
     }
 
@@ -2717,6 +2737,10 @@ impl Pruefer<'_> {
     // -------------------------------------------------------- Funktionen
 
     fn funktion(&mut self, f: &mut Funktion) {
+        self.bis_geteilt_feststeht(f, |p, f| p.funktion_einmal(f));
+    }
+
+    fn funktion_einmal(&mut self, f: &mut Funktion) {
         self.vorgaben_pruefen(f);
         if f.c_typen.is_some() {
             // Eine Funktion aus einer C-Bibliothek: Ihr Kopf ist schon geprüft (`c_kopf`).
@@ -2834,6 +2858,17 @@ impl Pruefer<'_> {
                 } else if var_typ != Typ::Fehler && !self.fertig_verlangt(wert) {
                     var_typ = Typ::Fehler;
                 }
+                // Ändert eine Funktion ohne Namen diese Variable, wird sie ein gemeinsamer Platz:
+                // ein Objekt, in dessen Feld der Wert steht.
+                if self.geteilt.contains(name.as_str()) && !matches!(var_typ, Typ::Fehler | Typ::Nix) {
+                    if let Typ::Klasse(klasse) = self.klassen_fassung(ZELLE, vec![var_typ], pos) {
+                        let inhalt = std::mem::replace(wert, Ausdruck::neu(AusdruckArt::Nix, pos));
+                        *wert = Ausdruck { art: AusdruckArt::Neu { klasse, argumente: vec![inhalt] }, pos, typ: Typ::Klasse(klasse) };
+                        *id = self.neue_variable(name, Typ::Klasse(klasse), pos);
+                        self.zellen.insert(*id);
+                        return;
+                    }
+                }
                 // Erst jetzt eintragen: "SOG AU x = x" soll das äußere x meinen.
                 *id = self.neue_variable(name, var_typ, pos);
                 // Steht gleich ein echter Wert drin, ist die Variable fürs Erste nicht NIX.
@@ -2908,9 +2943,15 @@ impl Pruefer<'_> {
                     return;
                 }
                 if let Some(name) = self.aendert_fang(ziel) {
+                    // Beim nächsten Durchgang wird die Variable ein gemeinsamer Platz; dann geht es.
+                    if !self.geteilt.contains(&name) {
+                        self.zu_teilen.insert(name);
+                        return;
+                    }
                     let meldung = format!(
-                        "'{name}' kummt von außn: In ana {} ohne Nom host nur a Kopie davon, de kaunst lesn, oba ned ändern. \
-                         (Wos in an Objekt oda ana {} steht, auf des '{name}' zeigt, kaunst scho ändern.)",
+                        "'{name}' kummt von außn und is ka Variable, de mit {} augsogt is (sondern a Parameter oda aus ana Schleifn): In ana {} ohne Nom host davon nur a Kopie, de kaunst lesn, oba ned ändern. \
+                         Leg's vorher in a eigene Variable. (Wos in an Objekt oda ana {} steht, auf des '{name}' zeigt, kaunst scho ändern.)",
+                        self.wort(Schluessel::Declare),
                         self.wort(Schluessel::Function),
                         self.wort(Schluessel::List)
                     );
@@ -3425,6 +3466,22 @@ impl Pruefer<'_> {
         }
         if matches!(ausdruck.art, AusdruckArt::Tupel { .. }) {
             return self.tupel(ausdruck);
+        }
+        // Eine Variable, die sich eine Funktion ohne Namen mit ihrer Umgebung teilt: Der Wert steht im Feld des Platzes.
+        let roh = self.roh > 0;
+        self.roh = self.roh.saturating_sub(1);
+        if !roh
+            && let AusdruckArt::Variable { name, .. } = &ausdruck.art
+            && let Some((id, _)) = self.hol_variable(&name.clone(), self.lambdas.len())
+            && self.zellen.contains(&id)
+        {
+            let AusdruckArt::Variable { name, .. } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix) else { unreachable!() };
+            let platz = Box::new(Ausdruck::neu(AusdruckArt::Variable { name, id: 0 }, pos));
+            ausdruck.art = AusdruckArt::Feld { objekt: platz, name: ZELLEN_FELD.to_string(), nummer: 0 };
+            // Das Feld und darin die Variable: Die bleibt diesmal, wie sie ist.
+            self.roh = 2;
+            self.probier_erlaubt = probier_erlaubt;
+            return self.ausdruck_innen(ausdruck);
         }
         // Ein Wert mit Namen, wo es keine Namen gibt (sonst hätte ihn `ordne` schon ausgepackt).
         if matches!(ausdruck.art, AusdruckArt::Benannt { .. }) {
@@ -4915,6 +4972,72 @@ impl Pruefer<'_> {
     }
 }
 
+/// Die versteckte Vorlage hinter einer Variable, die eine Funktion ohne Namen ändert: ein Objekt
+/// mit einem einzigen Feld. Die Variable außen und die Kopie in der Funktion zeigen auf dasselbe
+/// Objekt; so sehen beide, was die andere hineinschreibt.
+const ZELLE: &str = "#Zelle";
+/// (Mit # davor: So kann kein Feld im Programm heißen, und Meldungen erkennen es daran.)
+const ZELLEN_FELD: &str = "#wert";
+
+fn zellen_vorlage() -> KlassenDef {
+    let pos = Position::default();
+    KlassenDef {
+        name: ZELLE.to_string(),
+        typ_parameter: vec!["T".to_string()],
+        typ_bedingungen: vec![None],
+        eltern: None,
+        felder: vec![KlassenFeldDef {
+            name: ZELLEN_FELD.to_string(),
+            angabe: TypAngabe::Name { name: "T".to_string(), pos },
+            standard: None,
+            pos,
+            gheim: false,
+            schwach: false,
+        }],
+        methoden: Vec::new(),
+        pos,
+        gheim: false,
+        schnittstelle: false,
+        kann: Vec::new(),
+        gemeinsam: Vec::new(),
+        feste: Vec::new(),
+    }
+}
+
+impl Pruefer<'_> {
+    /// Prüft den Inhalt einer Funktion (oder des Hauptprogramms), bis feststeht, welche
+    /// Variablen sich eine Funktion ohne Namen mit ihrer Umgebung teilen muss.
+    ///
+    /// Das zeigt sich erst beim Prüfen: wenn drinnen etwas zugewiesen wird, das von außen
+    /// kommt. Dann wird der Inhalt (aus der Sicherung) noch einmal geprüft, und diesmal wird
+    /// jede Variable mit so einem Namen gleich als gemeinsamer Platz angelegt.
+    fn bis_geteilt_feststeht<T: Clone>(&mut self, inhalt: &mut T, mut pruefe: impl FnMut(&mut Self, &mut T)) {
+        let sicherung = inhalt.clone();
+        self.geteilt.clear();
+        let davor = self.fehler.len();
+        loop {
+            self.zu_teilen.clear();
+            let mitte = self.fehler.len();
+            pruefe(self, inhalt);
+            // Was ein früherer Durchgang an einer Stelle gemeldet hat, die auch dieser meldet, gilt in der neuen Fassung.
+            let neue: Vec<Position> = self.fehler[mitte..].iter().map(|f| f.pos).collect();
+            let mut stelle = 0;
+            self.fehler.retain(|f| {
+                stelle += 1;
+                stelle <= davor || stelle > mitte || !neue.contains(&f.pos)
+            });
+            if self.zu_teilen.is_subset(&self.geteilt) {
+                break;
+            }
+            let dazu: Vec<String> = self.zu_teilen.drain().collect();
+            self.geteilt.extend(dazu);
+            *inhalt = sicherung.clone();
+        }
+        self.geteilt.clear();
+        self.zu_teilen.clear();
+    }
+}
+
 /// Der Name, wie er im Programm steht: ohne die Marken, die er beim Zusammenführen der Dateien
 /// bekommen haben kann (`raum.name`, `name#3`).
 fn nackter_name(name: &str) -> &str {
@@ -5199,6 +5322,8 @@ fn ist_ziel(ausdruck: &Ausdruck) -> bool {
 fn ziel_text(ausdruck: &Ausdruck) -> String {
     match &ausdruck.art {
         AusdruckArt::Variable { name, .. } => name.clone(),
+        // Eine Variable, die sich eine Funktion ohne Namen mit ihrer Umgebung teilt: Sie heißt wie die Variable.
+        AusdruckArt::Feld { objekt, name, .. } if name == ZELLEN_FELD => ziel_text(objekt),
         AusdruckArt::Feld { objekt, name, .. } => format!("{}.{name}", ziel_text(objekt)),
         AusdruckArt::Stelle { liste, .. } => format!("{}[...]", ziel_text(liste)),
         AusdruckArt::Selbst { .. } => "SÖWA".to_string(),
@@ -6448,8 +6573,9 @@ mod tests {
         let AnweisungArt::Schreib { argumente } = &programm.haupt[5].art else { panic!() };
         assert!(matches!(&argumente[0].art, AusdruckArt::WertAufruf { funktion, .. } if matches!(funktion.art, AusdruckArt::Variable { .. })));
 
-        let f = fehler("SOG AU a = 1 OIDA\nSOG AU f = FUNKTIAUN() => a += 1 OIDA");
-        assert!(f.meldung.starts_with("'a' kummt von außn"), "{}", f.meldung);
+        // Einen Parameter von außen kann sie nicht ändern (eine Variable mit SOG AU schon: siehe geteilte_variablen).
+        let f = fehler("FUNKTIAUN g(a ZOI)\n SOG AU f = FUNKTIAUN() => a += 1 OIDA\nPASST SCHO");
+        assert!(f.meldung.starts_with("'a' kummt von außn und is ka Variable"), "{}", f.meldung);
         let f = fehler("SOG AU a = 1 OIDA\na(2) OIDA");
         assert_eq!(f.meldung, "A ZOI kaun ma ned aufruafn, des is ka FUNKTIAUN.");
     }
@@ -6807,5 +6933,36 @@ mod tests {
         // In einer Funktion der Klasse gibt es kein Objekt; aus dem Block kommt nichts zurück.
         assert_eq!(fehler("KLASSE K\n n ZOI\n GMEINSAM FUNKTIAUN f() GIBT ZRUCK ZOI\n  GIB ZRUCK SÖWA.n OIDA\n PASST SCHO\nPASST SCHO").meldung, "SÖWA gibt's nur in ana Methode.");
         assert!(fehler("KLASSE K\n BEIM BAUN\n  GIB ZRUCK 5 OIDA\n PASST SCHO\nPASST SCHO").meldung.starts_with("In BEIM BAUN gibt's nix zum Zruckgebn"));
+    }
+
+    #[test]
+    fn geteilte_variablen() {
+        let programm = ok("SOG AU zöhla = 0 OIDA\nSOG AU bleibt = 5 OIDA\nSOG AU mehr = FUNKTIAUN() => zöhla += bleibt OIDA\nmehr() OIDA\nzöhla = zöhla + 1 OIDA\nSCHREIB(zöhla) OIDA");
+        // Die Variable, die drinnen geändert wird, ist ein Objekt der versteckten Vorlage; die andere bleibt, was sie war.
+        let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[0].art else { panic!() };
+        let AusdruckArt::Neu { klasse, argumente } = &wert.art else { panic!("{:?}", wert.art) };
+        assert_eq!(programm.typen.klassen[*klasse as usize].name, "#Zelle VON ZOI");
+        assert!(matches!(argumente[0].art, AusdruckArt::Zoi(0)));
+        let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[1].art else { panic!() };
+        assert!(matches!(wert.art, AusdruckArt::Zoi(5)));
+        // Drinnen: geschrieben wird ins Feld des mitgenommenen Platzes, gelesen wird die Kopie von `bleibt`.
+        let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[2].art else { panic!() };
+        let AusdruckArt::Lambda { funktion, fang, .. } = &wert.art else { panic!() };
+        assert_eq!(fang.len(), 2);
+        assert!(fang.iter().any(|f| f.name == "zöhla" && matches!(f.typ, Typ::Klasse(_))), "{fang:?}");
+        assert!(fang.iter().any(|f| f.name == "bleibt" && f.typ == Typ::Zoi), "{fang:?}");
+        let AnweisungArt::Zuweisung { ziel, wert, .. } = &funktion.rumpf[0].art else { panic!("{:?}", funktion.rumpf[0].art) };
+        assert!(matches!(&ziel.art, AusdruckArt::Feld { objekt, name, .. } if name == "#wert" && matches!(objekt.art, AusdruckArt::Variable { .. })));
+        assert!(matches!(wert.art, AusdruckArt::Variable { .. }));
+        // Draußen genauso: lesen und schreiben über das Feld.
+        let AnweisungArt::Zuweisung { ziel, wert, .. } = &programm.haupt[4].art else { panic!() };
+        assert!(matches!(ziel.art, AusdruckArt::Feld { .. }) && ziel.typ == Typ::Zoi);
+        assert!(matches!(&wert.art, AusdruckArt::Binaer { links, .. } if matches!(links.art, AusdruckArt::Feld { .. })));
+        // Der Typ nach außen bleibt der des Werts: Meldungen reden von ZOI, nicht vom Platz.
+        let f = fehler("SOG AU z = 0 OIDA\nSOG AU f = FUNKTIAUN() => z += 1 OIDA\nz = \"a\" OIDA");
+        assert_eq!(f.meldung, "'z' is a ZOI, do kaunst ka KETTN einetuan.");
+        // Was nicht mit SOG AU angesagt ist, bleibt eine Kopie: die Variable einer Schleife, ein Parameter.
+        let f = fehler("FIA i VON 1 BIS 3 TUA\n SOG AU f = FUNKTIAUN() => i += 1 OIDA\nPASST SCHO");
+        assert!(f.meldung.starts_with("'i' kummt von außn und is ka Variable, de mit SOG AU augsogt is"), "{}", f.meldung);
     }
 }

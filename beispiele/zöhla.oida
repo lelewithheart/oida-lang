@@ -1,0 +1,36 @@
+# Funktionen ohne Namen, die sich Variablen mit ihrer Umgebung teilen.
+BRAUCH listen OIDA
+
+# Ein Zähler: Der Stand gehört der Funktion, die zurückkommt, und lebt mit ihr weiter.
+FUNKTIAUN zöhla(ab ZOI = 0) GIBT ZRUCK FUNKTIAUN() GIBT ZRUCK ZOI
+    SOG AU stand = ab OIDA
+    GIB ZRUCK FUNKTIAUN() GIBT ZRUCK ZOI
+        stand += 1 OIDA
+        GIB ZRUCK stand OIDA
+    PASST SCHO OIDA
+PASST SCHO
+
+SOG AU gäst = zöhla() OIDA
+SOG AU bstöllungen = zöhla(100) OIDA
+SCHREIB(gäst(), gäst(), bstöllungen(), gäst(), bstöllungen()) OIDA
+
+# Beim Durchgehen mitrechnen: Summe und der längste Name, in einem Durchgang.
+SOG AU namen = ["Mitzi", "Sepp", "Leopoldine", "Resi"] OIDA
+SOG AU buchstobn = 0 OIDA
+SOG AU längsta = "" OIDA
+SOG AU kurze = nur(namen, FUNKTIAUN(nam KETTN) GIBT ZRUCK JONA
+    buchstobn += LÄNGN(nam) OIDA
+    WENN LÄNGN(nam) > LÄNGN(längsta) DAUN
+        längsta = nam OIDA
+    PASST SCHO
+    GIB ZRUCK LÄNGN(nam) <= 5 OIDA
+PASST SCHO) OIDA
+SCHREIB(kurze, buchstobn, längsta) OIDA
+
+# Zwei Funktionen, ein Stand: Die eine legt etwas in die Kassa, die andere schaut hinein.
+SOG AU kassa = 0 OIDA
+SOG AU zoih = FUNKTIAUN(cent ZOI) => kassa += cent OIDA
+SOG AU wia_vü_drin = FUNKTIAUN() => kassa OIDA
+zoih(320) OIDA
+zoih(280) OIDA
+SCHREIB(wia_vü_drin(), kassa) OIDA

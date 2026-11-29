@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.35)
+## Die Sprache (v0.36)
 
 ### Typen
 
@@ -1247,7 +1247,7 @@ griaß("Hansi") OIDA
 - **Ohne Namen** gibt es zwei Formen: kurz `FUNKTIAUN(x ZOI) => ausdruck` (was der Ausdruck ergibt,
   kommt zurück; auch `=> SCHREIB(...)` und `=> ziel += wert` gehen) oder mit Block bis `PASST SCHO`.
 - Eine Funktion ohne Namen **nimmt mit, was sie von außen braucht**: Variablen und in einer Methode
-  auch `SÖWA`. Sie bekommt davon eine Kopie in dem Moment, in dem sie entsteht:
+  auch `SÖWA`. Was sie nur liest, bekommt sie als Kopie in dem Moment, in dem sie entsteht:
 
   ```
   SOG AU grenz = 3 OIDA
@@ -1256,8 +1256,34 @@ griaß("Hansi") OIDA
   SCHREIB(groß(5)) OIDA           # WOAHR: Die Funktion hat ihre eigene 3
   ```
 
-  Die Kopie kann sie lesen, aber nicht ändern. Zeigt sie auf eine Liste oder ein Objekt, ist das
-  dasselbe wie draußen; was dort geändert wird, sehen beide.
+  Zeigt die Kopie auf eine Liste oder ein Objekt, ist das dasselbe wie draußen; was dort geändert
+  wird, sehen beide.
+- Eine Variable, die sie **ändert**, teilt sie sich mit ihrer Umgebung: Es ist dieselbe Variable,
+  und sie lebt so lange, wie jemand sie braucht, auch wenn die Funktion rundherum längst fertig ist.
+
+  ```
+  FUNKTIAUN zöhla() GIBT ZRUCK FUNKTIAUN() GIBT ZRUCK ZOI
+      SOG AU stand = 0 OIDA
+      GIB ZRUCK FUNKTIAUN() GIBT ZRUCK ZOI
+          stand += 1 OIDA             # dieselbe Variable wie oben
+          GIB ZRUCK stand OIDA
+      PASST SCHO OIDA
+  PASST SCHO
+
+  SOG AU a = zöhla() OIDA
+  SOG AU b = zöhla() OIDA
+  SCHREIB(a(), a(), b(), a()) OIDA    # 1 2 1 3: Jeder Zähler hat seinen eigenen Stand
+
+  SOG AU summe = 0 OIDA
+  FIA JEDE z IN [3, 9, 4] TUA
+      SOG AU dazua_zöhn = FUNKTIAUN() => summe += z OIDA
+      dazua_zöhn() OIDA
+  PASST SCHO
+  SCHREIB(summe) OIDA                 # 16
+  ```
+
+  Das gilt für Variablen, die mit `SOG AU` angesagt sind. Ein Parameter oder die Variable einer
+  Schleife bleibt eine Kopie; wer so etwas ändern will, legt es vorher in eine eigene Variable.
 - Steckt eine Funktion in einem Feld, ruft man sie wie eine Methode auf: `kortn.wirkung(spiela)`.
 - Zwei Funktionen kann man nicht vergleichen. `SCHREIB` gibt `<FUNKTIAUN>` aus.
 
@@ -3252,7 +3278,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Bei der Zeit gibt es nur die Zeitzone des Rechners und die Weltzeit; bei Mustern keine Rückverweise,
   keine Vor- und Rückschau und keine Klammern mit Namen.
 - Als JSON gehen Strukturen, aber keine Klassen; die Felder heißen im JSON immer wie in der `STRUKTUR`.
-- Eine Funktion ohne Namen bekommt von Variablen nur eine Kopie; ändern kann sie sie nicht.
+- Eine Funktion ohne Namen kann Parameter und die Variable einer Schleife von außen nicht ändern
+  (nur Variablen mit `SOG AU`). Im Debugger sieht eine Variable, die sich eine solche Funktion
+  mit ihrer Umgebung teilt, wie ein Objekt mit dem Feld `#wert` aus.
 - Bei einem Verzeichnis geht als Schlüssel nur `ZOI` oder `KETTN`.
 - Eine Stelle, die es in der Liste nicht gibt, Teilen durch 0 und `ZOI("abc")` brechen das
   Programm mit einer Meldung ab, wenn man keine der [sicheren Formen](#fehlermeldungen) nimmt.
@@ -3328,7 +3356,7 @@ größeres Programm neben RogueWave.
 | 29 | [C-Bibliotheken aufrufen](#c-bibliotheken-aufrufen-von-draussn): `FUNKTIAUN ... VON DRAUSSN "name"` im eigenen Programm, `BRAUCH VON DRAUSSN "sqlite3"` oder eine `.c`-Datei, Speicher für C mit `BRAUCH speicha` | fertig |
 | 30 | [Tupel](#tupel): mehrere Werte als einer (`(ZOI, KETTN)`), zurückgeben und zerlegen (`SOG AU (a, b) = f()`), tauschen (`(a, b) = (b, a)`) | fertig |
 | 31 | [Klassen](#klassen): eigener Code beim Anlegen (`BEIM BAUN`); Funktionen und feste Werte, die zur Klasse gehören (`GMEINSAM FUNKTIAUN`, `FIX`, aufgerufen als `Gegner.boss()`). Ein veränderliches Feld für alle Objekte gibt es absichtlich nicht | fertig |
-| 32 | Funktionen ohne Namen, die Variablen von außen ändern können (bisher bekommen sie eine Kopie) | offen |
+| 32 | [Funktionen ohne Namen](#funktionen-als-werte) ändern Variablen von außen: Was drinnen geändert wird, ist dieselbe Variable wie draußen (Zähler, Summen, Rückrufe) | fertig |
 | 33 | Verzeichnis mit beliebigen Schlüsseln (bisher nur `ZOI` und `KETTN`) und eine Menge | offen |
 | 34 | Überladen (mehrere Funktionen mit demselben Namen) und Operatoren für eigene Typen (`a + b` bei Vektoren) | offen |
 | 35 | Vorlagen: Bedingungen wie "ist eine Zahl" und "lässt sich vergleichen"; Vorlagen, die eine Schnittstelle können | offen |

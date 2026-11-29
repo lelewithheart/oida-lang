@@ -1,0 +1,123 @@
+# Funktionen ohne Namen, die Variablen von außen ändern.
+BRAUCH listen OIDA
+
+STRUKTUR Punkt
+    x ZOI
+    y ZOI
+PASST SCHO
+
+# Jeder Zähler hat seinen eigenen Stand, und der lebt weiter, wenn die Funktion längst fertig ist.
+FUNKTIAUN zöhla(ab ZOI, weitn ZOI = 1) GIBT ZRUCK FUNKTIAUN() GIBT ZRUCK ZOI
+    SOG AU stand = ab OIDA
+    GIB ZRUCK FUNKTIAUN() GIBT ZRUCK ZOI
+        stand += weitn OIDA
+        GIB ZRUCK stand OIDA
+    PASST SCHO OIDA
+PASST SCHO
+
+FUNKTIAUN fia_jedes(zoin LISTN VON ZOI, tua_wos FUNKTIAUN(ZOI))
+    FIA JEDE z IN zoin TUA
+        tua_wos(z) OIDA
+    PASST SCHO
+PASST SCHO
+
+# Zwei Funktionen teilen sich dieselbe Variable.
+FUNKTIAUN konto() GIBT ZRUCK (FUNKTIAUN(ZOI), FUNKTIAUN() GIBT ZRUCK ZOI)
+    SOG AU stand = 0 OIDA
+    SOG AU eizoin = FUNKTIAUN(wia_vü ZOI)
+        stand = stand + wia_vü OIDA
+    PASST SCHO OIDA
+    SOG AU schau = FUNKTIAUN() => stand OIDA
+    GIB ZRUCK (eizoin, schau) OIDA
+PASST SCHO
+
+KLASSE Sammla
+    gsammlt LISTN VON KETTN = []
+
+    FUNKTIAUN sammlt(wörta LISTN VON KETTN) GIBT ZRUCK ZOI
+        SOG AU buchstobn = 0 OIDA
+        SOG AU i = 0 OIDA
+        SOLONG i < LÄNGN(wörta) TUA
+            SOG AU eine_damit = FUNKTIAUN(w KETTN)
+                buchstobn += LÄNGN(w) OIDA
+                HAU EINE(SÖWA.gsammlt, w) OIDA
+            PASST SCHO OIDA
+            eine_damit(wörta[i]) OIDA
+            i += 1 OIDA
+        PASST SCHO
+        GIB ZRUCK buchstobn OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU a = zöhla(0) OIDA
+SOG AU b = zöhla(100, 10) OIDA
+SCHREIB(a(), a(), b(), a(), b()) OIDA
+
+# Summieren, zählen, das Größte merken: alles in Variablen von außen.
+SOG AU summe_olle = 0 OIDA
+SOG AU wia_vü = 0 OIDA
+SOG AU greßte VIELLEICHT ZOI = NIX OIDA
+fia_jedes([3, 9, 4], FUNKTIAUN(z ZOI)
+    summe_olle += z OIDA
+    wia_vü = wia_vü + 1 OIDA
+    WENN z > (greßte ODA HOID z - 1) DAUN
+        greßte = z OIDA
+    PASST SCHO
+PASST SCHO) OIDA
+SCHREIB(summe_olle, wia_vü, greßte ODA HOID -1) OIDA
+
+# Außen ändern sieht die Funktion auch: Es ist dieselbe Variable.
+SOG AU gruaß = "Servas" OIDA
+SOG AU sog = FUNKTIAUN(wem KETTN) GIBT ZRUCK KETTN
+    gruaß = gruaß + "!" OIDA
+    GIB ZRUCK gruaß + " " + wem OIDA
+PASST SCHO OIDA
+SCHREIB(sog("Mitzi")) OIDA
+gruaß = "Griaß di" OIDA
+SCHREIB(sog("Sepp"), gruaß) OIDA
+
+# Strukturen, Listen, Texte als geteilte Variable.
+SOG AU p = Punkt(1, 2) OIDA
+SOG AU namen = ["a"] OIDA
+SOG AU schiab = FUNKTIAUN(dx ZOI)
+    p.x = p.x + dx OIDA
+    p = Punkt(p.x, p.y * 2) OIDA
+    namen = zamm(namen, ["x"]) OIDA
+PASST SCHO OIDA
+schiab(10) OIDA
+schiab(5) OIDA
+SCHREIB(p, namen, LÄNGN(namen)) OIDA
+
+# Zwei Funktionen, eine Variable.
+SOG AU (eizoin, schau) = konto() OIDA
+eizoin(50) OIDA
+eizoin(25) OIDA
+SCHREIB(schau()) OIDA
+
+# Eine Funktion in einer Funktion: Die innere ändert, was der äußeren gehört.
+SOG AU außn = FUNKTIAUN() GIBT ZRUCK ZOI
+    SOG AU drin = 1 OIDA
+    SOG AU doppl = FUNKTIAUN()
+        drin = drin * 2 OIDA
+    PASST SCHO OIDA
+    doppl() OIDA
+    doppl() OIDA
+    GIB ZRUCK drin OIDA
+PASST SCHO OIDA
+SCHREIB(außn()) OIDA
+
+# In einer Methode und in einer Schleife; mit zerlegten Tupeln.
+SOG AU s = Sammla() OIDA
+SCHREIB(s.sammlt(["ans", "zwa", "drei"]), s.gsammlt) OIDA
+SOG AU (links, rechts) = (1, 2) OIDA
+SOG AU tausch = FUNKTIAUN()
+    (links, rechts) = (rechts, links) OIDA
+PASST SCHO OIDA
+tausch() OIDA
+SCHREIB(links, rechts) OIDA
+
+# Wer nur liest, bekommt wie bisher eine Kopie vom Zeitpunkt, an dem die Funktion entsteht.
+SOG AU fest = 1 OIDA
+SOG AU les = FUNKTIAUN() => fest OIDA
+fest = 2 OIDA
+SCHREIB(les(), fest) OIDA

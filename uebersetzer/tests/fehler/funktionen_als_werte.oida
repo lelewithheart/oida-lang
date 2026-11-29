@@ -29,12 +29,12 @@ SCHREIB(f("ans")) OIDA
 SCHREIB(zwamoi(griaß, 3)) OIDA
 SCHREIB(zwamoi(FUNKTIAUN(x KOMMAZOI) => x, 3)) OIDA
 f = griaß OIDA
-SOG AU zöh = FUNKTIAUN() => zahl += 1 OIDA
+FIA runde VON 1 BIS 2 TUA
+    SOG AU zöh = FUNKTIAUN() => runde += 1 OIDA
+PASST SCHO
 SOG AU p = Punkt(1) OIDA
-SOG AU schiab = FUNKTIAUN()
-    p.x = 5 OIDA
-    zahl = 7 OIDA
-PASST SCHO OIDA
+SOG AU schiab = FUNKTIAUN() => p.x OIDA
+SOG AU nix_weida = 0 OIDA
 SOG AU hoib = FUNKTIAUN(x ZOI) GIBT ZRUCK ZOI
     WENN x > 2 DAUN
         GIB ZRUCK x / 2 OIDA
