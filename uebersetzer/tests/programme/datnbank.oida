@@ -1,0 +1,78 @@
+# Die Bibliothek datnbank (SQLite): anlegen, einfügen, fragen, ändern, alles oder nichts,
+# was schiefgehen kann, und eine Datenbank in einer Datei.
+BRAUCH datnbank OIDA
+
+FUNKTIAUN haupt() GIBT ZRUCK NIX ODA FEHLA
+    SOG AU db = PROBIER Datnbank.im_speicha() OIDA
+    SCHREIB("offn:", db.is_offn()) OIDA
+    PROBIER db.fiahr_aus("CREATE TABLE bestn (nam TEXT, punkte INTEGER, schnitt REAL, notiz TEXT)") OIDA
+    SOG AU gändat = PROBIER db.fiahr_aus("INSERT INTO bestn VALUES (?, ?, ?, ?)", [dbwert("Mitzi"), dbwert(17), dbwert(2.5), DbWert.LAAR]) OIDA
+    SCHREIB("gändat:", gändat, "numma:", db.letzte_numma()) OIDA
+    PROBIER db.fiahr_aus("INSERT INTO bestn VALUES (?, ?, ?, ?)", [dbwert("O'Brien; DROP TABLE bestn; --"), dbwert(-3), dbwert(1), dbwert("Grüß di 🏆")]) OIDA
+    PROBIER db.fiahr_aus("INSERT INTO bestn (nam, punkte) VALUES ('Franz', 40); INSERT INTO bestn (nam, punkte) VALUES ('Resi', 25);") OIDA
+    SOG AU wia_vü = PROBIER db.frog_zoi("SELECT COUNT(*) FROM bestn") OIDA
+    SCHREIB("wia vü:", wia_vü) OIDA
+    SOG AU üba = PROBIER db.frog_zoi("SELECT COUNT(*) FROM bestn WHERE punkte > ?", [dbwert(20)]) OIDA
+    SCHREIB("üba 20:", üba) OIDA
+    SOG AU olle = PROBIER db.frog("SELECT nam, punkte, schnitt, notiz FROM bestn ORDER BY punkte DESC") OIDA
+    FIA JEDE z IN olle TUA
+        SCHREIB(z.text("nam"), z.ganze("punkte"), z.komma("schnitt"), z.is_laar("notiz"), z.text("notiz"), z.wert("schnitt")) OIDA
+    PASST SCHO
+    SOG AU zeilna = PROBIER db.frog("SELECT nam AS wer, punkte * 2 AS doppelt FROM bestn WHERE nam = ?", [dbwert("Mitzi")]) OIDA
+    SCHREIB(zeilna[0].spoitn(), zeilna[0].ganze("doppelt"), zeilna[0].text("doppelt")) OIDA
+    gändat = PROBIER db.fiahr_aus("UPDATE bestn SET punkte = punkte + 1 WHERE punkte > ?", [dbwert(20)]) OIDA
+    SCHREIB("gändat:", gändat) OIDA
+
+    # Alles oder nichts
+    PROBIER db.fiahr_aus("BEGIN") OIDA
+    PROBIER db.fiahr_aus("DELETE FROM bestn") OIDA
+    wia_vü = PROBIER db.frog_zoi("SELECT COUNT(*) FROM bestn") OIDA
+    SCHREIB("mittn drin:", wia_vü) OIDA
+    PROBIER db.fiahr_aus("ROLLBACK") OIDA
+    wia_vü = PROBIER db.frog_zoi("SELECT COUNT(*) FROM bestn") OIDA
+    SCHREIB("danoch:", wia_vü) OIDA
+
+    # Was schiefgehen kann
+    PROBIER db.fiahr_aus("INSERT INTO gibts_ned VALUES (1)")
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 1:", f.meldung) OIDA
+    PASST SCHO
+    PROBIER db.fiahr_aus("INSERT INTO bestn VALUES (?, ?, ?, ?)", [dbwert(1)])
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 2:", f.meldung) OIDA
+    PASST SCHO
+    PROBIER db.fiahr_aus("DELETE FROM bestn", [dbwert(1)])
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 3:", f.meldung) OIDA
+    PASST SCHO
+    PROBIER db.frog("SELEKT * FROM bestn")
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 4:", f.meldung) OIDA
+    PASST SCHO
+    db.zua() OIDA
+    db.zua() OIDA
+    PROBIER db.fiahr_aus("DELETE FROM bestn")
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 5:", f.meldung, db.is_offn()) OIDA
+    PASST SCHO
+
+    # In einer Datei: bleibt über das Zumachen hinaus
+    SOG AU pfad = "probe.db" OIDA
+    SOG AU in_datei = PROBIER Datnbank.auf(pfad) OIDA
+    PROBIER in_datei.fiahr_aus("DROP TABLE IF EXISTS merk; CREATE TABLE merk (wos TEXT); INSERT INTO merk VALUES ('bleibt')") OIDA
+    in_datei.zua() OIDA
+    SOG AU nochamoi = PROBIER Datnbank.auf(pfad) OIDA
+    SOG AU gmerkt = PROBIER nochamoi.frog("SELECT wos FROM merk") OIDA
+    SCHREIB(gmerkt[0].text("wos")) OIDA
+    nochamoi.zua() OIDA
+    PROBIER Datnbank.auf("den/ordna/gibts/ned/x.db")
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 6:", f.meldung) OIDA
+    PASST SCHO
+    SCHREIB(LÄNGN(sqlite_fassung()) > 3) OIDA
+PASST SCHO
+
+PROBIER haupt()
+WONNS SCHIEFGEHT f
+    SCHREIB("Des woa nix:", f.meldung) OIDA
+PASST SCHO

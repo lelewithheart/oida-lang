@@ -1,0 +1,20 @@
+offn: WOAHR
+gändat: 1 numma: 1
+wia vü: 4
+üba 20: 2
+Franz 40 0.0 WOAHR  LAAR
+Resi 25 0.0 WOAHR  LAAR
+Mitzi 17 2.5 WOAHR  KOMMA(2.5)
+O'Brien; DROP TABLE bestn; -- -3 1.0 FOISCH Grüß di 🏆 KOMMA(1.0)
+["wer", "doppelt"] 34 34
+gändat: 2
+mittn drin: 0
+danoch: 4
+Fehla 1: no such table: gibts_ned
+Fehla 2: Im SQL san 4 Plätz (?) fia Werte, kumma san oba 1.
+Fehla 3: Im SQL is ka Plotz (?) fia de 1 Werte.
+Fehla 4: near "SELEKT": syntax error
+Fehla 5: De Datnbank is scho zua. FOISCH
+bleibt
+Fehla 6: den/ordna/gibts/ned/x.db: unable to open database file
+WOAHR

@@ -410,7 +410,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.41)
+## Die Sprache (v0.42)
 
 ### Typen
 
@@ -995,7 +995,8 @@ Block keine; was ein Objekt beim Anlegen braucht, sind seine Felder.
 
 **Was zur Klasse gehört: `GMEINSAM` und `FIX`.** Eine `GMEINSAM FUNKTIAUN` gehört zur Klasse
 und nicht zu einem Objekt: Man ruft sie mit dem Namen der Klasse davor auf, und `SÖWA` gibt es
-darin nicht. Das passt für alles, was ein Objekt erst macht. Ein `FIX` in der Klasse ist ein
+darin nicht. Das passt für alles, was ein Objekt erst macht; an die `GHEIMEN` Felder und
+Methoden ihrer Klasse kommt sie wie eine Methode. Ein `FIX` in der Klasse ist ein
 fester Wert, der zu ihr gehört:
 
 ```
@@ -2052,8 +2053,9 @@ Und **`BRAUCH json OIDA`** für [JSON](#json), dessen Aufbau man nicht vorher ke
 [Threads und Kanäle](#nebenbei-mehrere-dinge-gleichzeitig), **`BRAUCH zeit OIDA`** für
 [Datum und Uhrzeit](#datum-und-uhrzeit), **`BRAUCH musta OIDA`** für
 [Muster in Texten](#muster-in-texten-reguläre-ausdrücke), **`BRAUCH speicha OIDA`** für
-Speicher, den [C-Bibliotheken](#c-bibliotheken-aufrufen-von-draussn) brauchen, und
-**`BRAUCH mengen OIDA`** für [Mengen](#verzeichnis).
+Speicher, den [C-Bibliotheken](#c-bibliotheken-aufrufen-von-draussn) brauchen,
+**`BRAUCH mengen OIDA`** für [Mengen](#verzeichnis) und **`BRAUCH datnbank OIDA`** für eine
+[Datenbank](#eine-datenbank-sqlite).
 
 Weil alles im ganzen Programm gilt, kann eine eigene Funktion nicht so heißen wie eine aus einem
 Teil der Bibliothek, den man dazuholt. Eine Variable schon (`SOG AU summe = 0 OIDA` geht).
@@ -2879,6 +2881,93 @@ war eine nicht dran, steht dort ein leerer Text).
 
 Ein Beispiel: [`beispiele/logbuach.oida`](beispiele/logbuach.oida) zerlegt ein Logbuch.
 
+### Eine Datenbank: SQLite
+
+`BRAUCH datnbank OIDA` gibt dem Programm eine ganze Datenbank, in einer einzigen Datei und ohne
+Server: [SQLite](https://www.sqlite.org/). Gefragt wird in SQL.
+
+```
+BRAUCH datnbank OIDA
+
+FUNKTIAUN haupt() GIBT ZRUCK NIX ODA FEHLA
+    SOG AU db = PROBIER Datnbank.auf("spü.db") OIDA          # gibt es die Datei nicht, wird sie angelegt
+    PROBIER db.fiahr_aus("CREATE TABLE IF NOT EXISTS bestn (nam TEXT, punkte INTEGER)") OIDA
+    PROBIER db.fiahr_aus("INSERT INTO bestn VALUES (?, ?)", [dbwert("Mitzi"), dbwert(17)]) OIDA
+
+    SOG AU beste = PROBIER db.frog("SELECT nam, punkte FROM bestn WHERE punkte > ? ORDER BY punkte DESC", [dbwert(10)]) OIDA
+    FIA JEDE zeiln IN beste TUA
+        SCHREIB(zeiln.text("nam"), zeiln.ganze("punkte")) OIDA       # Mitzi 17
+    PASST SCHO
+    db.zua() OIDA
+PASST SCHO
+
+PROBIER haupt()
+WONNS SCHIEFGEHT f
+    SCHREIB("Des woa nix:", f.meldung) OIDA
+PASST SCHO
+```
+
+**Werte gehören nicht in den Text vom SQL.** Für jeden Wert steht im SQL ein `?`, und die Werte
+kommen als Liste dahinter, der Reihe nach. So kann ein Name wie `O'Brien` oder
+`x'; DROP TABLE bestn; --` nichts anstellen: Er ist für die Datenbank immer nur ein Text.
+`dbwert(...)` macht aus einer `ZOI`, einer `KOMMAZOI`, einer `KETTN` oder einem `JONA` (wird 1
+oder 0) einen Wert für die Datenbank; "nichts" (in SQL: `NULL`) ist `DbWert.LAAR`. Stimmt die Zahl
+der Werte nicht mit der Zahl der `?` überein, ist das ein `FEHLA`.
+
+| Die Datenbank | |
+|---|---|
+| `Datnbank.auf(pfad)` | macht die Datenbank in dieser Datei auf (oder legt sie an); `Datnbank ODA FEHLA` |
+| `Datnbank.im_speicha()` | eine Datenbank nur im Speicher: mit `zua()` ist sie weg |
+| `db.fiahr_aus(sql, werte)` | führt SQL aus, das nichts zurückgibt (`CREATE`, `INSERT`, `UPDATE`, `DELETE` ...), auch mehrere Anweisungen mit `;` dazwischen; gibt zurück, wie viele Zeilen die letzte geändert hat |
+| `db.frog(sql, werte)` | stellt eine Frage (`SELECT`) und gibt die Zeilen der Antwort als Liste zurück |
+| `db.frog_zoi(sql, werte)` | für Fragen mit genau einer Zahl als Antwort: `SELECT COUNT(*) FROM bestn` |
+| `db.letzte_numma()` | die Nummer (`rowid`) der Zeile, die zuletzt mit `INSERT` dazugekommen ist |
+| `db.is_offn()`, `db.zua()` | ist sie offen; zumachen (ein zweites Mal schadet nicht) |
+| `sqlite_fassung()` | welche Fassung von SQLite da ist, zum Beispiel `"3.46.1"` |
+
+Die Liste der Werte kann man weglassen, wenn im SQL kein `?` steht. Was schiefgeht (ein Fehler im
+SQL, eine Tabelle, die es nicht gibt, eine Datei, die sich nicht anlegen lässt), kommt als
+[`FEHLA`](#fehler-fehla-und-probier) zurück, mit der Meldung von SQLite.
+
+| Eine Zeile der Antwort (`DbZeiln`) | |
+|---|---|
+| `zeiln.text("nam")` | der Text in der Spalte; eine Zahl kommt als Text, bei `NULL` kommt `""` |
+| `zeiln.ganze("punkte")` | die ganze Zahl; bei `NULL` kommt 0 |
+| `zeiln.komma("schnitt")` | die Kommazahl (auch, wenn dort eine ganze Zahl steht); bei `NULL` kommt 0.0 |
+| `zeiln.is_laar("notiz")` | steht in der Spalte nichts (`NULL`)? |
+| `zeiln.wert("nam")` | der Wert, wie er dasteht: ein `DbWert` (`LAAR`, `GANZ(zoi)`, `KOMMA(zoi)` oder `TEXT(inhalt)`) für [`JE NOCHDEM`](#nach-fällen-je-nochdem) |
+| `zeiln.spoitn()` | die Namen der Spalten |
+
+Die Spalte heißt so wie im SQL; mit `AS` gibt man ihr einen Namen (`SELECT COUNT(*) AS wia_vü`).
+Eine Spalte, die es nicht gibt, oder `ganze()` bei einer Spalte, in der ein Text steht, ist ein
+Fehler im Programm: Es hört mit einer Meldung auf (`De Spoitn 'punkt' gibt's in dera Zeiln ned.
+Es gibt: nam, punkte.`).
+
+**Alles oder nichts.** Mehrere Änderungen, die zusammengehören, kommen zwischen `BEGIN` und
+`COMMIT`; mit `ROLLBACK` ist alles seit `BEGIN` wieder weg. Viele `INSERT` hintereinander sind so
+auch viel schneller.
+
+```
+PROBIER db.fiahr_aus("BEGIN") OIDA
+PROBIER db.fiahr_aus("UPDATE konto SET staund = staund - ? WHERE wer = ?", [dbwert(50), dbwert("Franz")]) OIDA
+PROBIER db.fiahr_aus("UPDATE konto SET staund = staund + ? WHERE wer = ?", [dbwert(50), dbwert("Resi")]) OIDA
+PROBIER db.fiahr_aus("COMMIT") OIDA
+```
+
+Was man wissen muss:
+
+- SQLite muss auf dem Rechner sein. Unter Windows 10 und 11 ist es das immer (`winsqlite3.dll`
+  gehört zu Windows), unter Linux fast immer (sonst `sudo apt install libsqlite3-0`). Ein eigenes
+  Paket zum Übersetzen braucht man nicht.
+- Diese Bibliothek ist ganz in OIDA geschrieben ([`bibliothek/datnbank.oida`](bibliothek/datnbank.oida)):
+  Sie ruft die Funktionen von SQLite über [`VON DRAUSSN`](#c-bibliotheken-aufrufen-von-draussn)
+  auf. Für eine andere C-Bibliothek kann man es genauso machen.
+- Ein Text mit einem 0-Byte darin endet für die Datenbank dort. Für rohe Bytes (`BLOB`) gibt es
+  noch nichts Eigenes; was in so einer Spalte steht, kommt als Text, soweit es einer ist.
+- Eine `Datnbank` gehört dem Thread, der sie aufgemacht hat.
+
+Ein Beispiel: [`beispiele/kassabuach.oida`](beispiele/kassabuach.oida).
+
 ### Ein Fenster: zeichnen, Tasten und Maus
 
 Mit `BRAUCH fensta OIDA` bekommt das Programm ein eigenes Fenster. Gezeichnet wird mit Direct2D,
@@ -3483,6 +3572,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Tasten heißen nach dem, was auf ihnen steht, nicht nach ihrem Platz: Auf einer französischen
   Tastatur liegt `"W"` woanders.
 - Musik aus Dateien geht nur als MP3 (kein WAV, kein OGG).
+- Datenbank: nur SQLite. Die Zeilen einer Antwort kommen alle auf einmal (nicht Stück für Stück),
+  für rohe Bytes (`BLOB`) gibt es keinen eigenen Wert, und eine Anweisung lässt sich nicht
+  vorbereiten und mehrmals verwenden.
 - Texte in Dateien müssen UTF-8 sein.
 - Bei der Zeit gibt es nur die Zeitzone des Rechners und die Weltzeit; bei Mustern keine Rückverweise,
   keine Vor- und Rückschau und keine Klammern mit Namen.
@@ -3575,7 +3667,27 @@ größeres Programm neben RogueWave.
 | 35 | [Vorlagen](#vorlagen-von-t): eingebaute Bedingungen (`VON T IS A Rechnzoi`, `Vagleichboa`, `Schlissl`) und Klassen mit `VON`, die eine Schnittstelle können (`KLASSE Stapl VON T KAUN Zöhboa`) | fertig |
 | 36 | Werkzeuge: [`oida format`](#ordnung-und-beschreibung-oida-format-und-oida-doku) bringt Dateien in Form (auch aus VS Code), `oida doku` macht aus den Kommentaren eine Beschreibung | fertig |
 | 37 | [Fenster und Ton unter Linux](#windows-und-linux): Cairo und X11, Töne über ALSA; MP3-Musik dort noch nicht | fertig |
-| 38 | Eine Datenbank (SQLite) als erste Bibliothek, die über Schritt 29 angebunden ist | offen |
+| 38 | [Eine Datenbank](#eine-datenbank-sqlite): `BRAUCH datnbank` (SQLite), ganz in OIDA geschrieben und über Schritt 29 angebunden; Werte kommen über `?` ins SQL, nie in den Text | fertig |
+| 39 | `JE NOCHDEM` auch für Klassen und Schnittstellen, und verschachtelt | offen |
+| 40 | Mehr Zahlentypen: ein Byte und Zahlen mit 32 Bit als eigene Typen | offen |
+| 41 | Kreise im Speicher von selbst erkennen und freigeben | offen |
+| 42 | Objekte zwischen Threads teilen, mit Sperre | offen |
+| 43 | Reste vom Überladen: Methoden, Vorlagen, eigenes `==` | offen |
+| 44 | Musik unter Linux: WAV auf beiden Systemen, MP3 mit eigenem Entpacker | offen |
+| 45 | Im Fenster: getippter Text als Eingabe, Vollbild | offen |
+| 46 | Eine Bedienoberfläche mit Knöpfen, Textfeldern und Listen | offen |
+| 47 | Ein HTTP-Server als Bibliothek | offen |
+| 48 | HTTPS-Server und WebSockets | offen |
+| 49 | Datenbank: Zeilen Stück für Stück, rohe Bytes, eine Zeile direkt in eine `STRUKTUR` | offen |
+| 50 | Schnelleres Übersetzen großer Programme | offen |
+| 51 | Editor-Hilfe außerhalb von VS Code (Language Server) | offen |
+| 52 | Pakete mit Versionsnummern und einem Verzeichnis zum Suchen | offen |
+| 53 | Den Compiler mit zufälligen Programmen beschießen | offen |
+| 54 | Ein zweites größeres Programm neben RogueWave, und beheben, was dabei nervt | offen |
+| 55 | Eine Einführung zum Lernen | offen |
+| 56 | Noch einmal messen und mit C# vergleichen | offen |
+| 57 | Englische Wörter: Dateien mit `.eoida` | offen |
+| 58 | macOS (gebaut ohne Mac; gilt als ungeprüft, bis es jemand auf einem Mac getestet hat) | offen |
 
 Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen
 zur Definition, Umbenennen und der Debugger sind die Schritte 19 und 20.
@@ -3583,8 +3695,6 @@ zur Definition, Umbenennen und der Debugger sind die Schritte 19 und 20.
 Später, ohne festen Platz: der `oidasql`-Block (9), der Rest des Spiels (8c), Programme mit
 Threads im Leistungsvergleich (26).
 
-Was danach noch fehlt, damit auch andere OIDA ernsthaft verwenden könnten, ist mehr als das
-bisher Geplante, geschätzt noch einmal 15 bis 20 Schritte: macOS und ARM, Editor-Hilfe
-außerhalb von VS Code, ein Paketverzeichnis mit Versionsnummern, Kreise im Speicher von selbst
-erkennen, Objekte zwischen Threads teilen, eine Bedienoberfläche mit Knöpfen und Textfeldern,
-ein HTTPS-Server, viel mehr Tests und eine Einführung zum Lernen.
+Die Schritte 29 bis 38 waren die erste Stufe: gut genug für eigene Programme. Die Schritte 39
+bis 58 sind die zweite: was noch fehlt, damit auch andere OIDA ernsthaft verwenden könnten.
+ARM unter Linux ist nicht dabei (dafür fehlt ein Rechner zum Ausprobieren).

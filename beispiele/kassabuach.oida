@@ -1,0 +1,48 @@
+# A Kassabuach in ana Datnbank: BRAUCH datnbank OIDA (SQLite).
+#
+# Die Datenbank liegt in der Datei kassabuach.db neben dem Programm, das sie aufmacht. Werte
+# kommen nie in den Text vom SQL, sondern als Liste dahinter (für jedes ? einer).
+BRAUCH datnbank OIDA
+
+FUNKTIAUN haupt() GIBT ZRUCK NIX ODA FEHLA
+    SOG AU db = PROBIER Datnbank.auf("kassabuach.db") OIDA
+
+    # Damit das Beispiel jedes Mal gleich ausgeht, fängt es von vorn an.
+    PROBIER db.fiahr_aus("DROP TABLE IF EXISTS buchung") OIDA
+    PROBIER db.fiahr_aus("CREATE TABLE buchung (numma INTEGER PRIMARY KEY, wos TEXT NOT NULL, göd REAL NOT NULL, notiz TEXT)") OIDA
+
+    # Mehrere Zeilen auf einmal: Entweder kommen alle hinein oder keine.
+    SOG AU buchungen = [("Taschngöd", 50.0), ("Kino", -12.5), ("Leberkassemmal", -4.5), ("Nochhüf gebn", 30.0)] OIDA
+    PROBIER db.fiahr_aus("BEGIN") OIDA
+    FIA JEDE (wos, göd) IN buchungen TUA
+        PROBIER db.fiahr_aus("INSERT INTO buchung (wos, göd) VALUES (?, ?)", [dbwert(wos), dbwert(göd)]) OIDA
+    PASST SCHO
+    PROBIER db.fiahr_aus("COMMIT") OIDA
+    PROBIER db.fiahr_aus("UPDATE buchung SET notiz = ? WHERE wos = ?", [dbwert("mit da Resi"), dbwert("Kino")]) OIDA
+    SCHREIB("Letzte Numma:", db.letzte_numma()) OIDA
+
+    SCHREIB("Ausgobn:") OIDA
+    SOG AU ausgobn = PROBIER db.frog("SELECT wos, göd, notiz FROM buchung WHERE göd < ? ORDER BY göd", [dbwert(0)]) OIDA
+    FIA JEDE zeiln IN ausgobn TUA
+        SOG AU dazua = "" OIDA
+        WENN NED zeiln.is_laar("notiz") DAUN
+            dazua = " (" + zeiln.text("notiz") + ")" OIDA
+        PASST SCHO
+        SCHREIB("  " + zeiln.text("wos") + ": " + KETTN(zeiln.komma("göd")) + dazua) OIDA
+    PASST SCHO
+
+    SOG AU summe = PROBIER db.frog("SELECT COUNT(*) AS wia_vü, SUM(göd) AS staund FROM buchung") OIDA
+    SCHREIB("Buchungen:", summe[0].ganze("wia_vü"), "Staund:", summe[0].komma("staund")) OIDA
+
+    # Was SQLite nicht versteht, kommt als FEHLA zurück.
+    PROBIER db.fiahr_aus("INSERT INTO buachung (wos, göd) VALUES ('Eis', -2)")
+    WONNS SCHIEFGEHT f
+        SCHREIB("Des geht ned:", f.meldung) OIDA
+    PASST SCHO
+    db.zua() OIDA
+PASST SCHO
+
+PROBIER haupt()
+WONNS SCHIEFGEHT f
+    SCHREIB("Des woa nix:", f.meldung) OIDA
+PASST SCHO

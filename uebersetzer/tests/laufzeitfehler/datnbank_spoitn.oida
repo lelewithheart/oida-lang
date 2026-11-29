@@ -1,0 +1,15 @@
+# Eine Spalte, die es im Ergebnis nicht gibt: Das ist ein Fehler im Programm, es hört auf.
+BRAUCH datnbank OIDA
+
+FUNKTIAUN haupt() GIBT ZRUCK NIX ODA FEHLA
+    SOG AU db = PROBIER Datnbank.im_speicha() OIDA
+    SOG AU zeilna = PROBIER db.frog("SELECT 'Mitzi' AS nam, 17 AS punkte") OIDA
+    SCHREIB(zeilna[0].text("nam")) OIDA
+    SCHREIB(zeilna[0].ganze("punkt")) OIDA
+    SCHREIB("des kummt nimma") OIDA
+PASST SCHO
+
+PROBIER haupt()
+WONNS SCHIEFGEHT f
+    SCHREIB("Des woa nix:", f.meldung) OIDA
+PASST SCHO

@@ -2445,7 +2445,7 @@ impl Pruefer<'_> {
             return None;
         };
         let methode = &klasse.methoden[stelle];
-        if methode.gheim && self.methoden_klasse != Some(methode.klasse) {
+        if methode.gheim && !self.darf_geheimes(methode.klasse) {
             let meldung = format!(
                 "De Methode '{name}' is {}: De kennan nur de Methodn von '{}' söwa aufruafn.",
                 self.wort(Schluessel::Private),
@@ -2797,6 +2797,17 @@ impl Pruefer<'_> {
 
     fn funktion(&mut self, f: &mut Funktion) {
         self.bis_geteilt_feststeht(f, |p, f| p.funktion_einmal(f));
+    }
+
+    /// Darf die Stelle, die gerade geprüft wird, an das GHEIME dieser Klasse? Ihre Methoden dürfen
+    /// es, und die Funktionen, die mit GMEINSAM in ihr stehen (sie heißen `Klasse.name`).
+    fn darf_geheimes(&self, klasse: u32) -> bool {
+        if self.methoden_klasse == Some(klasse) {
+            return true;
+        }
+        let name = self.typen.klassen[klasse as usize].name.as_str();
+        self.methoden_klasse.is_none()
+            && self.funktion.as_ref().is_some_and(|(funktion, _)| funktion.strip_prefix(name).is_some_and(|rest| rest.starts_with('.')))
     }
 
     fn funktion_einmal(&mut self, f: &mut Funktion) {
@@ -3997,7 +4008,7 @@ impl Pruefer<'_> {
                         Some(stelle) => {
                             *nummer = stelle;
                             let feld = &klasse.felder[stelle];
-                            if feld.gheim && self.methoden_klasse != Some(feld.klasse) {
+                            if feld.gheim && !self.darf_geheimes(feld.klasse) {
                                 let meldung = format!(
                                     "Des Föd '{name}' is {}: Do kumman nur de Methodn von '{}' söwa dazua.",
                                     self.wort(Schluessel::Private),
@@ -7265,6 +7276,24 @@ mod tests {
         // In einer Funktion der Klasse gibt es kein Objekt; aus dem Block kommt nichts zurück.
         assert_eq!(fehler("KLASSE K\n n ZOI\n GMEINSAM FUNKTIAUN f() GIBT ZRUCK ZOI\n  GIB ZRUCK SÖWA.n OIDA\n PASST SCHO\nPASST SCHO").meldung, "SÖWA gibt's nur in ana Methode.");
         assert!(fehler("KLASSE K\n BEIM BAUN\n  GIB ZRUCK 5 OIDA\n PASST SCHO\nPASST SCHO").meldung.starts_with("In BEIM BAUN gibt's nix zum Zruckgebn"));
+    }
+
+    #[test]
+    fn gemeinsame_funktion_darf_an_geheimes() {
+        const KONTO: &str = "KLASSE Konto\n GHEIM stand ZOI = 0\n GHEIM FUNKTIAUN doppelt() GIBT ZRUCK ZOI\n  GIB ZRUCK SÖWA.stand * 2 OIDA\n PASST SCHO\n \
+             GMEINSAM FUNKTIAUN neich_mit(wia_vü ZOI) GIBT ZRUCK Konto\n  SOG AU k = Konto() OIDA\n  k.stand = wia_vü OIDA\n  k.stand = k.doppelt() OIDA\n  GIB ZRUCK k OIDA\n PASST SCHO\nPASST SCHO\n";
+        ok(&format!("{KONTO}SOG AU k = Konto.neich_mit(5) OIDA"));
+        // Von außen bleibt es zu, auch für die gemeinsame Funktion einer anderen Klasse.
+        for quelle in [
+            "SOG AU k = Konto.neich_mit(5) OIDA\nk.stand = 1 OIDA",
+            "KLASSE Dieb\n GMEINSAM FUNKTIAUN nimm(k Konto) GIBT ZRUCK ZOI\n  GIB ZRUCK k.stand OIDA\n PASST SCHO\nPASST SCHO",
+            "FUNKTIAUN nimm(k Konto) GIBT ZRUCK ZOI\n  GIB ZRUCK k.stand OIDA\nPASST SCHO",
+        ] {
+            let meldung = fehler(&format!("{KONTO}{quelle}")).meldung;
+            assert_eq!(meldung, "Des Föd 'stand' is GHEIM: Do kumman nur de Methodn von 'Konto' söwa dazua.", "{quelle}");
+        }
+        let meldung = fehler(&format!("{KONTO}SOG AU d = Konto.neich_mit(5).doppelt() OIDA")).meldung;
+        assert_eq!(meldung, "De Methode 'doppelt' is GHEIM: De kennan nur de Methodn von 'Konto' söwa aufruafn.");
     }
 
     #[test]

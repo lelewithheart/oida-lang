@@ -1,0 +1,14 @@
+# Eine Zahl lesen, wo ein Text steht: Auch das ist ein Fehler im Programm.
+BRAUCH datnbank OIDA
+
+FUNKTIAUN haupt() GIBT ZRUCK NIX ODA FEHLA
+    SOG AU db = PROBIER Datnbank.im_speicha() OIDA
+    SOG AU zeilna = PROBIER db.frog("SELECT 'Mitzi' AS nam, 2.5 AS schnitt") OIDA
+    SCHREIB(zeilna[0].komma("schnitt")) OIDA
+    SCHREIB(zeilna[0].ganze("nam")) OIDA
+PASST SCHO
+
+PROBIER haupt()
+WONNS SCHIEFGEHT f
+    SCHREIB("Des woa nix:", f.meldung) OIDA
+PASST SCHO
