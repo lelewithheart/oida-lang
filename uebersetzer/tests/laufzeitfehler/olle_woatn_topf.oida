@@ -1,0 +1,19 @@
+# Ein Thread hat den Topf und wartet auf einen Kanal, in den niemand etwas schickt;
+# das Hauptprogramm wartet auf den Topf. Jetzt warten alle.
+BRAUCH nebnbei OIDA
+
+FUNKTIAUN meld_und_woat(bereit Kanal VON ZOI, kanal Kanal VON ZOI) GIBT ZRUCK ZOI
+    schick_eine(bereit, 1) OIDA
+    GIB ZRUCK hol_aussa(kanal) OIDA
+PASST SCHO
+
+FUNKTIAUN hoit(topf Topf VON ZOI, bereit Kanal VON ZOI, kanal Kanal VON ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK rühr_um(topf, FUNKTIAUN(a ZOI) => a + meld_und_woat(bereit, kanal)) OIDA
+PASST SCHO
+
+SOG AU topf = neicha_topf(1) OIDA
+SOG AU bereit = neicha_kanal VON ZOI() OIDA
+SOG AU kanal = neicha_kanal VON ZOI() OIDA
+SOG AU aufgab = NEBNBEI hoit(topf, bereit, kanal) OIDA
+SCHREIB("da aundare hot den Topf:", hol_aussa(bereit)) OIDA
+SCHREIB(schau_eine(topf)) OIDA

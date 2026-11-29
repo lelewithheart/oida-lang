@@ -1,0 +1,7 @@
+# rühr_um mit demselben Topf in rühr_um: Der Topf würde auf sich selbst warten.
+BRAUCH nebnbei OIDA
+
+SOG AU topf = neicha_topf(1) OIDA
+SCHREIB("davua") OIDA
+rühr_um(topf, FUNKTIAUN(a ZOI) => rühr_um(topf, FUNKTIAUN(b ZOI) => b + 1)) OIDA
+SCHREIB("des kummt nimma") OIDA

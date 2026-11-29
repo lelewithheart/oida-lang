@@ -89,3 +89,48 @@ FUNKTIAUN is_zua VON T(kanal Kanal VON T) GIBT ZRUCK JONA VON DRAUSSN "oida_kana
 
 # Wie viele Werte im Kanal liegen und noch nicht geholt sind.
 FUNKTIAUN wia_vü_drin VON T(kanal Kanal VON T) GIBT ZRUCK ZOI VON DRAUSSN "oida_kanal_anzahl" OIDA
+
+# ------------------------------------------------------------------ Töpfe
+
+# Ein Topf: ein Wert vom Typ `T`, an den alle Threads kommen. Den Topf selbst kann man
+# kopieren, mitgeben und verschicken wie einen Kanal: Es bleibt derselbe Topf.
+#
+#     SOG AU zöhla = neicha_topf(0) OIDA
+#     rühr_um(zöhla, FUNKTIAUN(staund ZOI) => staund + 1) OIDA    # in einem Zug: lesen, ändern, zurück
+#     SCHREIB(schau_eine(zöhla)) OIDA                              # 1
+#
+# Die Regel von oben gilt weiter: Zwei Threads teilen sich nie einen Wert. Wer hineinschaut,
+# bekommt eine Kopie; was man hineinlegt, wird kopiert. Hinein geht darum, was sich kopieren lässt
+# (siehe oben), also keine Objekte einer KLASSE.
+STRUKTUR Topf VON T
+    numma ZOI
+PASST SCHO
+
+# Ein neuer Topf, in dem eine Kopie des Werts liegt.
+FUNKTIAUN neicha_topf VON T(wert T) GIBT ZRUCK Topf VON T VON DRAUSSN "oida_topf_neu" OIDA
+
+# Eine Kopie von dem, was im Topf liegt. Ändert gerade ein anderer Thread mit rühr_um, wartet
+# es, bis der fertig ist.
+FUNKTIAUN schau_eine VON T(topf Topf VON T) GIBT ZRUCK T VON DRAUSSN "oida_topf_schauen" OIDA
+
+GHEIM FUNKTIAUN topf_roh_nimm VON T(topf Topf VON T) GIBT ZRUCK T VON DRAUSSN "oida_topf_nehmen" OIDA
+GHEIM FUNKTIAUN topf_roh_leg VON T(topf Topf VON T, wert T) VON DRAUSSN "oida_topf_legen" OIDA
+
+# Ändert, was im Topf liegt, in einem Zug: `wia` bekommt den Wert und gibt den neuen zurück.
+# Solange `wia` läuft, hat dieser Thread den Topf für sich allein; jeder andere, der
+# hineinschauen oder ändern will, wartet. So geht nichts verloren, wenn mehrere zugleich
+# ändern. Zurück kommt der neue Wert.
+#
+# `wia` soll kurz sein: nicht auf einen Kanal oder eine Aufgabe warten und nicht denselben
+# Topf noch einmal anfassen.
+FUNKTIAUN rühr_um VON T(topf Topf VON T, wia FUNKTIAUN(T) GIBT ZRUCK T) GIBT ZRUCK T
+    SOG AU neich = wia(topf_roh_nimm(topf)) OIDA
+    topf_roh_leg(topf, neich) OIDA
+    GIB ZRUCK neich OIDA
+PASST SCHO
+
+# Legt einen neuen Wert hinein (eine Kopie); was vorher drin war, ist weg.
+FUNKTIAUN leg_eine VON T(topf Topf VON T, wert T)
+    SOG AU vuaher = topf_roh_nimm(topf) OIDA
+    topf_roh_leg(topf, wert) OIDA
+PASST SCHO

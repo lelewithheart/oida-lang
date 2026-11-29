@@ -1119,7 +1119,8 @@ pub extern "C" fn oida_start() {
 /// Wird am Ende von jedem Programm aufgerufen.
 #[unsafe(no_mangle)]
 pub extern "C" fn oida_ende() {
-    // Was jetzt noch im Kreis aufeinander zeigt, braucht niemand mehr.
+    // Was noch in einem Topf liegt und was jetzt noch im Kreis aufeinander zeigt, braucht niemand mehr.
+    nebnbei::toepfe_leeren();
     kreis::sammeln();
     leeren();
     // Dateien, die noch zum Schreiben offen sind, bekommen ihren Rest.

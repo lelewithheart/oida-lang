@@ -410,7 +410,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.45)
+## Die Sprache (v0.46)
 
 ### Typen
 
@@ -2802,8 +2802,9 @@ PASST SCHO
 | `kerne()` | wie viele Dinge der Rechner wirklich gleichzeitig tun kann |
 | `schlof(millisekundn)` | der Thread tut so lange nichts |
 
-- **Wenn alle warten**, geht nie mehr etwas weiter: Jeder Thread wartet auf einen Kanal oder
-  auf eine Aufgabe, und keiner ist mehr da, der etwas schicken oder fertig werden könnte. In
+- **Wenn alle warten**, geht nie mehr etwas weiter: Jeder Thread wartet auf einen Kanal, einen
+  [Topf](#ein-topf-ein-wert-für-alle-threads) oder eine Aufgabe, und keiner ist mehr da, der
+  etwas schicken, zurücklegen oder fertig werden könnte. In
   anderen Sprachen hängt das Programm dann für immer. OIDA merkt es und hört auf:
   `Heast! Jetzt woatn olle, und kana tuat mehr wos: ...`
 - In einen Kanal, der zu ist, kann man nichts mehr schicken; `hol_aussa` aus einem Kanal, der
@@ -2811,6 +2812,54 @@ PASST SCHO
 - Mit `BRAUCH nebnbei OIS n` heißt alles `n.name`: `n.Kanal VON ZOI`, `n.neicha_kanal VON ZOI()`.
 - Bei einer Funktion mit `VON` kann der Typ jetzt überall dabeistehen, wo er sich nicht ablesen
   lässt: `neicha_kanal VON ZOI()`.
+
+#### Ein Topf: ein Wert für alle Threads
+
+Manchmal sollen mehrere Threads am selben Stand arbeiten: ein Zähler, eine Bestenliste, die
+Einstellungen. Dafür gibt es den Topf. In ihm liegt ein Wert, und jeder Thread, der den Topf
+hat, kommt dazu.
+
+```
+BRAUCH nebnbei OIDA
+
+FUNKTIAUN zöh(topf Topf VON ZOI, wia_oft ZOI) GIBT ZRUCK ZOI
+    FIA i VON 1 BIS wia_oft TUA
+        rühr_um(topf, FUNKTIAUN(staund ZOI) => staund + 1) OIDA     # in einem Zug: lesen, ändern, zurück
+    PASST SCHO
+    GIB ZRUCK wia_oft OIDA
+PASST SCHO
+
+SOG AU zöhla = neicha_topf(0) OIDA
+SOG AU a = NEBNBEI zöh(zöhla, 5000) OIDA
+SOG AU b = NEBNBEI zöh(zöhla, 5000) OIDA
+SOG AU gsamt = WOAT AUF a + WOAT AUF b OIDA
+SCHREIB(schau_eine(zöhla)) OIDA             # 10000: keine Runde ist verloren gegangen
+```
+
+| Funktion | Was sie tut |
+|---|---|
+| `neicha_topf(wert)` | ein neuer Topf, in dem eine Kopie des Werts liegt |
+| `schau_eine(topf)` | eine Kopie von dem, was drin liegt |
+| `leg_eine(topf, wert)` | legt etwas Neues hinein; was vorher drin war, ist weg |
+| `rühr_um(topf, wia)` | ändert in einem Zug: `wia` bekommt den Wert und gibt den neuen zurück (der kommt auch heraus) |
+
+- **Die eine Regel gilt weiter:** Zwei Threads teilen sich nie einen Wert. Wer hineinschaut,
+  bekommt eine Kopie; ändert er die, ändert er den Topf nicht. Was man hineinlegt, wird kopiert.
+- **`rühr_um` ist der Grund, warum es den Topf gibt:** Solange `wia` läuft, hat dieser Thread den
+  Topf für sich allein. Jeder andere, der hineinschauen oder ändern will, wartet. Zwischen
+  "nachschauen" und "ändern" kann darum kein anderer dazwischenkommen, anders als bei
+  `leg_eine(topf, schau_eine(topf) + 1)`: Da ginge verloren, was ein anderer inzwischen
+  hineingelegt hat.
+- `wia` soll kurz sein und den Topf in Ruhe lassen: `rühr_um` oder `schau_eine` mit demselben
+  Topf darin ist ein Fehler im Programm, das mit einer Meldung aufhört. Wartet `wia` auf einen
+  Kanal, und alle anderen warten auf den Topf, greift ["Wenn alle warten"](#kanäle-threads-reden-miteinander).
+- Den Topf selbst kann man kopieren, mitgeben und verschicken wie einen Kanal: Es bleibt
+  derselbe Topf.
+- Hinein geht, was sich kopieren lässt (dasselbe wie bei Kanälen), also keine Objekte einer
+  `KLASSE`. Für einen gemeinsamen Stand schreibt man eine `STRUKTUR`.
+- Jedes Hineinschauen und Ändern kopiert den ganzen Wert. Für einen Zähler oder einen kleinen
+  Stand ist das nichts; eine Liste mit einer Million Einträgen gehört nicht in einen Topf, an dem
+  tausendmal in der Sekunde gerührt wird.
 
 #### Ein Server für viele zugleich
 
@@ -3606,7 +3655,7 @@ laufzeit/              Laufzeitbibliothek (Rust), wird in jedes Programm gelinkt
   src/programm.rs        Argumente, Umgebung, aufhören, andere Programme starten
   src/json.rs            JSON lesen und schreiben, nach der Beschreibung des Typs vom Compiler
   src/netz.rs            TCP; HTTP und HTTPS (Windows: WinHTTP, Linux: selbst, mit OpenSSL)
-  src/nebnbei.rs         Threads, Kanäle und die Kopie, die von einem Thread zum anderen geht
+  src/nebnbei.rs         Threads, Kanäle, Töpfe und die Kopie, die von einem Thread zum anderen geht
   src/zeit.rs            Datum und Uhrzeit: Kalender rechnen, Zeitzone des Rechners, Muster, Stoppuhr
   src/muster.rs          reguläre Ausdrücke: Muster übersetzen und in linearer Zeit suchen
   src/tabelle.rs         die offenen Dateien und Verbindungen, für alle Threads zusammen
@@ -3806,7 +3855,7 @@ größeres Programm neben RogueWave.
 | 39 | [`JE NOCHDEM` mit Mustern](#nach-fällen-je-nochdem): Klassen und Schnittstellen (`BEI Dackl OIS d`), Tupel (`BEI (0, _)`), feste Werte und Muster ineinander (`BEI Auftrog.ZEICHN(Form.KREIS(r), (0, 0))`) | fertig |
 | 40 | [Kleine Zahlentypen](#typen) zum Speichern: `BYTE`, `ZOI32`, `KOMMAZOI32`. Gerechnet wird mit `ZOI` und `KOMMAZOI`; hinein geht es nur mit Absicht (`BYTE(x)`), und was nicht passt, bricht ab | fertig |
 | 41 | [Kreise im Speicher](#klassen): Objekte und Listen, die nur noch aufeinander zeigen, findet OIDA selbst und gibt sie frei. Programme ohne solche Typen merken davon nichts | fertig |
-| 42 | Objekte zwischen Threads teilen, mit Sperre | offen |
+| 42 | [Ein Topf](#ein-topf-ein-wert-für-alle-threads): ein Wert, an den alle Threads kommen, mit `rühr_um` zum Ändern in einem Zug. Objekte einer `KLASSE` bleiben bei ihrem Thread | fertig |
 | 43 | Reste vom Überladen: Methoden, Vorlagen, eigenes `==` | offen |
 | 44 | Musik unter Linux: WAV auf beiden Systemen, MP3 mit eigenem Entpacker | offen |
 | 45 | Im Fenster: getippter Text als Eingabe, Vollbild | offen |

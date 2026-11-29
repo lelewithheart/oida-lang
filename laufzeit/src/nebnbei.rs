@@ -179,7 +179,7 @@ static SCHLAFEND: AtomicI64 = AtomicI64::new(0);
 
 fn alle_warten() -> ! {
     abbruch_ohne_zeile(
-        "Jetzt woatn olle, und kana tuat mehr wos: Jeda Thread woat auf an Kanal oda auf a Aufgab, und es is kana mehr do, der wos schickn oda fertig wern kunnt.",
+        "Jetzt woatn olle, und kana tuat mehr wos: Jeda Thread woat auf an Kanal, an Topf oda a Aufgab, und es is kana mehr do, der wos schickn, zrucklegn oda fertig wern kunnt.",
     );
 }
 
@@ -579,6 +579,215 @@ pub extern "C" fn oida_nebnbei_kerne() -> i64 {
 pub extern "C" fn oida_nebnbei_schlafen(millisekunden: i64) {
     super::zeilen_leeren();
     std::thread::sleep(Duration::from_millis(millisekunden.clamp(0, 1_000_000_000) as u64));
+}
+
+// ----------------------------------------------------------------- Töpfe
+
+/// Lässt los, was ein Wert dieses Typs festhält: das Gegenstück zu [`kopiere`]. Für Werte, die
+/// keinem Thread gehören (der Inhalt eines Topfs am Ende des Programms).
+///
+/// # Safety
+/// `wert` muss auf einen Wert des Typs zeigen, den `typ` beschreibt.
+pub(crate) unsafe fn loslassen(wert: *const u8, typ: &JsonTyp) {
+    unsafe {
+        let zeiger = |wo: *const u8| (wo as *const *mut u8).read_unaligned();
+        match typ.art {
+            ART_KETTN => text_loslassen(zeiger(wert).cast()),
+            ART_VIELLEICHT_ZEIGER => {
+                if !zeiger(wert).is_null() {
+                    loslassen(wert, typ.innen());
+                }
+            }
+            ART_VIELLEICHT_WERT => {
+                if wert.read() != 0 {
+                    loslassen(wert.add(typ.anzahl as usize), typ.innen());
+                }
+            }
+            ART_STRUKTUR => {
+                for feld in typ.felder() {
+                    loslassen(wert.add(feld.stelle as usize), &*feld.typ);
+                }
+            }
+            ART_LISTN => liste_loslassen(zeiger(wert).cast(), typ.innen()),
+            ART_VAZEICHNIS => {
+                let v = &mut *(zeiger(wert) as *mut WbKopf);
+                v.zaehler -= 1;
+                if v.zaehler == 0 {
+                    let innen = typ.innen();
+                    for i in 0..v.laenge as usize {
+                        loslassen(v.werte.add(i * innen.groesse as usize), innen);
+                    }
+                    crate::oida_wb_frei(v, innen.groesse);
+                }
+            }
+            ART_BELIEBIG => {
+                // Die Struktur `Json`: drei ihrer Felder sind Zeiger (der Text, die Teile, die Namen).
+                let felder = typ.felder();
+                let feld = |n: usize| zeiger(wert.add(felder[n].stelle as usize));
+                if !feld(4).is_null() {
+                    text_loslassen(feld(4).cast());
+                }
+                if !feld(5).is_null() {
+                    liste_loslassen(feld(5).cast(), typ);
+                }
+                if !feld(6).is_null() {
+                    let kettn = JsonTyp { art: ART_KETTN, groesse: 8, anzahl: 0, innen: std::ptr::null(), felder: std::ptr::null() };
+                    liste_loslassen(feld(6).cast(), &kettn);
+                }
+            }
+            // Zahlen, JONA, Aufzählungen ohne Daten: Da hängt nichts dran.
+            _ => {}
+        }
+    }
+}
+
+unsafe fn liste_loslassen(liste: *mut ListenKopf, element: &JsonTyp) {
+    unsafe {
+        let l = &mut *liste;
+        l.zaehler -= 1;
+        if l.zaehler == 0 {
+            if !flach(element) {
+                for i in 0..l.laenge as usize {
+                    loslassen(l.daten.add(i * element.groesse as usize), element);
+                }
+            }
+            crate::oida_liste_frei(liste, element.groesse);
+        }
+    }
+}
+
+/// Was in einem Topf vorgeht. Geändert wird es nur unter seiner Sperre.
+struct TopfStand {
+    /// Der Wert. `None`, solange ihn jemand zum Ändern herausgenommen hat (`rühr_um`).
+    wert: Option<Paket>,
+    /// Die Beschreibung des Typs (eine Konstante im Programm), zum Wegräumen am Ende.
+    typ: usize,
+    /// Wer den Topf gerade für sich hat: Alle anderen warten, bis er etwas zurückgelegt hat.
+    belegt_von: Option<std::thread::ThreadId>,
+    raum: Warteraum,
+}
+
+/// Ein Wert, an den alle Threads kommen (`Topf VON T` in der Bibliothek). Wer hineinschaut,
+/// bekommt eine Kopie; wer ändert, hat den Topf so lange für sich allein.
+struct Topf {
+    stand: Mutex<TopfStand>,
+    wecker: Condvar,
+}
+
+/// Alle Töpfe des Programms; die Nummer im Programm (`Topf.numma`) ist die Stelle hier.
+static TOEPFE: Mutex<Vec<Arc<Topf>>> = Mutex::new(Vec::new());
+
+unsafe fn topf(wert: *const i64) -> Arc<Topf> {
+    let nummer = unsafe { wert.read_unaligned() };
+    let gefunden = usize::try_from(nummer).ok().and_then(|n| sperre(&TOEPFE).get(n).cloned());
+    gefunden.unwrap_or_else(|| abbruch_ohne_zeile("Den Topf gibt's ned. An Topf mocht ma mit neicha_topf."))
+}
+
+/// Wartet, bis den Topf niemand anderer für sich hat.
+fn topf_frei(topf: &Topf) -> MutexGuard<'_, TopfStand> {
+    let ich = std::thread::current().id();
+    let mut stand = sperre(&topf.stand);
+    while stand.belegt_von.is_some_and(|wer| wer != ich) {
+        // Was dieser Thread schon geschrieben hat, soll dastehen, während er wartet.
+        super::zeilen_leeren();
+        stand = schlafen(stand, &topf.wecker, |s| &mut s.raum);
+    }
+    stand
+}
+
+/// `neicha_topf(wert)`: ein neuer Topf, in dem eine Kopie des Werts liegt.
+///
+/// # Safety
+/// `wert` muss auf einen Wert des Typs zeigen, den `typ` beschreibt, `ziel` auf Platz für eine Struktur `Topf`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oida_topf_neu(wert: *const u8, typ: *const JsonTyp, ziel: *mut i64, _topf_typ: *const JsonTyp) {
+    unsafe {
+        let mut paket = Paket::neu((*typ).groesse);
+        kopiere(wert, paket.zeiger(), &*typ, 0);
+        let topf = Arc::new(Topf {
+            stand: Mutex::new(TopfStand { wert: Some(paket), typ: typ as usize, belegt_von: None, raum: Warteraum::default() }),
+            wecker: Condvar::new(),
+        });
+        let mut alle = sperre(&TOEPFE);
+        alle.push(topf);
+        ziel.write_unaligned(alle.len() as i64 - 1);
+    }
+}
+
+/// `schau_eine(topf)`: eine Kopie von dem, was im Topf liegt. Ändert gerade jemand, wartet es, bis der fertig ist.
+///
+/// # Safety
+/// `ziel` muss auf Platz für einen Wert des Typs zeigen, den `typ` beschreibt.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oida_topf_schauen(wo: *const i64, _topf_typ: *const JsonTyp, ziel: *mut u8, typ: *const JsonTyp) {
+    unsafe {
+        let topf = topf(wo);
+        let mut stand = topf_frei(&topf);
+        match stand.wert.as_mut() {
+            Some(paket) => kopiere(paket.zeiger(), ziel, &*typ, 0),
+            None => abbruch_ohne_zeile(
+                "In rühr_um kaunst ned in denselbn Topf schaun: Wos drin woa, hot grod dei Funktion in da Haund (des is ihr Wert).",
+            ),
+        }
+    }
+}
+
+/// Der erste Teil von `rühr_um`: nimmt den Wert heraus. Ab jetzt hat dieser Thread den Topf für
+/// sich, bis er mit [`oida_topf_legen`] etwas zurücklegt. Der Wert gehört dem, der ihn genommen hat.
+///
+/// # Safety
+/// `ziel` muss auf Platz für einen Wert des Typs zeigen, den `typ` beschreibt.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oida_topf_nehmen(wo: *const i64, _topf_typ: *const JsonTyp, ziel: *mut u8, typ: *const JsonTyp) {
+    unsafe {
+        let topf = topf(wo);
+        let ich = std::thread::current().id();
+        if sperre(&topf.stand).belegt_von == Some(ich) {
+            abbruch_ohne_zeile("rühr_um in rühr_um mit demselbn Topf geht ned: Der Topf woat scho auf di söwa.");
+        }
+        let mut stand = topf_frei(&topf);
+        stand.belegt_von = Some(ich);
+        match stand.wert.take() {
+            Some(paket) => paket.auspacken(ziel, (*typ).groesse),
+            None => abbruch_compiler("a Topf is frei, oba laa"),
+        }
+    }
+}
+
+/// Der zweite Teil von `rühr_um`: legt eine Kopie des neuen Werts hinein und gibt den Topf wieder her.
+///
+/// # Safety
+/// `wert` muss auf einen Wert des Typs zeigen, den `typ` beschreibt.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oida_topf_legen(wo: *const i64, _topf_typ: *const JsonTyp, wert: *const u8, typ: *const JsonTyp) {
+    unsafe {
+        let topf = topf(wo);
+        let mut paket = Paket::neu((*typ).groesse);
+        kopiere(wert, paket.zeiger(), &*typ, 0);
+        let mut stand = sperre(&topf.stand);
+        if stand.belegt_von != Some(std::thread::current().id()) || stand.wert.is_some() {
+            abbruch_compiler("in an Topf wird wos zruckglegt, des kana aussagnumma hot");
+        }
+        stand.wert = Some(paket);
+        stand.belegt_von = None;
+        stand.raum.wecken(&topf.wecker, usize::MAX);
+    }
+}
+
+/// Am Ende des Programms: Was noch in den Töpfen liegt, braucht niemand mehr. (Nur wenn kein
+/// anderer Thread mehr läuft, der noch hineinschauen könnte.)
+pub(crate) fn toepfe_leeren() {
+    if LEBEND.load(Ordering::SeqCst) > 1 {
+        return;
+    }
+    let alle: Vec<Arc<Topf>> = sperre(&TOEPFE).clone();
+    for topf in alle {
+        let mut stand = sperre(&topf.stand);
+        let typ = stand.typ as *const JsonTyp;
+        if let Some(mut paket) = stand.wert.take() {
+            unsafe { loslassen(paket.zeiger(), &*typ) };
+        }
+    }
 }
 
 #[cfg(test)]

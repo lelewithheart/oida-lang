@@ -1,0 +1,70 @@
+# Ein Topf: ein Wert, an den alle Threads kommen (BRAUCH nebnbei).
+BRAUCH nebnbei OIDA
+
+# 1. Vier Threads zählen am selben Zähler. Mit rühr_um geht keine Runde verloren:
+#    Wer ändert, hat den Topf so lange für sich allein.
+FUNKTIAUN zöh(topf Topf VON ZOI, wia_oft ZOI) GIBT ZRUCK ZOI
+    FIA i VON 1 BIS wia_oft TUA
+        rühr_um(topf, FUNKTIAUN(staund ZOI) => staund + 1) OIDA
+    PASST SCHO
+    GIB ZRUCK wia_oft OIDA
+PASST SCHO
+
+SOG AU zöhla = neicha_topf(0) OIDA
+SOG AU a = NEBNBEI zöh(zöhla, 5000) OIDA
+SOG AU b = NEBNBEI zöh(zöhla, 5000) OIDA
+SOG AU c = NEBNBEI zöh(zöhla, 5000) OIDA
+SOG AU d = NEBNBEI zöh(zöhla, 5000) OIDA
+SOG AU gsamt = WOAT AUF a + WOAT AUF b + WOAT AUF c + WOAT AUF d OIDA
+SCHREIB("zöht:", gsamt, "im Topf:", schau_eine(zöhla)) OIDA
+
+# 2. Hineinschauen gibt eine Kopie: Wer die ändert, ändert den Topf nicht.
+SOG AU nama = neicha_topf(["Mitzi", "Franz"]) OIDA
+SOG AU kopie = schau_eine(nama) OIDA
+HAU EINE(kopie, "Resi") OIDA
+SCHREIB(kopie, schau_eine(nama)) OIDA
+
+# 3. Etwas Neues hineinlegen, und in einem Zug ändern (auch aus mehreren Threads).
+leg_eine(nama, ["Poldi"]) OIDA
+SCHREIB(schau_eine(nama)) OIDA
+
+FUNKTIAUN mit(liste LISTN VON KETTN, nam KETTN) GIBT ZRUCK LISTN VON KETTN
+    HAU EINE(liste, nam) OIDA
+    GIB ZRUCK liste OIDA
+PASST SCHO
+
+FUNKTIAUN trog_ei(topf Topf VON LISTN VON KETTN, nam KETTN, wia_oft ZOI) GIBT ZRUCK ZOI
+    FIA i VON 1 BIS wia_oft TUA
+        rühr_um(topf, FUNKTIAUN(liste LISTN VON KETTN) => mit(liste, nam)) OIDA
+    PASST SCHO
+    GIB ZRUCK wia_oft OIDA
+PASST SCHO
+
+SOG AU e = NEBNBEI trog_ei(nama, "x", 300) OIDA
+SOG AU f = NEBNBEI trog_ei(nama, "y", 300) OIDA
+SOG AU eitrogn = WOAT AUF e + WOAT AUF f OIDA
+SOG AU olle = schau_eine(nama) OIDA
+SOG AU ixn = 0 OIDA
+FIA JEDE nam IN olle TUA
+    WENN nam == "x" DAUN
+        ixn += 1 OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB("eitrogn:", eitrogn, "drin:", LÄNGN(olle), "davon x:", ixn, "des erste:", olle[0]) OIDA
+
+# 4. Was rühr_um zurückgibt, ist der neue Wert. Im Topf kann auch eine Struktur liegen.
+STRUKTUR Staund
+    punkte ZOI
+    letzta KETTN
+PASST SCHO
+
+SOG AU staund = neicha_topf(Staund(0, "neamd")) OIDA
+SOG AU neich = rühr_um(staund, FUNKTIAUN(s Staund) => Staund(s.punkte + 10, "Mitzi")) OIDA
+SCHREIB(neich, schau_eine(staund).punkte) OIDA
+
+# 5. Ein Topf lässt sich weitergeben wie ein Kanal: Es bleibt derselbe.
+FUNKTIAUN doppelt(topf Topf VON Staund) GIBT ZRUCK ZOI
+    GIB ZRUCK rühr_um(topf, FUNKTIAUN(s Staund) => Staund(s.punkte * 2, s.letzta + "!")).punkte OIDA
+PASST SCHO
+SOG AU g = NEBNBEI doppelt(staund) OIDA
+SCHREIB(WOAT AUF g, schau_eine(staund)) OIDA
