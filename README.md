@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.28)
+## Die Sprache (v0.29)
 
 ### Typen
 
@@ -703,8 +703,40 @@ PASST SCHO
 - Über eine Variable vom Typ `Wesen` erreicht man nur, was jedes Wesen hat (`w.staerke` geht nicht).
 - `SCHREIB(sepp)` gibt `Gegner("Sepp", 100, 30)` aus.
 - Um den Speicher kümmert sich OIDA: Ein Objekt wird freigegeben, sobald es niemand mehr braucht.
-  Eine Ausnahme gibt es noch: Zeigen zwei Objekte gegenseitig aufeinander, bleiben beide bis zum
-  Ende des Programms liegen, außer man trennt den Kreis selbst auf (ein Feld auf `NIX` setzen).
+  Eine Ausnahme: Zeigen zwei Objekte gegenseitig aufeinander, halten sie sich fest und bleiben
+  bis zum Ende des Programms liegen. Dagegen gibt es Felder mit `SCHWOCH`:
+
+**Felder, die nicht festhalten: `SCHWOCH`.** Ein Kind kennt seine Eltern, die Eltern kennen ihre
+Kinder: Hielten beide einander fest, würde keines je freigegeben. Darum sagt man bei einer der
+beiden Richtungen `SCHWOCH` dazu. So ein Feld zeigt auf das Objekt, hält es aber nicht fest; ist
+das Objekt inzwischen weg, steht im Feld `NIX`.
+
+```
+KLASSE Knotn
+    nam KETTN
+    kinda LISTN VON Knotn = []      # hält die Kinder fest
+    voda SCHWOCH Knotn              # zeigt zurück, ohne festzuhalten
+
+    FUNKTIAUN häng_dro(kind Knotn)
+        HAU EINE(MEI.kinda, kind) OIDA
+        kind.voda = MEI OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU obn = blattl.voda OIDA       # VIELLEICHT Knotn: Den Vater könnte es nicht mehr geben
+WENN obn != NIX DAUN
+    SCHREIB(obn.nam) OIDA
+PASST SCHO
+```
+
+- Lesen ergibt immer `VIELLEICHT Klasse`: erst in eine Variable, dann nachschauen (`!= NIX`).
+- Am Anfang steht `NIX` drin; beim Anlegen des Objekts gibt man das Feld nicht an. Zuweisen
+  geht wie bei jedem Feld: ein Objekt oder `NIX`.
+- `SCHWOCH` gibt es nur bei Feldern einer Klasse und nur für Objekte von Klassen (auch
+  Schnittstellen), nicht in Strukturen, Listen oder bei Variablen.
+- `SCHREIB` zeigt von so einem Feld nur, was dort hängt (`<Knotn>`), nicht den ganzen Inhalt.
+- Als Faustregel: Wer wem **gehört**, hält fest (die Liste der Kinder); wer nur **zurückzeigt**
+  (Vater, Besitzer, wer zuschaut), ist `SCHWOCH`.
 
 **Was ist es wirklich?** In einer `LISTN VON Wesen` können auch Gegner stecken. Mit `OIS` holt
 man sich ein Objekt als das, was es wirklich ist:
@@ -2850,8 +2882,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 
 ## Was OIDA noch nicht kann
 
-- Objekte, die im Kreis aufeinander zeigen, werden erst am Ende des Programms freigegeben, wenn
-  man den Kreis nicht selbst auftrennt. Verweise, die nicht mitzählen, fehlen noch.
+- Objekte, die im Kreis aufeinander zeigen, werden erst am Ende des Programms freigegeben, außer
+  eine der Richtungen ist ein Feld mit `SCHWOCH`. Von selbst erkennt OIDA Kreise nicht.
+  `SCHWOCH` gibt es nur bei Feldern von Klassen, nicht für Listen (`LISTN VON SCHWOCH ...`).
 - Ob etwas `NIX` ist, merkt sich der Compiler nur bei Variablen, nicht bei Feldern und Listenstellen.
 - Ein `FEHLA` hat eine Meldung und höchstens eine Art (einen Wert einer Aufzählung); eigene Daten
   (etwa die Nummer einer Zeile) trägt er nicht, außer in der Meldung. Die Fehler aus der
@@ -2950,7 +2983,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 21 | [Datum und Uhrzeit](#datum-und-uhrzeit): `BRAUCH zeit`, rechnen mit dem Kalender, als Text und aus Text, Stoppuhr | fertig |
 | 22 | [Reguläre Ausdrücke](#muster-in-texten-reguläre-ausdrücke): `BRAUCH musta`, suchen, ersetzen, zerlegen, immer in linearer Zeit; Texte mit `@` davor | fertig |
 | 23 | [Arten von Fehlern](#fehler-fehla-und-probier): `FEHLA(meldung, Aufzählung.WERT)`, `f IS A ...`, `f OIS ...` | fertig |
-| 24 | Verweise, die nicht mitzählen: Objekte, die im Kreis aufeinander zeigen, werden freigegeben | offen |
+| 24 | Verweise, die nicht mitzählen: Felder mit [`SCHWOCH`](#klassen) halten ihr Objekt nicht fest; so lassen sich Kreise von Objekten vermeiden | fertig |
 | 25 | `NIX` auch bei Feldern und Listenstellen merken; Bedingungen an Vorlagen (`VON T KAUN ...`) | offen |
 | 26 | Der [Leistungsvergleich](#wie-schnell-ist-das) neu gemessen: mit v0.25 erledigt (davor war er von v0.4), noch einmal nach Schritt 25; dazu Programme mit Threads | zum Teil |
 

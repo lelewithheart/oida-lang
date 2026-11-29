@@ -474,6 +474,15 @@ impl Pruefer<'_> {
                 self.melde(feld.pos, meldung);
                 continue;
             }
+            if feld.schwach && typ != Typ::Fehler && !matches!(self.typen.innen(typ), Some(Typ::Klasse(_))) {
+                let meldung = format!(
+                    "{} geht nur bei an Föd, des auf a Objekt von ana {} zeigt, des do is {}.",
+                    self.wort(Schluessel::Weak),
+                    self.wort(Schluessel::Class),
+                    self.typ_name(self.typen.innen(typ).unwrap_or(typ))
+                );
+                self.melde(feld.pos, meldung);
+            }
             felder.push(KlassenFeldInfo {
                 name: feld.name.clone(),
                 typ,
@@ -481,6 +490,7 @@ impl Pruefer<'_> {
                 stelle,
                 hat_standard: feld.standard.is_some(),
                 gheim: feld.gheim,
+                schwach: feld.schwach,
             });
         }
         let mut methoden: Vec<MethodenInfo> = Vec::new();
@@ -1709,6 +1719,15 @@ impl Pruefer<'_> {
                     self.melde(feld.pos, meldung);
                     continue;
                 }
+                if feld.schwach && typ != Typ::Fehler && !matches!(self.typen.innen(typ), Some(Typ::Klasse(_))) {
+                    let meldung = format!(
+                        "{} geht nur bei an Föd, des auf a Objekt von ana {} zeigt, des do is {}.",
+                        self.wort(Schluessel::Weak),
+                        self.wort(Schluessel::Class),
+                        self.typ_name(self.typen.innen(typ).unwrap_or(typ))
+                    );
+                    self.melde(feld.pos, meldung);
+                }
                 felder.push(KlassenFeldInfo {
                     name: feld.name.clone(),
                     typ,
@@ -1716,6 +1735,7 @@ impl Pruefer<'_> {
                     stelle,
                     hat_standard: feld.standard.is_some(),
                     gheim: feld.gheim,
+                    schwach: feld.schwach,
                 });
             }
             let mut eigene: Vec<String> = Vec::new();
@@ -3005,6 +3025,7 @@ impl Pruefer<'_> {
         }
         // Was erst nach dem Blick in den Ausdruck umgebaut werden kann.
         let mut ist_funktions_wert = false;
+        let mut schwaches_feld = false;
         let mut feld_aufruf: Option<(usize, Typ)> = None;
         let typ = match &mut ausdruck.art {
             AusdruckArt::Zoi(_) => Typ::Zoi,
@@ -3192,6 +3213,8 @@ impl Pruefer<'_> {
                     }
                 }
             }
+            // Schon geprüft und umgebaut (ein Ausdruck kann zweimal angeschaut werden).
+            AusdruckArt::SchwachLesen { feld } => feld.typ,
             AusdruckArt::FehlerMitArt { meldung, art } => {
                 let (meldung_pos, art_pos) = (meldung.pos, art.pos);
                 let m = self.ausdruck(meldung);
@@ -3304,6 +3327,7 @@ impl Pruefer<'_> {
                                 );
                                 self.melde(pos, meldung);
                             }
+                            schwaches_feld = feld.schwach;
                             klasse.felder[stelle].typ
                         }
                         None => {
@@ -3661,6 +3685,13 @@ impl Pruefer<'_> {
             }
         };
         ausdruck.typ = typ;
+        if schwaches_feld {
+            // Ein Feld mit SCHWOCH ist kein Platz, an dem das Objekt liegt: Was herauskommt, wird
+            // jedes Mal frisch geholt (und kann inzwischen NIX sein).
+            let feld = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix);
+            ausdruck.art = AusdruckArt::SchwachLesen { feld: Box::new(Ausdruck { art: feld, pos, typ }) };
+            return typ;
+        }
         if ist_funktions_wert {
             let AusdruckArt::Variable { name, .. } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix) else {
                 unreachable!()
@@ -4108,6 +4139,7 @@ fn ist_ziel(ausdruck: &Ausdruck) -> bool {
         // Das Feld eines Objekts kann man immer ändern, egal woher das Objekt kommt.
         AusdruckArt::Feld { objekt, .. } => matches!(objekt.typ, Typ::Klasse(_)) || ist_ziel(objekt),
         AusdruckArt::Sicher { innen } => ist_ziel(innen),
+        AusdruckArt::SchwachLesen { .. } => true,
         _ => false,
     }
 }
@@ -4120,6 +4152,7 @@ fn ziel_text(ausdruck: &Ausdruck) -> String {
         AusdruckArt::Stelle { liste, .. } => format!("{}[...]", ziel_text(liste)),
         AusdruckArt::Selbst { .. } => "SÖWA".to_string(),
         AusdruckArt::Sicher { innen } => ziel_text(innen),
+        AusdruckArt::SchwachLesen { feld } => ziel_text(feld),
         _ => "des".to_string(),
     }
 }

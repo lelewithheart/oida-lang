@@ -391,6 +391,11 @@ fn typ_lesen(tokens: &[Token], i: usize) -> (String, usize) {
             let (t, n) = typ_lesen(tokens, i + 1);
             (format!("?{t}"), n)
         }
+        // voda SCHWOCH Knotn: Beim Lesen kommt VIELLEICHT Knotn heraus.
+        TokenArt::Schluessel(S::Weak) => {
+            let (t, n) = typ_lesen(tokens, i + 1);
+            (if t.starts_with('?') { t } else { format!("?{t}") }, n)
+        }
         TokenArt::Schluessel(S::List) if ist_wort(tokens, i + 1, S::From) => {
             let (t, n) = typ_lesen(tokens, i + 2);
             (format!("[{t}]"), n)

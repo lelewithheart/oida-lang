@@ -41,6 +41,7 @@ mod muster;
 mod nebnbei;
 mod netz;
 mod programm;
+mod schwach;
 mod tabelle;
 mod testlauf;
 mod zeit;
@@ -968,6 +969,8 @@ pub unsafe extern "C" fn oida_objekt_frei(objekt: *mut u8, groesse: i64) {
             abbruch_compiler("a Objekt wird freigebn, obwohl's no braucht wird");
         }
         gezaehlt(-1);
+        // Zeigt ein Feld mit SCHWOCH auf das Objekt, liest es ab jetzt NIX.
+        schwach::objekt_weg(objekt);
         if pruefen() {
             // Als tot markieren und die Felder überschreiben: Wer das Objekt
             // noch verwendet, fällt auf.

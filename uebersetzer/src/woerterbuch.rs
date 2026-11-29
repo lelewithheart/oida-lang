@@ -91,6 +91,8 @@ pub enum Schluessel {
     As,
     Is,
     Private,
+    /// `SCHWOCH`: ein Feld, das auf ein Objekt zeigt, ohne es festzuhalten.
+    Weak,
     Interface,
     Implements,
     // Nebenbei: Threads
@@ -115,7 +117,7 @@ pub enum Schluessel {
 
 impl Schluessel {
     /// Alle Schlüsselwörter mit dem festen Wort, das links im Wörterbuch steht.
-    pub const ALLE: [(Schluessel, &'static str); 88] = [
+    pub const ALLE: [(Schluessel, &'static str); 89] = [
         (Schluessel::Oida, "OIDA"),
         (Schluessel::Declare, "DECLARE"),
         (Schluessel::If, "IF"),
@@ -191,6 +193,7 @@ impl Schluessel {
         (Schluessel::As, "AS"),
         (Schluessel::Is, "IS"),
         (Schluessel::Private, "PRIVATE"),
+        (Schluessel::Weak, "WEAK"),
         (Schluessel::Interface, "INTERFACE"),
         (Schluessel::Implements, "IMPLEMENTS"),
         (Schluessel::Spawn, "SPAWN"),

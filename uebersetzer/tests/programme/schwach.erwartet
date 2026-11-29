@@ -1,0 +1,11 @@
+wurzl/ast/blattl wurzl/ast/zweig wurzl
+WOAHR WOAHR
+Knotn("blattl", [], <Knotn>)
+ast 2
+wurzl/blattl
+blattl WOAHR
+wurzl/ast/blattl
+kurz do/allan
+allan WOAHR
+Rex ghört Sepp / Mensch("Sepp", Hund("Rex", <Mensch>))
+ast ast/blattl

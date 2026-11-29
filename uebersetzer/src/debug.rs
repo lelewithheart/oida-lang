@@ -302,6 +302,21 @@ impl<'t> Debug<'t> {
         kopf
     }
 
+    /// Ein Feld mit SCHWOCH: Dort steht ein Zeiger auf den Anker des Objekts (Zähler, dann der
+    /// Zeiger auf das Objekt). `typ` ist, was beim Lesen herauskommt (VIELLEICHT Klasse).
+    fn schwach(&mut self, typ: Typ) -> usize {
+        let name = self.name(self.typen.innen(typ).unwrap_or(typ));
+        let (zahl, ziel) = (self.grundtyp("long long"), self.typ(typ));
+        let anker = self.platz();
+        let teile = vec![self.feld(anker, "zaehler", zahl, 64, 0), self.feld(anker, "ziel", ziel, 64, 64)];
+        self.setze(anker, verbund_knoten(&format!("oida_anker {name}"), 128, &teile));
+        let zeiger = self.zeiger_auf(anker);
+        let kopf = self.platz();
+        let teile = vec![self.feld(kopf, "anker", zeiger, 64, 0)];
+        self.setze(kopf, verbund_knoten(&format!("oida_schwach {name}"), 64, &teile));
+        kopf
+    }
+
     /// Der Knoten, der einen Typ beschreibt.
     pub fn typ(&mut self, typ: Typ) -> usize {
         if let Some((_, n)) = self.typ_knoten.iter().find(|(t, _)| *t == typ) {
@@ -408,7 +423,7 @@ impl<'t> Debug<'t> {
                 let kopf = self.platz();
                 let mut teile = Vec::new();
                 for (feld, stelle) in felder.iter().zip(&stellen[2..]) {
-                    let knoten = self.typ(feld.typ);
+                    let knoten = if feld.schwach { self.schwach(feld.typ) } else { self.typ(feld.typ) };
                     let bits = self.mass(feld.typ).0 * 8;
                     teile.push(self.feld(kopf, &feld.name, knoten, bits, stelle * 8));
                 }

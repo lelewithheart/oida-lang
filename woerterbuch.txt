@@ -180,6 +180,8 @@ IS        = IS A, IS AN
 #     SCHNITTSTÖ Bella ...       was eine Klasse können muss
 #     KLASSE Hund KAUN Bella     die Klasse kann es
 PRIVATE   = GHEIM, PRIVAT
+#     voda SCHWOCH Knotn         ein Feld, das nicht mitzählt: Es hält sein Objekt nicht fest und ist NIX, wenn es weg ist
+WEAK      = SCHWOCH, SCHWACH
 INTERFACE = SCHNITTSTÖ, SCHNITTSTELLE
 IMPLEMENTS = KAUN
 

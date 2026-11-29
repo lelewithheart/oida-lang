@@ -687,16 +687,37 @@ impl Parser<'_> {
                 continue;
             }
             let (feld, feld_pos) = self.name("des Föd")?;
-            let angabe = self.typ_angabe()?;
-            let standard = if self.aktuell().art == TokenArt::Gleich {
+            // voda SCHWOCH Knotn: ein Feld, das sein Objekt nicht festhält.
+            let schwach = self.nimm(Schluessel::Weak);
+            let mut angabe = self.typ_angabe()?;
+            let mut standard = if self.aktuell().art == TokenArt::Gleich {
+                let gleich_pos = self.aktuell().pos;
                 self.weiter();
-                Some(self.ausdruck()?)
+                let wert = self.ausdruck()?;
+                if schwach {
+                    return Err(Fehler::neu(
+                        gleich_pos,
+                        format!(
+                            "A Föd mit {} fangt imma mit {} au, do ghört ka Wert dazua. Setz's späta: objekt.{feld} = ...",
+                            self.wort(Schluessel::Weak),
+                            self.wort(Schluessel::Null)
+                        ),
+                    ));
+                }
+                Some(wert)
             } else {
                 None
             };
+            if schwach {
+                // Beim Lesen kommt das Objekt heraus oder NIX; am Anfang steht NIX drin.
+                if !matches!(angabe, TypAngabe::Vielleicht { .. }) {
+                    angabe = TypAngabe::Vielleicht { innen: Box::new(angabe), pos: feld_pos };
+                }
+                standard = Some(Ausdruck::neu(AusdruckArt::Nix, feld_pos));
+            }
             // Ein OIDA hinter dem Feld darf sein, muss aber nicht.
             self.nimm(Schluessel::Oida);
-            felder.push(KlassenFeldDef { name: feld, angabe, standard, pos: feld_pos, gheim });
+            felder.push(KlassenFeldDef { name: feld, angabe, standard, pos: feld_pos, gheim, schwach });
         }
         self.erwarte_end(pos, Schluessel::Class)?;
         Ok(KlassenDef { name, typ_parameter, eltern, felder, methoden, pos, gheim: false, schnittstelle: false, kann })
@@ -1644,6 +1665,7 @@ mod tests {
                 format!("NEU({})", argumente.join(", "))
             }
             AusdruckArt::FunktionsWert { .. } => unreachable!("entsteht erst in der Typprüfung"),
+            AusdruckArt::SchwachLesen { .. } => unreachable!("entsteht erst in der Typprüfung"),
             AusdruckArt::FehlerMitArt { meldung, art } => format!("FEHLA({}, {})", klammern(meldung), klammern(art)),
             AusdruckArt::FehlerIst { fehler, wert, .. } => format!("({} IS A ?.{wert})", klammern(fehler)),
             AusdruckArt::OdaHoid { links, rechts } => format!("({} ODA HOID {})", klammern(links), klammern(rechts)),

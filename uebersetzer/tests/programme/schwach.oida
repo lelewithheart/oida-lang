@@ -1,0 +1,90 @@
+# Felder mit SCHWOCH: Sie zeigen auf ein Objekt, ohne es festzuhalten. So entsteht kein Kreis,
+# der nie freigegeben wird. (Der Test läuft mit der Prüfung, dass am Ende nichts übrig bleibt.)
+
+KLASSE Knotn
+    nam KETTN
+    kinda LISTN VON Knotn = []
+    voda SCHWOCH Knotn
+
+    FUNKTIAUN häng_dro(kind Knotn)
+        HAU EINE(MEI.kinda, kind) OIDA
+        kind.voda = MEI OIDA
+    PASST SCHO
+
+    # Der Weg von der Wurzel bis hierher.
+    FUNKTIAUN pfad() GIBT ZRUCK KETTN
+        SOG AU obn = MEI.voda OIDA
+        WENN obn != NIX DAUN
+            GIB ZRUCK obn.pfad() + "/" + MEI.nam OIDA
+        PASST SCHO
+        GIB ZRUCK MEI.nam OIDA
+    PASST SCHO
+PASST SCHO
+
+FUNKTIAUN bam() GIBT ZRUCK Knotn
+    SOG AU wurzl = Knotn("wurzl") OIDA
+    SOG AU ast = Knotn("ast") OIDA
+    SOG AU blattl = Knotn("blattl") OIDA
+    wurzl.häng_dro(ast) OIDA
+    ast.häng_dro(blattl) OIDA
+    ast.häng_dro(Knotn("zweig")) OIDA
+    GIB ZRUCK wurzl OIDA
+PASST SCHO
+
+SOG AU b = bam() OIDA
+SOG AU ast = b.kinda[0] OIDA
+SOG AU blattl = ast.kinda[0] OIDA
+SCHREIB(blattl.pfad(), ast.kinda[1].pfad(), b.pfad()) OIDA
+SCHREIB(blattl.voda != NIX, b.voda == NIX) OIDA
+SCHREIB(blattl) OIDA
+
+# Lesen gibt VIELLEICHT Knotn: erst nachschauen, dann verwenden.
+SOG AU obn = blattl.voda OIDA
+WENN obn != NIX DAUN
+    SCHREIB(obn.nam, LÄNGN(obn.kinda)) OIDA
+PASST SCHO
+
+# Umhängen und abhängen.
+blattl.voda = b OIDA
+SCHREIB(blattl.pfad()) OIDA
+blattl.voda = NIX OIDA
+SCHREIB(blattl.pfad(), blattl.voda == NIX) OIDA
+blattl.voda = ast OIDA
+blattl.voda = blattl.voda OIDA
+SCHREIB(blattl.pfad()) OIDA
+
+# Verschwindet das Objekt, auf das ein schwaches Feld zeigt, ist das Feld NIX.
+SOG AU allan = Knotn("allan") OIDA
+WENN WOAHR DAUN
+    SOG AU kurz = Knotn("kurz do") OIDA
+    allan.voda = kurz OIDA
+    SCHREIB(allan.pfad()) OIDA
+PASST SCHO
+SCHREIB(allan.pfad(), allan.voda == NIX) OIDA
+
+# Zwei, die aufeinander zeigen: mit SCHWOCH auf einer Seite bleibt nichts liegen.
+KLASSE Mensch
+    nam KETTN
+    hund VIELLEICHT Hund = NIX
+PASST SCHO
+KLASSE Hund
+    nam KETTN
+    herrl SCHWOCH Mensch
+PASST SCHO
+
+FIA i VON 1 BIS 1000 TUA
+    SOG AU m = Mensch("Sepp") OIDA
+    SOG AU h = Hund("Rex") OIDA
+    m.hund = h OIDA
+    h.herrl = m OIDA
+    WENN i == 1000 DAUN
+        SOG AU wer = h.herrl OIDA
+        WENN wer != NIX DAUN
+            SCHREIB(h.nam, "ghört", wer.nam, "/", m) OIDA
+        PASST SCHO
+    PASST SCHO
+PASST SCHO
+
+# Der ganze Baum verschwindet, sobald niemand mehr die Wurzel hält; was noch gehalten wird, bleibt.
+b = Knotn("neich") OIDA
+SCHREIB(ast.pfad(), blattl.pfad()) OIDA

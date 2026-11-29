@@ -1,0 +1,12 @@
+STRUKTUR Punkt
+    x ZOI
+PASST SCHO
+KLASSE Ding
+    nummer SCHWOCH ZOI
+    p SCHWOCH Punkt
+    aundas SCHWOCH Ding
+PASST SCHO
+SOG AU d = Ding() OIDA
+SOG AU e Ding = d.aundas OIDA
+d.aundas += d OIDA
+SCHREIB(d.aundas.nummer) OIDA

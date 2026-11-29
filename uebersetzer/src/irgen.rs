@@ -97,6 +97,9 @@ declare ptr @oida_text_verbinden_viele(ptr, i64)
 declare i32 @oida_text_vergleich(ptr, ptr)
 declare void @oida_text_frei(ptr)
 declare ptr @oida_fehler_mit_art(ptr, ptr, i64)
+declare void @oida_schwach_setzen(ptr, ptr)
+declare ptr @oida_schwach_lesen(ptr)
+declare void @oida_schwach_lass(ptr)
 declare ptr @oida_fehler_wie(ptr, ptr)
 declare i64 @oida_fehler_art(ptr, ptr)
 declare ptr @oida_zoi_zu_text(i64)
@@ -891,7 +894,13 @@ impl Modul<'_> {
             // Freigeben: erst loslassen, was in den Feldern steckt, dann das Objekt selbst.
             let _ = writeln!(aus, "define internal void @oida.frei.k{n}(ptr %objekt) {{\nstart:");
             for (i, feld) in k.felder.iter().enumerate() {
-                if let Some(befehl) = lass_befehl(typen, feld.typ, &format!("%f{i}")) {
+                // Ein Feld mit SCHWOCH hält kein Objekt fest, nur dessen Anker.
+                let befehl = if feld.schwach {
+                    Some(format!("call void @oida_schwach_lass(ptr %f{i})"))
+                } else {
+                    lass_befehl(typen, feld.typ, &format!("%f{i}"))
+                };
+                if let Some(befehl) = befehl {
                     let _ = writeln!(
                         aus,
                         "  %p{i} = getelementptr inbounds %k{n}, ptr %objekt, i32 0, i32 {}\n  \
@@ -941,6 +950,17 @@ impl Modul<'_> {
                     i + 2,
                     ir_typ(feld.typ)
                 );
+                if feld.schwach {
+                    // Erst das Objekt holen (oder NIX), ausgeben, und gleich wieder loslassen. Vom
+                    // Objekt steht nur da, was es ist (<Knotn>): Es zeigt meist zurück auf dieses hier.
+                    let _ = writeln!(aus, "  %s{i} = call ptr @oida_schwach_lesen(ptr %f{i})\n  store i64 99, ptr @oida.schreib.tiefe");
+                    aus.push_str(&self.schreib_befehle(feld.typ, &format!("%s{i}"), true, &format!("j{i}")));
+                    let _ = writeln!(aus, "  store i64 %tiefer, ptr @oida.schreib.tiefe");
+                    if let Some(befehl) = lass_befehl(typen, feld.typ, &format!("%s{i}")) {
+                        let _ = writeln!(aus, "  {befehl}");
+                    }
+                    continue;
+                }
                 aus.push_str(&self.schreib_befehle(feld.typ, &format!("%f{i}"), true, &format!("j{i}")));
             }
             let _ = writeln!(
@@ -1244,6 +1264,17 @@ impl<'m, 't> FunktionsBau<'m, 't> {
         let _ = writeln!(self.plaetze, "  store {t} zeroinitializer, ptr %v{id}");
     }
 
+    /// Wo ein Feld mit SCHWOCH im Objekt liegt: (Zeiger auf das Feld, das Objekt, sein Typ, ob
+    /// das Objekt danach losgelassen werden muss).
+    fn schwaches_feld(&mut self, feld: &Ausdruck) -> (String, String, Typ, bool) {
+        let AusdruckArt::Feld { objekt, nummer, .. } = &feld.art else { unreachable!("von der Typprüfung so gebaut") };
+        let Typ::Klasse(k) = objekt.typ else { unreachable!("nur Klassen haben solche Felder") };
+        let (o, eigen) = self.geliehen(objekt);
+        let zeiger = self.temp();
+        self.zeile(&format!("{zeiger} = getelementptr inbounds %k{k}, ptr {o}, i32 0, i32 {}", nummer + 2));
+        (zeiger, o, objekt.typ, eigen)
+    }
+
     /// Der Name einer Aufzählung als fester Text: Daran erkennt die Laufzeit, aus welcher
     /// Aufzählung die Art eines Fehlers ist (der Name ist im ganzen Programm eindeutig).
     fn aufzaehlungs_name(&mut self, typ: Typ) -> String {
@@ -1360,6 +1391,16 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                     && matches!(liste.typ, Typ::Verzeichnis(_))
                 {
                     self.wb_schreiben(liste, index, wert);
+                    return;
+                }
+                // objekt.feld = wert bei einem Feld mit SCHWOCH: Das Feld merkt sich den Anker des
+                // Objekts, ohne beim Objekt mitzuzählen.
+                if let AusdruckArt::SchwachLesen { feld } = &ziel.art {
+                    let (w, w_eigen) = self.geliehen(wert);
+                    let (zeiger, o, objekt_typ, o_eigen) = self.schwaches_feld(feld);
+                    self.zeile(&format!("call void @oida_schwach_setzen(ptr {zeiger}, ptr {w})"));
+                    self.lass_wenn_eigen(&w, wert.typ, w_eigen);
+                    self.lass_wenn_eigen(&o, objekt_typ, o_eigen);
                     return;
                 }
                 // Erst den Wert ausrechnen, dann erst das Ziel suchen: Beim
@@ -2164,6 +2205,15 @@ impl<'m, 't> FunktionsBau<'m, 't> {
             }
             AusdruckArt::OdaHoid { links, rechts } => self.oda_hoid(links, rechts, ausdruck.typ),
             AusdruckArt::Probier { innen } => self.probier(innen),
+            // Ein Feld mit SCHWOCH: das Objekt hinter dem Anker (mitgezählt für den, der liest), oder NIX.
+            AusdruckArt::SchwachLesen { feld } => {
+                let (zeiger, o, objekt_typ, o_eigen) = self.schwaches_feld(feld);
+                let (anker, t) = (self.temp(), self.temp());
+                self.zeile(&format!("{anker} = load ptr, ptr {zeiger}"));
+                self.zeile(&format!("{t} = call ptr @oida_schwach_lesen(ptr {anker})"));
+                self.lass_wenn_eigen(&o, objekt_typ, o_eigen);
+                t
+            }
             // FEHLA(meldung, art): ein neuer Text mit dieser Meldung; seine Art merkt sich die Laufzeit.
             AusdruckArt::FehlerMitArt { meldung, art } => {
                 let (m, m_eigen) = self.geliehen(meldung);

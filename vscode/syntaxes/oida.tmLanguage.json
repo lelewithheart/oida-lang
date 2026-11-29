@@ -74,6 +74,8 @@
     { "name": "entity.name.function.oida", "match": "(?i)(?<![\\p{L}\\p{N}_])KOSINUS(?![\\p{L}\\p{N}_])(?=\\s*\\()" },
     { "name": "entity.name.function.oida", "match": "(?i)(?<![\\p{L}\\p{N}_])OBRUNDN(?![\\p{L}\\p{N}_])(?=\\s*\\()" },
     { "name": "keyword.control.oida", "match": "(?i)(?<![\\p{L}\\p{N}_])PROBIER(?![\\p{L}\\p{N}_])" },
+    { "name": "keyword.control.oida", "match": "(?i)(?<![\\p{L}\\p{N}_])SCHWOCH(?![\\p{L}\\p{N}_])" },
+    { "name": "keyword.control.oida", "match": "(?i)(?<![\\p{L}\\p{N}_])SCHWACH(?![\\p{L}\\p{N}_])" },
     { "name": "keyword.control.oida", "match": "(?i)(?<![\\p{L}\\p{N}_])NEBNBEI(?![\\p{L}\\p{N}_])" },
     { "name": "keyword.control.oida", "match": "(?i)(?<![\\p{L}\\p{N}_])TESTFOI(?![\\p{L}\\p{N}_])" },
     { "name": "keyword.control.oida", "match": "(?i)(?<![\\p{L}\\p{N}_])SOLONG(?![\\p{L}\\p{N}_])" },

@@ -71,6 +71,10 @@ pub struct KlassenFeldInfo {
     pub hat_standard: bool,
     /// `GHEIM`: Nur die Methoden der Klasse, in der es angesagt ist, kommen an das Feld.
     pub gheim: bool,
+    /// `SCHWOCH`: Das Feld zählt bei seinem Objekt nicht mit. Im Speicher steht dort kein Zeiger
+    /// auf das Objekt, sondern einer auf dessen Anker (siehe `laufzeit/src/schwach.rs`); `typ`
+    /// ist trotzdem `VIELLEICHT Klasse`: Das kommt beim Lesen heraus.
+    pub schwach: bool,
 }
 
 /// Eine Methode, wie man sie an einem Objekt aufrufen kann.
@@ -538,6 +542,10 @@ pub enum AusdruckArt {
     /// Auch `fehla OIS DateiFehla`: die Art des Fehlers, wenn er eine aus dieser Aufzählung
     /// hat, sonst `NIX`. Dann ist `klasse` die Nummer der Aufzählung (unter den Strukturen).
     Als { objekt: Box<Ausdruck>, angabe: TypAngabe, klasse: u32 },
+    /// Ein Feld mit `SCHWOCH` lesen (oder, als Ziel einer Zuweisung, setzen): `feld` ist der
+    /// [`AusdruckArt::Feld`] dazu. Heraus kommt das Objekt, frisch geholt und mitgezählt, oder
+    /// `NIX`. Entsteht in der Typprüfung.
+    SchwachLesen { feld: Box<Ausdruck> },
     /// `FEHLA("Meldung", DateiFehla.NED_DO)`: ein Fehler mit einer Art. `art` ist ein Wert einer
     /// Aufzählung oder ein anderer Fehler (dann hat der neue dessen Art).
     FehlerMitArt { meldung: Box<Ausdruck>, art: Box<Ausdruck> },
@@ -706,6 +714,8 @@ pub struct KlassenFeldDef {
     pub pos: Position,
     /// `GHEIM lebn ZOI`: nur die Methoden der Klasse selbst kommen an das Feld.
     pub gheim: bool,
+    /// `voda SCHWOCH Knotn`: Das Feld hält sein Objekt nicht fest.
+    pub schwach: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

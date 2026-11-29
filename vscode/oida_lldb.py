@@ -17,6 +17,7 @@
 #     oida_wb <name>            ein Verzeichnis: Zähler, Länge, Schlüssel, Werte
 #     oida_klasse <name>        ein Objekt: seine Felder
 #     oida_auf <eins von oben>  der Wert im Programm: ein Zeiger "ziel" auf so etwas, oder NIX
+#     oida_schwach <name>       ein Feld mit SCHWOCH: ein Zeiger "anker" auf (Zähler, Objekt), oder NIX
 #     oida_struktur <name>      eine Struktur
 #     oida_vielleicht <name>    VIELLEICHT um einen direkten Wert: Merker "is_do", dann der Wert
 #     oida_ergebnis <name>      ... ODA FEHLA: der Fehler (oder nichts), dann der Wert
@@ -324,6 +325,14 @@ def klasse_kurz(wert, intern):
     return "%s(%s)" % (_name(kopf, "oida_klasse "), _felder(kopf))
 
 
+def schwach_kurz(wert, intern):
+    """Ein Feld mit SCHWOCH: das Objekt hinter dem Anker, oder NIX (leer, oder das Objekt ist weg)."""
+    anker = _roh(wert).GetChildMemberWithName("anker")
+    if not anker.IsValid() or anker.GetValueAsUnsigned(0) == 0:
+        return NIX
+    return _zeig(anker.Dereference().GetChildMemberWithName("ziel"))
+
+
 # ------------------------------------------------ VIELLEICHT und ODA FEHLA
 
 
@@ -353,6 +362,8 @@ def __lldb_init_module(debugger, intern):
         'type synthetic add -w oida -x -l oida_lldb.Wb "^oida_auf oida_wb "',
         'type summary add -w oida -x -F oida_lldb.klasse_kurz "^oida_auf oida_klasse "',
         'type synthetic add -w oida -x -l oida_lldb.Klasse "^oida_auf oida_klasse "',
+        'type summary add -w oida -x -F oida_lldb.schwach_kurz "^oida_schwach "',
+        'type synthetic add -w oida -x -l oida_lldb.Nix "^oida_schwach "',
         'type summary add -w oida -x -F oida_lldb.struktur_kurz "^oida_struktur "',
         'type summary add -w oida -x -F oida_lldb.vielleicht_kurz "^oida_vielleicht "',
         'type summary add -w oida -x -F oida_lldb.ergebnis_kurz "^oida_ergebnis "',
