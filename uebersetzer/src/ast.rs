@@ -656,6 +656,9 @@ pub struct Funktion {
     pub selbst_id: usize,
     /// `FUNKTIAUN erster VON T(...)`: die Namen der Typen, die erst beim Aufruf feststehen.
     pub typ_parameter: Vec<String>,
+    /// `VON T IS A Bella`: was der Typ an dieser Stelle können muss (eine Schnittstelle), oder nichts.
+    /// So viele Einträge wie `typ_parameter`.
+    pub typ_bedingungen: Vec<Option<(String, Position)>>,
     /// `... VON DRAUSSN "oida_x" OIDA`: Die Funktion hat keinen Rumpf, sie
     /// steckt unter diesem Namen in der Laufzeit. Nur in der mitgelieferten Bibliothek.
     pub aussen: Option<String>,
@@ -681,6 +684,9 @@ pub struct StrukturDef {
     pub name: String,
     /// `STRUKTUR Paar VON A UND B`: die Namen der Typen, die erst beim Verwenden feststehen.
     pub typ_parameter: Vec<String>,
+    /// `VON T IS A Bella`: was der Typ an dieser Stelle können muss (eine Schnittstelle), oder nichts.
+    /// So viele Einträge wie `typ_parameter`.
+    pub typ_bedingungen: Vec<Option<(String, Position)>>,
     pub felder: Vec<FeldDef>,
     /// `AUFZÖHLUNG Foab ... PASST SCHO`: die Werte, wie sie dastehen (sonst leer).
     pub werte: Vec<(String, Position)>,
@@ -723,6 +729,9 @@ pub struct KlassenDef {
     pub name: String,
     /// `KLASSE Stapel VON T`: die Namen der Typen, die erst beim Verwenden feststehen.
     pub typ_parameter: Vec<String>,
+    /// `VON T IS A Bella`: was der Typ an dieser Stelle können muss (eine Schnittstelle), oder nichts.
+    /// So viele Einträge wie `typ_parameter`.
+    pub typ_bedingungen: Vec<Option<(String, Position)>>,
     /// Der Name hinter `ERBT VON`.
     pub eltern: Option<(String, Position)>,
     pub felder: Vec<KlassenFeldDef>,

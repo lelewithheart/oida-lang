@@ -315,17 +315,28 @@ impl Parser<'_> {
 
     /// `VON T` oder `VON A UND B` hinter dem Namen einer Funktion, Struktur
     /// oder Klasse: die Typen, die erst beim Verwenden feststehen.
-    fn typ_parameter(&mut self) -> Result<Vec<String>, Fehler> {
+    ///
+    /// Hinter einem Namen kann stehen, was der Typ können muss: `VON T IS A Bella`. (Nicht mit
+    /// KAUN: `KLASSE Kistn VON T KAUN Bella` heißt, dass die Klasse selbst Bella kann.)
+    #[allow(clippy::type_complexity)]
+    fn typ_parameter(&mut self) -> Result<(Vec<String>, Vec<Option<(String, Position)>>), Fehler> {
         let mut namen = Vec::new();
+        let mut bedingungen = Vec::new();
         if self.nimm(Schluessel::From) {
             loop {
                 namen.push(self.name("den Typ, der no offn is")?.0);
+                bedingungen.push(if self.nimm(Schluessel::Is) {
+                    let (schnittstelle, pos) = self.name("de Schnittstö, de da Typ kenna muass")?;
+                    Some((schnittstelle, pos))
+                } else {
+                    None
+                });
                 if !self.nimm(Schluessel::And) {
                     break;
                 }
             }
         }
-        Ok(namen)
+        Ok((namen, bedingungen))
     }
 
     /// Die Parameter einer Funktion bis zur schließenden Klammer; die öffnende ist schon gelesen.
@@ -363,6 +374,7 @@ impl Parser<'_> {
             pos,
             selbst_id: 0,
             typ_parameter: Vec::new(),
+            typ_bedingungen: Vec::new(),
             aussen: None,
             gheim: false,
             per_zeiger: Vec::new(),
@@ -568,7 +580,7 @@ impl Parser<'_> {
         let pos = self.weiter().pos; // STRUKTUR
         let wofuer = format!("de {}", self.wort(Schluessel::Struct));
         let (name, _) = self.name(&wofuer)?;
-        let typ_parameter = self.typ_parameter()?;
+        let (typ_parameter, typ_bedingungen) = self.typ_parameter()?;
         let mut felder = Vec::new();
         while !self.ist(Schluessel::End) && self.aktuell().art != TokenArt::DateiEnde {
             let (feld, feld_pos) = self.name("des Föd")?;
@@ -578,7 +590,7 @@ impl Parser<'_> {
             felder.push(FeldDef { name: feld, angabe, pos: feld_pos });
         }
         self.erwarte_end(pos, Schluessel::Struct)?;
-        Ok(StrukturDef { name, typ_parameter, felder, werte: Vec::new(), pos, gheim: false })
+        Ok(StrukturDef { name, typ_parameter, typ_bedingungen, felder, werte: Vec::new(), pos, gheim: false })
     }
 
     /// `AUFZÖHLUNG Foab ROT, GRÜN, BLAU PASST SCHO`: ein eigener Typ mit genau diesen Werten.
@@ -608,7 +620,7 @@ impl Parser<'_> {
         // Im Speicher ist ein Wert die Nummer seiner Stelle, verpackt in eine Struktur mit einem
         // Feld. Dessen Name lässt sich im Programm nicht hinschreiben.
         let felder = vec![FeldDef { name: "#wert".to_string(), angabe: TypAngabe::Einfach(Typ::Zoi), pos }];
-        Ok(StrukturDef { name, typ_parameter: Vec::new(), felder, werte, pos, gheim: false })
+        Ok(StrukturDef { name, typ_parameter: Vec::new(), typ_bedingungen: Vec::new(), felder, werte, pos, gheim: false })
     }
 
     /// Das JE NOCHDEM ist schon gelesen:
@@ -657,7 +669,7 @@ impl Parser<'_> {
         let pos = self.weiter().pos; // KLASSE
         let wofuer = format!("de {}", self.wort(Schluessel::Class));
         let (name, _) = self.name(&wofuer)?;
-        let typ_parameter = self.typ_parameter()?;
+        let (typ_parameter, typ_bedingungen) = self.typ_parameter()?;
         let eltern = if self.nimm(Schluessel::Extends) {
             let wofuer = format!("de {}, von der '{name}' erbt", self.wort(Schluessel::Class));
             Some(self.name(&wofuer)?)
@@ -720,7 +732,7 @@ impl Parser<'_> {
             felder.push(KlassenFeldDef { name: feld, angabe, standard, pos: feld_pos, gheim, schwach });
         }
         self.erwarte_end(pos, Schluessel::Class)?;
-        Ok(KlassenDef { name, typ_parameter, eltern, felder, methoden, pos, gheim: false, schnittstelle: false, kann })
+        Ok(KlassenDef { name, typ_parameter, typ_bedingungen, eltern, felder, methoden, pos, gheim: false, schnittstelle: false, kann })
     }
 
     /// `SCHNITTSTÖ Bella` und darunter die Köpfe der Methoden, ohne Inhalt, bis PASST SCHO.
@@ -759,6 +771,7 @@ impl Parser<'_> {
                 pos: m_pos,
                 selbst_id: 0,
                 typ_parameter: Vec::new(),
+                typ_bedingungen: Vec::new(),
                 aussen: None,
                 gheim: false,
                 per_zeiger: Vec::new(),
@@ -768,6 +781,7 @@ impl Parser<'_> {
         Ok(KlassenDef {
             name,
             typ_parameter: Vec::new(),
+            typ_bedingungen: Vec::new(),
             eltern: None,
             felder: Vec::new(),
             methoden,
@@ -782,7 +796,7 @@ impl Parser<'_> {
         let pos = self.weiter().pos; // FUNKTIAUN
         let wofuer = format!("de {}", self.wort(Schluessel::Function));
         let (name, _) = self.name(&wofuer)?;
-        let typ_parameter = self.typ_parameter()?;
+        let (typ_parameter, typ_bedingungen) = self.typ_parameter()?;
         self.erwarte(TokenArt::KlammerAuf, "a '('")?;
         let parameter = self.parameter()?;
         let rueckgabe_angabe = if self.nimm(Schluessel::Returns) { Some(self.typ_angabe()?) } else { None };
@@ -811,6 +825,7 @@ impl Parser<'_> {
             pos,
             selbst_id: 0,
             typ_parameter,
+            typ_bedingungen,
             aussen,
             gheim: false,
             per_zeiger: Vec::new(),

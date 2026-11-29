@@ -1,0 +1,76 @@
+# Auch bei Feldern merkt sich der Compiler, dass sie nicht NIX sind: nach WENN x.feld != NIX.
+STRUKTUR Punkt
+    x ZOI
+    y ZOI
+PASST SCHO
+
+STRUKTUR Auftrog
+    nam KETTN
+    ziel VIELLEICHT Punkt
+    notiz VIELLEICHT KETTN
+PASST SCHO
+
+KLASSE Gegna
+    nam KETTN
+    ziel VIELLEICHT Gegna = NIX
+    wo VIELLEICHT Punkt = NIX
+    lebn ZOI = 3
+
+    FUNKTIAUN zag() GIBT ZRUCK KETTN
+        # Mit SÖWA genauso.
+        WENN MEI.ziel != NIX DAUN
+            GIB ZRUCK MEI.nam + " -> " + MEI.ziel.nam OIDA
+        PASST SCHO
+        GIB ZRUCK MEI.nam + " -> neamd" OIDA
+    PASST SCHO
+
+    FUNKTIAUN vagiss()
+        MEI.ziel = NIX OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU a = Auftrog("hoin", Punkt(3, 4), NIX) OIDA
+WENN a.ziel != NIX DAUN
+    SCHREIB(a.ziel.x + a.ziel.y, a.ziel) OIDA
+PASST SCHO
+WENN a.notiz == NIX DAUN
+    SCHREIB("ka Notiz") OIDA
+SUNST
+    SCHREIB(LÄNGN(a.notiz)) OIDA
+PASST SCHO
+a.notiz = "schnö" OIDA
+WENN a.notiz != NIX UND LÄNGN(a.notiz) > 3 DAUN
+    SCHREIB(a.notiz + "!", SCHREI(a.notiz)) OIDA
+PASST SCHO
+
+SOG AU hansi = Gegna("Hansi") OIDA
+SOG AU sepp = Gegna("Sepp") OIDA
+hansi.ziel = sepp OIDA
+sepp.wo = Punkt(7, 8) OIDA
+SCHREIB(hansi.zag(), sepp.zag()) OIDA
+
+# Die Kette entlang: jedes Stück einzeln nachgeschaut.
+WENN hansi.ziel != NIX DAUN
+    SCHREIB(hansi.ziel.nam, hansi.ziel.lebn) OIDA
+    WENN hansi.ziel.wo != NIX DAUN
+        SCHREIB(hansi.ziel.wo.x) OIDA
+        # Ein Feld von dem, was sicher da ist, ändern: Das stört nicht.
+        hansi.ziel.lebn = hansi.ziel.lebn - 1 OIDA
+        SCHREIB(hansi.ziel.nam, hansi.ziel.lebn, hansi.ziel.wo.y) OIDA
+    PASST SCHO
+PASST SCHO
+
+# Wer bei NIX aufhört, hat danach sicher etwas.
+FUNKTIAUN weg(g Gegna) GIBT ZRUCK ZOI
+    WENN g.wo == NIX DAUN
+        GIB ZRUCK -1 OIDA
+    PASST SCHO
+    GIB ZRUCK g.wo.x * 10 + g.wo.y OIDA
+PASST SCHO
+SCHREIB(weg(hansi), weg(sepp)) OIDA
+
+# Nachgeschaut und wieder auf NIX gesetzt: Das Zuweisen geht, danach muss man neu nachschauen.
+WENN sepp.wo != NIX DAUN
+    sepp.wo = NIX OIDA
+PASST SCHO
+SCHREIB(sepp.wo == NIX, weg(sepp)) OIDA

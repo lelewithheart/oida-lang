@@ -1,0 +1,24 @@
+SCHNITTSTÖ Bella
+    FUNKTIAUN bell() GIBT ZRUCK KETTN
+PASST SCHO
+KLASSE Katz
+    nam KETTN
+PASST SCHO
+STRUKTUR Punkt
+    x ZOI
+PASST SCHO
+FUNKTIAUN laut VON T IS A Bella(wer T) GIBT ZRUCK KETTN
+    GIB ZRUCK wer.bell() OIDA
+PASST SCHO
+KLASSE Zwinga VON T IS A Bella
+    drin LISTN VON T = []
+PASST SCHO
+FUNKTIAUN gor_nix VON T IS A Punkt(wer T)
+PASST SCHO
+FUNKTIAUN no_wenga VON T IS A Gibtsned(wer T)
+PASST SCHO
+SCHREIB(laut(Katz("Mitzi"))) OIDA
+SCHREIB(laut(5)) OIDA
+SOG AU z = Zwinga VON ZOI() OIDA
+gor_nix(1) OIDA
+no_wenga(1) OIDA

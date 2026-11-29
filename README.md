@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.29)
+## Die Sprache (v0.30)
 
 ### Typen
 
@@ -902,10 +902,20 @@ weil etwas fehlt, mit dem niemand gerechnet hat.
   im Block von `WENN x != NIX DAUN`, im `SUNST` von `WENN x == NIX DAUN`, nach
   `WENN x == NIX DAUN GIB ZRUCK ... PASST SCHO` (auch mit `HAU OB` oder `WEIDA`), rechts von
   `x != NIX UND ...` und in `SOLONG x != NIX TUA`.
-- Das gilt nur für **Variablen**. Ein Feld (`hansi.ziel`) oder eine Stelle in einer Liste könnte
-  inzwischen jemand anderer ändern; die holt man sich zuerst in eine Variable:
-  `SOG AU z = hansi.ziel OIDA` und dann `WENN z != NIX DAUN`.
 - Weist man der Variable wieder etwas zu, das `NIX` sein kann, muss man neu nachschauen.
+- Das gilt auch für **Felder**: Nach `WENN hansi.ziel != NIX DAUN` geht `hansi.ziel.nam`, auch
+  über mehrere Stufen (`WENN a.b != NIX UND a.b.c != NIX DAUN`) und mit `SÖWA`. Ein Feld kann
+  aber jemand anderer ändern, darum vergisst der Compiler bei Feldern früher, was er weiß:
+  - nach jedem Aufruf einer Funktion oder Methode und nach dem Anlegen eines Objekts (dabei
+    könnte das Feld geändert werden);
+  - nach einer Zuweisung an ein Feld mit demselben Namen, egal an welchem Objekt (zwei
+    Variablen können dasselbe Objekt meinen);
+  - am Anfang einer Schleife und nach ihr (drinnen kann man neu nachschauen).
+
+  Braucht man den Wert länger, holt man ihn wie bisher in eine Variable:
+  `SOG AU z = hansi.ziel OIDA` und dann `WENN z != NIX DAUN`.
+- Für eine Stelle in einer Liste (`liste[3]`) und ein Feld mit [`SCHWOCH`](#klassen) gilt das
+  nicht: Die holt man immer zuerst in eine Variable.
 - **Ersatz angeben:** `wert ODA HOID ersatz` nimmt den Wert, und wenn er fehlt, den Ersatz:
   `SOG AU name = spitznom ODA HOID "neamd" OIDA`.
 - Wo `VIELLEICHT ZOI` verlangt ist, passt jede `ZOI` und `NIX`. Umgekehrt nicht.
@@ -1130,6 +1140,25 @@ SOG AU olle LISTN VON Paar VON KETTN UND ZOI = [p] OIDA
   sagt dann dazu, bei welcher Fassung (`bei 'größtes VON Punkt'`). Der Vorteil: In einer Vorlage
   geht alles, was der Typ kann, und sie ist so schnell wie von Hand für diesen Typ geschrieben.
 - Eine Klasse mit `VON` kann nicht erben und nicht vererbt werden.
+- **Was der Typ können muss,** kann man dazusagen: `VON T IS A Bella` nimmt für `T` nur Klassen,
+  die die [Schnittstelle](#schnittstellen) `Bella` können (oder `Bella` selbst).
+
+  ```
+  FUNKTIAUN de_lautn VON T IS A Bella(olle LISTN VON T) GIBT ZRUCK LISTN VON T
+      ...  ana.bell()  ...
+  PASST SCHO
+
+  KLASSE Zwinga VON T IS A Bella
+      drin LISTN VON T = []
+  PASST SCHO
+
+  STRUKTUR Paarl VON A IS A Bella UND B        # nur A muss bellen können
+  ```
+
+  Passt der Typ nicht, sagt es der Compiler dort, wo die Vorlage verwendet wird (`Bei 'de_lautn'
+  muass T 'Bella' kenna, oba a Katz kaun des ned`), und nicht erst an einer Zeile mitten in der
+  Vorlage. Anders als mit einem Parameter vom Typ `LISTN VON Bella` behält die Funktion dabei den
+  genauen Typ: Aus einer `LISTN VON Hund` kommt wieder eine `LISTN VON Hund` heraus.
 - Eine Funktion mit `VON` kann man nicht als Wert verwenden; man packt den Aufruf in eine Funktion ohne Namen.
 
 ### Verzeichnis
@@ -2885,7 +2914,10 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Objekte, die im Kreis aufeinander zeigen, werden erst am Ende des Programms freigegeben, außer
   eine der Richtungen ist ein Feld mit `SCHWOCH`. Von selbst erkennt OIDA Kreise nicht.
   `SCHWOCH` gibt es nur bei Feldern von Klassen, nicht für Listen (`LISTN VON SCHWOCH ...`).
-- Ob etwas `NIX` ist, merkt sich der Compiler nur bei Variablen, nicht bei Feldern und Listenstellen.
+- Ob etwas `NIX` ist, merkt sich der Compiler bei Variablen und Feldern, nicht bei Stellen in einer
+  Liste. Bei Feldern vergisst er es nach jedem Aufruf wieder, auch wenn der das Feld gar nicht ändert.
+- Als Bedingung an eine Vorlage (`VON T IS A ...`) geht nur eine Schnittstelle, nicht "lässt sich
+  mit `<` vergleichen" oder "ist eine Zahl".
 - Ein `FEHLA` hat eine Meldung und höchstens eine Art (einen Wert einer Aufzählung); eigene Daten
   (etwa die Nummer einer Zeile) trägt er nicht, außer in der Meldung. Die Fehler aus der
   Bibliothek haben noch keine Arten.
@@ -2984,7 +3016,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 22 | [Reguläre Ausdrücke](#muster-in-texten-reguläre-ausdrücke): `BRAUCH musta`, suchen, ersetzen, zerlegen, immer in linearer Zeit; Texte mit `@` davor | fertig |
 | 23 | [Arten von Fehlern](#fehler-fehla-und-probier): `FEHLA(meldung, Aufzählung.WERT)`, `f IS A ...`, `f OIS ...` | fertig |
 | 24 | Verweise, die nicht mitzählen: Felder mit [`SCHWOCH`](#klassen) halten ihr Objekt nicht fest; so lassen sich Kreise von Objekten vermeiden | fertig |
-| 25 | `NIX` auch bei Feldern und Listenstellen merken; Bedingungen an Vorlagen (`VON T KAUN ...`) | offen |
+| 25 | `NIX` auch bei [Feldern](#fehlende-werte-vielleicht-und-nix) merken (bei Listenstellen noch nicht); Bedingungen an [Vorlagen](#vorlagen-von-t) (`VON T IS A ...`) | fertig |
 | 26 | Der [Leistungsvergleich](#wie-schnell-ist-das) neu gemessen: mit v0.25 erledigt (davor war er von v0.4), noch einmal nach Schritt 25; dazu Programme mit Threads | zum Teil |
 
 Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen

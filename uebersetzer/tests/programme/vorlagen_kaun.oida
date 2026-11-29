@@ -1,0 +1,77 @@
+# Bedingungen an Vorlagen: VON T IS A Schnittstelle. Wofür T steht, muss die Schnittstelle können.
+SCHNITTSTÖ Bella
+    FUNKTIAUN bell() GIBT ZRUCK KETTN
+PASST SCHO
+
+KLASSE Hund KAUN Bella
+    nam KETTN
+    FUNKTIAUN bell() GIBT ZRUCK KETTN
+        GIB ZRUCK MEI.nam + ": Wau" OIDA
+    PASST SCHO
+PASST SCHO
+
+KLASSE Dackl ERBT VON Hund
+    FUNKTIAUN bell() GIBT ZRUCK KETTN
+        GIB ZRUCK MEI.nam + ": Wiff" OIDA
+    PASST SCHO
+PASST SCHO
+
+KLASSE Robota KAUN Bella
+    numma ZOI
+    FUNKTIAUN bell() GIBT ZRUCK KETTN
+        GIB ZRUCK "R" + KETTN(MEI.numma) + ": BEEP" OIDA
+    PASST SCHO
+PASST SCHO
+
+# Eine Funktion für alles, was bellt: Sie behält den genauen Typ (heraus kommt wieder eine LISTN VON T).
+FUNKTIAUN de_lautn VON T IS A Bella(olle LISTN VON T, ob ZOI) GIBT ZRUCK LISTN VON T
+    SOG AU aus LISTN VON T = [] OIDA
+    FIA JEDE ana IN olle TUA
+        WENN LÄNGN(ana.bell()) > ob DAUN
+            HAU EINE(aus, ana) OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK aus OIDA
+PASST SCHO
+
+# Eine Klasse, die nur etwas aufnimmt, das bellt.
+KLASSE Zwinga VON T IS A Bella
+    drin LISTN VON T = []
+
+    FUNKTIAUN eine(wer T)
+        HAU EINE(MEI.drin, wer) OIDA
+    PASST SCHO
+
+    FUNKTIAUN lärm() GIBT ZRUCK KETTN
+        SOG AU aus = "" OIDA
+        FIA JEDE wer IN MEI.drin TUA
+            aus = aus + wer.bell() + "! " OIDA
+        PASST SCHO
+        GIB ZRUCK aus OIDA
+    PASST SCHO
+PASST SCHO
+
+# Zwei offene Typen, nur einer mit Bedingung.
+STRUKTUR Paarl VON A IS A Bella UND B
+    wer A
+    wos B
+PASST SCHO
+
+SOG AU hund = [Hund("Rex"), Hund("Bello vom Hof")] OIDA
+SOG AU laut = de_lautn(hund, 8) OIDA
+SCHREIB(LÄNGN(laut), laut[0].nam) OIDA
+SCHREIB(LÄNGN(de_lautn([Robota(7), Robota(1234)], 8))) OIDA
+
+SOG AU z = Zwinga VON Hund() OIDA
+z.eine(Hund("Rex")) OIDA
+z.eine(Dackl("Waldi")) OIDA
+SCHREIB(z.lärm()) OIDA
+
+# Auch die Schnittstelle selbst und eine Kindklasse passen.
+SOG AU gmischt = Zwinga VON Bella() OIDA
+gmischt.eine(Robota(3)) OIDA
+gmischt.eine(Dackl("Poldi")) OIDA
+SCHREIB(gmischt.lärm(), LÄNGN(de_lautn([Dackl("Fips")], 0))) OIDA
+
+SOG AU p = Paarl(Robota(9), 2.5) OIDA
+SCHREIB(p.wer.bell(), p.wos) OIDA

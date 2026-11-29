@@ -80,8 +80,18 @@ struct Pruefer<'a> {
     /// In einer Methode: die Klasse und die Nummer von SÖWA.
     selbst: Option<(u32, usize)>,
     /// Die `VIELLEICHT`-Variablen (ihre Nummern), von denen an dieser Stelle
-    /// feststeht, dass sie nicht NIX sind.
+    /// feststeht, dass sie nicht NIX sind. Auch Felder stehen hier, mit einer eigenen Nummer
+    /// ab [`PFAD_BASIS`]: siehe `pfade`.
     sicher: HashSet<usize>,
+    /// Felder, zu denen es schon eine Nummer für `sicher` gibt: `spüla.ziel.nam` ist die
+    /// Variable (ihre Nummer; bei SÖWA [`PFAD_SELBST`]) und die Namen der Felder. Die Stelle in
+    /// dieser Liste plus [`PFAD_BASIS`] ist die Nummer.
+    ///
+    /// Bei einem Feld gilt "nicht NIX" kürzer als bei einer Variable, weil es jemand anderer
+    /// ändern kann: bis zur nächsten Zuweisung an ein Feld mit diesem Namen (egal an welchem
+    /// Objekt: Zwei Variablen können dasselbe Objekt meinen), bis zum nächsten Aufruf einer
+    /// Funktion oder Methode, und nie über den Anfang einer Schleife hinweg.
+    pfade: Vec<(usize, Vec<String>)>,
     /// Was die Meldung zu einem unbekannten Namen dazusagt, wenn es ihn woanders gibt
     /// (siehe [`Programm::hinweise`]).
     hinweise: HashMap<String, String>,
@@ -241,6 +251,7 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
         methoden_klasse: None,
         selbst: None,
         sicher: HashSet::new(),
+        pfade: Vec::new(),
         hinweise: std::mem::take(&mut programm.hinweise),
         probier_erlaubt: false,
         lambdas: Vec::new(),
@@ -295,6 +306,7 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
             pos: test.pos,
             selbst_id: 0,
             typ_parameter: Vec::new(),
+            typ_bedingungen: Vec::new(),
             aussen: None,
             gheim: false,
             per_zeiger: Vec::new(),
@@ -446,6 +458,45 @@ impl Pruefer<'_> {
         false
     }
 
+    /// `VON T IS A Bella`: Wofür `T` an dieser Stelle steht, muss eine Klasse sein, die die
+    /// Schnittstelle kann. Gemeldet wird dort, wo die Vorlage verwendet wird: So sieht man gleich,
+    /// was nicht passt, und nicht erst an einer Zeile mitten in der Vorlage.
+    fn bedingungen_passen(
+        &mut self,
+        vorlage: &str,
+        parameter: &[String],
+        bedingungen: &[Option<(String, Position)>],
+        typen: &[Typ],
+        pos: Position,
+    ) -> bool {
+        let mut passt = true;
+        for ((offen, bedingung), typ) in parameter.iter().zip(bedingungen).zip(typen) {
+            let Some((name, bedingung_pos)) = bedingung else { continue };
+            let (ist, schnittstelle) = (self.wort(Schluessel::Is).to_string(), self.wort(Schluessel::Interface).to_string());
+            let Some(s) = self.klassen_nummern.get(name).copied().filter(|s| self.typen.klassen[*s as usize].schnittstelle) else {
+                let meldung = if self.klassen_nummern.contains_key(name) || self.struktur_nummern.contains_key(name) {
+                    format!("'{name}' is ka {schnittstelle}, des kaun ma ned kenna.")
+                } else {
+                    format!("De {schnittstelle} '{name}' kenn i ned.{}", self.hinweis(name))
+                };
+                self.melde(*bedingung_pos, meldung);
+                passt = false;
+                continue;
+            };
+            let erfuellt = matches!(typ, Typ::Klasse(k) if *k == s || self.typen.erbt_von(*k, s));
+            if !erfuellt && *typ != Typ::Fehler {
+                let meldung = format!(
+                    "Bei '{}' muass {offen} '{name}' kenna ({offen} {ist} {name}), oba {} kaun des ned.",
+                    crate::treiber::ohne_marken(vorlage),
+                    self.typ_name(*typ)
+                );
+                self.melde(pos, meldung);
+                passt = false;
+            }
+        }
+        passt
+    }
+
     /// Die Klasse, die aus einer Vorlage mit diesen Typen entsteht.
     fn klassen_fassung(&mut self, name: &str, typen: Vec<Typ>, pos: Position) -> Typ {
         let schluessel = (name.to_string(), typen.clone());
@@ -453,7 +504,9 @@ impl Pruefer<'_> {
             return Typ::Klasse(*nummer);
         }
         let mut k = self.klassen_vorlagen[name].clone();
-        if !self.typen_anzahl_passt(name, &k.typ_parameter, typen.len(), pos) {
+        if !self.typen_anzahl_passt(name, &k.typ_parameter, typen.len(), pos)
+            || !self.bedingungen_passen(name, &k.typ_parameter, &k.typ_bedingungen, &typen, pos)
+        {
             return Typ::Fehler;
         }
         // Erst die Nummer vergeben: Die Klasse darf in ihren eigenen Feldern vorkommen.
@@ -535,7 +588,9 @@ impl Pruefer<'_> {
             return Typ::Struktur(*nummer);
         }
         let s = self.struktur_vorlagen[name].clone();
-        if !self.typen_anzahl_passt(name, &s.typ_parameter, typen.len(), pos) {
+        if !self.typen_anzahl_passt(name, &s.typ_parameter, typen.len(), pos)
+            || !self.bedingungen_passen(name, &s.typ_parameter, &s.typ_bedingungen, &typen, pos)
+        {
             return Typ::Fehler;
         }
         let nummer = self.typen.strukturen.len() as u32;
@@ -1217,6 +1272,13 @@ impl Pruefer<'_> {
                 || typen.contains(&Typ::Fehler)
                 || !self.typen_anzahl_passt(name, &offen, gewaehlt.len(), pos)
             {
+                return Typ::Fehler;
+            }
+            let (parameter, bedingungen) = {
+                let vorlage = &self.funktions_vorlagen[name];
+                (vorlage.typ_parameter.clone(), vorlage.typ_bedingungen.clone())
+            };
+            if !self.bedingungen_passen(name, &parameter, &bedingungen, &gewaehlt, pos) {
                 return Typ::Fehler;
             }
             let fassung = self.funktions_fassung(name, gewaehlt);
@@ -2490,6 +2552,14 @@ impl Pruefer<'_> {
                         self.sicher.insert(*id);
                     }
                 }
+                // Was über Felder feststand, die hier (vielleicht über ein anderes Objekt) neu
+                // beschrieben werden, steht nicht mehr fest.
+                let wurzel = match &ziel.art {
+                    AusdruckArt::Variable { id, .. } => Some(*id),
+                    _ => None,
+                };
+                let feld = zugewiesenes_feld(ziel).map(str::to_string);
+                self.vergiss_felder_mit(wurzel, feld.as_deref());
                 if ziel_typ == Typ::Fehler || wert_typ == Typ::Fehler {
                     return;
                 }
@@ -2552,7 +2622,7 @@ impl Pruefer<'_> {
                 let wort = self.wenn_wort.take().unwrap_or(Schluessel::If);
                 self.bedingung(bedingung, wort);
                 // Was die Bedingung über NIX sagt, gilt im jeweiligen Zweig.
-                let (wahr, falsch) = fakten(bedingung);
+                let (wahr, falsch) = self.fakten(bedingung);
                 let vorher = self.sicher.clone();
                 self.sicher.extend(wahr);
                 self.block(dann);
@@ -2565,8 +2635,9 @@ impl Pruefer<'_> {
             AnweisungArt::Solong { bedingung, rumpf } => {
                 // Was im Rumpf neu zugewiesen wird, ist beim nächsten Durchlauf nicht mehr sicher.
                 self.vergiss_zugewiesene(rumpf);
+                self.vergiss_felder();
                 self.bedingung(bedingung, Schluessel::While);
-                let (wahr, _) = fakten(bedingung);
+                let (wahr, _) = self.fakten(bedingung);
                 let vorher = self.sicher.clone();
                 self.sicher.extend(wahr);
                 self.schleifen += 1;
@@ -2630,6 +2701,7 @@ impl Pruefer<'_> {
                 }
                 // Die Zählvariable gilt nur in der Schleife.
                 self.vergiss_zugewiesene(rumpf);
+                self.vergiss_felder();
                 let vorher = self.sicher.clone();
                 self.bereiche.push(HashMap::new());
                 *id = self.neue_variable(name, Typ::Zoi, pos);
@@ -2665,6 +2737,7 @@ impl Pruefer<'_> {
                 }
                 // Das Element gilt nur in der Schleife.
                 self.vergiss_zugewiesene(rumpf);
+                self.vergiss_felder();
                 let vorher = self.sicher.clone();
                 self.bereiche.push(HashMap::new());
                 *id = self.neue_variable(name, element, pos);
@@ -2971,6 +3044,17 @@ impl Pruefer<'_> {
 
     /// Bestimmt den Typ eines Ausdrucks und trägt ihn ein.
     fn ausdruck(&mut self, ausdruck: &mut Ausdruck) -> Typ {
+        let war_aufruf = ist_aufruf(&ausdruck.art);
+        let typ = self.ausdruck_innen(ausdruck);
+        // Ein Aufruf kann jedes Feld ändern: Danach steht von keinem mehr fest, dass es nicht NIX ist.
+        // (Die Argumente sind da schon geprüft, in der Reihenfolge, in der sie ausgerechnet werden.)
+        if war_aufruf || ist_aufruf(&ausdruck.art) {
+            self.vergiss_felder();
+        }
+        typ
+    }
+
+    fn ausdruck_innen(&mut self, ausdruck: &mut Ausdruck) -> Typ {
         let pos = ausdruck.pos;
         // Gilt nur für diesen einen Ausdruck, nicht für die darin.
         let probier_erlaubt = std::mem::take(&mut self.probier_erlaubt);
@@ -3093,7 +3177,7 @@ impl Pruefer<'_> {
                 let l = self.ausdruck(links);
                 // Rechts von UND gilt, was links nachgeschaut wurde (x != NIX UND x.lebt());
                 // rechts von ODA das Gegenteil (x == NIX ODA x.lebt()).
-                let (wahr, falsch) = fakten(links);
+                let (wahr, falsch) = self.fakten(links);
                 let fakten = match op {
                     BinaerOp::Und => wahr,
                     BinaerOp::Oda => falsch,
@@ -3128,6 +3212,17 @@ impl Pruefer<'_> {
                         Typ::Fehler
                     } else {
                         match self.typen_ablesen(&vorlagen_name, &offen, &angaben, &typen, pos) {
+                            Some(gewaehlt)
+                                if {
+                                    let (parameter, bedingungen) = {
+                                        let vorlage = &self.funktions_vorlagen[&vorlagen_name];
+                                        (vorlage.typ_parameter.clone(), vorlage.typ_bedingungen.clone())
+                                    };
+                                    !self.bedingungen_passen(&vorlagen_name, &parameter, &bedingungen, &gewaehlt, pos)
+                                } =>
+                            {
+                                Typ::Fehler
+                            }
                             Some(gewaehlt) => {
                                 let fassung = self.funktions_fassung(&vorlagen_name, gewaehlt);
                                 *name = fassung.clone();
@@ -3713,6 +3808,16 @@ impl Pruefer<'_> {
             ausdruck.typ = typ;
             return typ;
         }
+        // Ein Feld, von dem hier feststeht, dass es nicht NIX ist, zählt genauso als sein Wert.
+        if matches!(ausdruck.art, AusdruckArt::Feld { .. })
+            && matches!(typ, Typ::Vielleicht { .. })
+            && self.feld_ist_sicher(ausdruck)
+            && let Some(innen) = self.typen.innen(typ)
+        {
+            let alt = std::mem::replace(ausdruck, Ausdruck::neu(AusdruckArt::Nix, pos));
+            *ausdruck = Ausdruck { art: AusdruckArt::Sicher { innen: Box::new(alt) }, pos, typ: innen };
+            return innen;
+        }
         // Eine Variable, von der hier feststeht, dass sie nicht NIX ist, zählt als ihr Wert.
         if let AusdruckArt::Variable { id, .. } = &ausdruck.art
             && self.sicher.contains(id)
@@ -4205,32 +4310,121 @@ fn sicher_auspacken(ausdruck: &mut Ausdruck) {
     }
 }
 
-/// Was eine (schon geprüfte) Bedingung über NIX sagt: die Variablen, die
-/// sicher da sind, wenn sie stimmt, und die, die sicher da sind, wenn nicht.
-fn fakten(bedingung: &Ausdruck) -> (Vec<usize>, Vec<usize>) {
-    match &bedingung.art {
-        AusdruckArt::IstNix { innen, ist } => match &innen.art {
-            AusdruckArt::Variable { id, .. } if *ist => (Vec::new(), vec![*id]),
-            AusdruckArt::Variable { id, .. } => (vec![*id], Vec::new()),
+/// Ab dieser Nummer steht in `Pruefer::sicher` kein Variable mehr, sondern ein Feld (siehe `Pruefer::pfade`).
+const PFAD_BASIS: usize = 1 << 48;
+/// Die "Variable" am Anfang eines Pfads, der bei SÖWA beginnt.
+const PFAD_SELBST: usize = usize::MAX;
+
+/// `spüla.ziel.nam` als Pfad: die Variable, bei der es losgeht, und die Namen der Felder.
+/// `None`, wenn der Ausdruck etwas anderes ist (eine Stelle in einer Liste, ein Aufruf, ein Feld
+/// mit SCHWOCH: Das kann jederzeit NIX werden).
+fn pfad_von(ausdruck: &Ausdruck) -> Option<(usize, Vec<String>)> {
+    match &ausdruck.art {
+        AusdruckArt::Variable { id, .. } => Some((*id, Vec::new())),
+        AusdruckArt::Selbst { .. } => Some((PFAD_SELBST, Vec::new())),
+        AusdruckArt::Sicher { innen } => pfad_von(innen),
+        AusdruckArt::Feld { objekt, name, .. } if matches!(objekt.typ, Typ::Klasse(_) | Typ::Struktur(_)) => {
+            let (wurzel, mut felder) = pfad_von(objekt)?;
+            felder.push(name.clone());
+            Some((wurzel, felder))
+        }
+        _ => None,
+    }
+}
+
+/// Das Feld, in das eine Zuweisung schreibt: bei `a.b.c = x` ist es `c`.
+fn zugewiesenes_feld(ziel: &Ausdruck) -> Option<&str> {
+    match &ziel.art {
+        AusdruckArt::Feld { name, .. } => Some(name),
+        AusdruckArt::Sicher { innen } => zugewiesenes_feld(innen),
+        AusdruckArt::SchwachLesen { feld } => zugewiesenes_feld(feld),
+        _ => None,
+    }
+}
+
+/// Führt dieser Ausdruck fremden Code aus (eine Funktion, eine Methode, ein neues Objekt mit
+/// seinen Anfangswerten)? Danach kann in jedem Feld etwas anderes stehen.
+fn ist_aufruf(art: &AusdruckArt) -> bool {
+    matches!(
+        art,
+        AusdruckArt::Aufruf { .. }
+            | AusdruckArt::Methode { .. }
+            | AusdruckArt::WertAufruf { .. }
+            | AusdruckArt::ElternAufruf { .. }
+            | AusdruckArt::Erzeug { .. }
+            | AusdruckArt::Nebenbei { .. }
+            | AusdruckArt::WartAuf { .. }
+    )
+}
+
+impl Pruefer<'_> {
+    /// Was eine (schon geprüfte) Bedingung über NIX sagt: die Variablen und Felder, die
+    /// sicher da sind, wenn sie stimmt, und die, die sicher da sind, wenn nicht.
+    fn fakten(&mut self, bedingung: &Ausdruck) -> (Vec<usize>, Vec<usize>) {
+        match &bedingung.art {
+            AusdruckArt::IstNix { innen, ist } => {
+                let nummer = match &innen.art {
+                    AusdruckArt::Variable { id, .. } => Some(*id),
+                    AusdruckArt::Feld { .. } => pfad_von(innen).map(|pfad| self.pfad_nummer(pfad)),
+                    _ => None,
+                };
+                match nummer {
+                    Some(nummer) if *ist => (Vec::new(), vec![nummer]),
+                    Some(nummer) => (vec![nummer], Vec::new()),
+                    None => (Vec::new(), Vec::new()),
+                }
+            }
+            // a UND b stimmt: beide stimmen. Stimmt es nicht, weiß man nichts.
+            AusdruckArt::Binaer { op: BinaerOp::Und, links, rechts } => {
+                let (mut wahr, _) = self.fakten(links);
+                wahr.extend(self.fakten(rechts).0);
+                (wahr, Vec::new())
+            }
+            // a ODA b stimmt nicht: beide stimmen nicht.
+            AusdruckArt::Binaer { op: BinaerOp::Oda, links, rechts } => {
+                let (_, mut falsch) = self.fakten(links);
+                falsch.extend(self.fakten(rechts).1);
+                (Vec::new(), falsch)
+            }
+            AusdruckArt::Unaer { op: UnaerOp::Ned, innen } => {
+                let (wahr, falsch) = self.fakten(innen);
+                (falsch, wahr)
+            }
             _ => (Vec::new(), Vec::new()),
-        },
-        // a UND b stimmt: beide stimmen. Stimmt es nicht, weiß man nichts.
-        AusdruckArt::Binaer { op: BinaerOp::Und, links, rechts } => {
-            let (mut wahr, _) = fakten(links);
-            wahr.extend(fakten(rechts).0);
-            (wahr, Vec::new())
         }
-        // a ODA b stimmt nicht: beide stimmen nicht.
-        AusdruckArt::Binaer { op: BinaerOp::Oda, links, rechts } => {
-            let (_, mut falsch) = fakten(links);
-            falsch.extend(fakten(rechts).1);
-            (Vec::new(), falsch)
-        }
-        AusdruckArt::Unaer { op: UnaerOp::Ned, innen } => {
-            let (wahr, falsch) = fakten(innen);
-            (falsch, wahr)
-        }
-        _ => (Vec::new(), Vec::new()),
+    }
+
+    /// Die Nummer eines Pfads für `sicher` (neu vergeben, wenn es noch keine gibt).
+    fn pfad_nummer(&mut self, pfad: (usize, Vec<String>)) -> usize {
+        let stelle = match self.pfade.iter().position(|p| *p == pfad) {
+            Some(stelle) => stelle,
+            None => {
+                self.pfade.push(pfad);
+                self.pfade.len() - 1
+            }
+        };
+        PFAD_BASIS + stelle
+    }
+
+    /// Steht von diesem Feld gerade fest, dass es nicht NIX ist?
+    fn feld_ist_sicher(&self, ausdruck: &Ausdruck) -> bool {
+        let Some(pfad) = pfad_von(ausdruck) else { return false };
+        self.pfade.iter().position(|p| *p == pfad).is_some_and(|stelle| self.sicher.contains(&(PFAD_BASIS + stelle)))
+    }
+
+    /// Nach einem Aufruf und vor einer Schleife: Von keinem Feld steht mehr fest, dass es nicht NIX ist.
+    fn vergiss_felder(&mut self) {
+        self.sicher.retain(|nummer| *nummer < PFAD_BASIS);
+    }
+
+    /// Nach einer Zuweisung: was mit dieser Variable beginnt (`nur_wurzel`) oder durch ein Feld
+    /// mit diesem Namen geht, steht nicht mehr fest.
+    fn vergiss_felder_mit(&mut self, wurzel: Option<usize>, feld: Option<&str>) {
+        let pfade = &self.pfade;
+        self.sicher.retain(|nummer| {
+            let Some((anfang, felder)) = nummer.checked_sub(PFAD_BASIS).and_then(|stelle| pfade.get(stelle)) else { return true };
+            Some(*anfang) != wurzel && !feld.is_some_and(|name| felder.iter().any(|f| f == name))
+        });
     }
 }
 
@@ -5146,11 +5340,66 @@ mod tests {
         assert_eq!(f.pos.zeile, 17, "{f:?}");
         // Die Kette entlang: Die Bedingung der Schleife fragt jedes Mal neu.
         ok(&format!("{SUCH}SOG AU w = such(1) OIDA\nSOLONG w != NIX TUA\n SCHREIB(w.name) OIDA\n w = w.ziel OIDA\nPASST SCHO"));
-        // Ein Feld gilt nie als sicher: Jemand anderer könnte es ändern.
-        let f = fehler(&format!(
-            "{SUCH}SOG AU w = Wesen(\"a\") OIDA\nWENN w.ziel != NIX DAUN\n SCHREIB(w.ziel.name) OIDA\nPASST SCHO"
-        ));
-        assert!(f.meldung.starts_with("Des kunnt NIX sei. Tua's z'erst in a Variable"), "{}", f.meldung);
+    }
+
+    #[test]
+    fn auch_bei_feldern_steht_fest_dass_sie_nicht_nix_sind() {
+        // Dasselbe Programm mit verschiedenen Zeilen zwischen dem Nachschauen und dem Verwenden.
+        let mit = |dazwischen: &str| {
+            format!(
+                "{SUCH}FUNKTIAUN moch_wos()\n SCHREIB(1) OIDA\nPASST SCHO\nFUNKTIAUN ans() GIBT ZRUCK KETTN\n GIB ZRUCK \"1\" OIDA\nPASST SCHO\n\
+                 SOG AU w = Wesen(\"a\") OIDA\nSOG AU v = Wesen(\"b\") OIDA\n\
+                 WENN w.ziel != NIX DAUN\n{dazwischen} SCHREIB(w.ziel.name) OIDA\nPASST SCHO"
+            )
+        };
+        let geht = |dazwischen: &str| drop(ok(&mit(dazwischen)));
+        let geht_nicht = |dazwischen: &str| {
+            let f = fehler(&mit(dazwischen));
+            assert!(f.meldung.starts_with("Des kunnt NIX sei."), "{dazwischen}: {}", f.meldung);
+        };
+        // Gleich danach, nach einer Ausgabe, und nach einer Zuweisung an etwas ganz anderes.
+        geht("");
+        geht(" SCHREIB(w.ziel.name, w.name) OIDA\n");
+        geht(" w.name = \"c\" OIDA\n SOG AU x = 3 OIDA\n x = 4 OIDA\n");
+        // Ein Feld von dem, was sicher da ist, darf man ändern (es heißt anders als das, worauf es ankommt).
+        geht(" w.ziel.name = \"neich\" OIDA\n");
+        // Nach einem Aufruf (er könnte das Feld ändern) steht nichts mehr fest; auch nicht bei einer Methode
+        // und nicht bei einem neuen Objekt.
+        geht_nicht(" moch_wos() OIDA\n");
+        geht_nicht(" SOG AU u = Wesen(\"c\") OIDA\n");
+        // In einem Ausdruck zählt die Reihenfolge: erst lesen, dann rufen geht; umgekehrt nicht.
+        ok(&mit(" SCHREIB(w.ziel.name + ans()) OIDA\n").replace("\n SCHREIB(w.ziel.name) OIDA\nPASST SCHO", "\nPASST SCHO"));
+        geht_nicht(" SCHREIB(ans()) OIDA\n");
+        let f = fehler(&mit(" SCHREIB(ans() + w.ziel.name) OIDA\n").replace("\n SCHREIB(w.ziel.name) OIDA\nPASST SCHO", "\nPASST SCHO"));
+        assert!(f.meldung.starts_with("Des kunnt NIX sei."), "{}", f.meldung);
+        // Eine Zuweisung an ein Feld mit demselben Namen, auch bei einem anderen Objekt (v könnte dasselbe sein wie w).
+        geht_nicht(" v.ziel = NIX OIDA\n");
+        geht_nicht(" w.ziel = NIX OIDA\n");
+        geht_nicht(" w.ziel.ziel = NIX OIDA\n");
+        // Die Variable selbst bekommt etwas anderes.
+        geht_nicht(" w = v OIDA\n");
+        // In einer Schleife steht es nicht fest (beim zweiten Durchlauf kann es anders sein), außer man schaut drinnen nach.
+        let ohne_schluss = |dazwischen: &str| mit(dazwischen).replace("\n SCHREIB(w.ziel.name) OIDA\nPASST SCHO", "\nPASST SCHO");
+        let f = fehler(&ohne_schluss(" SOLONG WOAHR TUA\n  SCHREIB(w.ziel.name) OIDA\n PASST SCHO\n"));
+        assert!(f.meldung.starts_with("Des kunnt NIX sei."), "{}", f.meldung);
+        ok(&ohne_schluss(" SOLONG w.ziel != NIX TUA\n  SCHREIB(w.ziel.name) OIDA\n  w.ziel = NIX OIDA\n PASST SCHO\n"));
+        // Auch nach der Schleife steht es nicht mehr fest: Ihr Inhalt könnte das Feld geändert haben.
+        geht_nicht(" SOLONG WOAHR TUA\n  SCHREIB(1) OIDA\n PASST SCHO\n");
+        // Was in einem Zweig nachgeschaut wurde, gilt danach nicht.
+        let f = fehler(&format!("{SUCH}SOG AU w = Wesen(\"a\") OIDA\nWENN w.ziel != NIX DAUN\n SCHREIB(1) OIDA\nPASST SCHO\nSCHREIB(w.ziel.name) OIDA"));
+        assert!(f.meldung.starts_with("Des kunnt NIX sei."), "{}", f.meldung);
+        // Wer bei NIX aufhört, hat danach sicher etwas; und in der Bedingung selbst gilt es rechts vom UND.
+        ok(&format!("{SUCH}FUNKTIAUN f(w Wesen) GIBT ZRUCK KETTN\n WENN w.ziel == NIX DAUN\n  GIB ZRUCK \"\" OIDA\n PASST SCHO\n GIB ZRUCK w.ziel.name OIDA\nPASST SCHO"));
+        ok(&format!("{SUCH}SOG AU w = Wesen(\"a\") OIDA\nSCHREIB(w.ziel != NIX UND w.ziel.name == \"b\") OIDA"));
+        // Zwei Stück weit: jedes einzeln.
+        ok(&format!("{SUCH}SOG AU w = Wesen(\"a\") OIDA\nWENN w.ziel != NIX UND w.ziel.ziel != NIX DAUN\n SCHREIB(w.ziel.ziel.name) OIDA\nPASST SCHO"));
+        let f = fehler(&format!("{SUCH}SOG AU w = Wesen(\"a\") OIDA\nWENN w.ziel != NIX DAUN\n SCHREIB(w.ziel.ziel.name) OIDA\nPASST SCHO"));
+        assert!(f.meldung.starts_with("Des kunnt NIX sei."), "{}", f.meldung);
+        // Ein Feld mit SCHWOCH kann jederzeit NIX werden: Dort hilft Nachschauen nicht, nur eine Variable.
+        let schwach = "KLASSE Knotn\n nam KETTN\n voda SCHWOCH Knotn\nPASST SCHO\nSOG AU k = Knotn(\"a\") OIDA\n";
+        let f = fehler(&format!("{schwach}WENN k.voda != NIX DAUN\n SCHREIB(k.voda.nam) OIDA\nPASST SCHO"));
+        assert!(f.meldung.starts_with("Des kunnt NIX sei."), "{}", f.meldung);
+        ok(&format!("{schwach}SOG AU v = k.voda OIDA\nWENN v != NIX DAUN\n SCHREIB(v.nam) OIDA\nPASST SCHO"));
     }
 
     #[test]
