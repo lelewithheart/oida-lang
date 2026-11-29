@@ -1,0 +1,141 @@
+# Mehr vom Überladen: eigenes ==, eine Funktion mit VON neben festen Fassungen,
+# mehrere Fassungen einer Methode.
+
+# 1. Eigenes ==: Zwei Brüche sind gleich, wenn sie denselben Wert haben (1/2 == 2/4).
+STRUKTUR Bruch
+    obn ZOI
+    untn ZOI
+PASST SCHO
+
+FUNKTIAUN ==(a Bruch, b Bruch) GIBT ZRUCK JONA
+    GIB ZRUCK a.obn * b.untn == b.obn * a.untn OIDA
+PASST SCHO
+
+SOG AU hoibe = Bruch(1, 2) OIDA
+SCHREIB(hoibe == Bruch(2, 4), hoibe != Bruch(2, 4), hoibe == Bruch(1, 3), hoibe != Bruch(1, 3)) OIDA
+
+# Auch in einer Funktion mit VON gilt für Brüche das eigene ==.
+FUNKTIAUN is_drin VON T(liste LISTN VON T, gsuacht T) GIBT ZRUCK JONA
+    FIA JEDE ans IN liste TUA
+        WENN ans == gsuacht DAUN
+            GIB ZRUCK WOAHR OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK FOISCH OIDA
+PASST SCHO
+
+SOG AU brüch = [Bruch(1, 3), Bruch(3, 6), Bruch(5, 7)] OIDA
+SCHREIB(is_drin(brüch, hoibe), is_drin(brüch, Bruch(10, 14)), is_drin(brüch, Bruch(1, 7)), is_drin([1, 2, 3], 2)) OIDA
+
+# Bei Objekten heißt == sonst "dasselbe Objekt". Mit einem eigenen == zählt der Inhalt.
+KLASSE Kortn
+    foab KETTN
+    wert ZOI
+PASST SCHO
+
+KLASSE Münz
+    wert ZOI
+PASST SCHO
+
+FUNKTIAUN ==(a Kortn, b Kortn) GIBT ZRUCK JONA
+    GIB ZRUCK a.foab == b.foab UND a.wert == b.wert OIDA
+PASST SCHO
+
+SOG AU ass = Kortn("Herz", 11) OIDA
+SOG AU münz = Münz(1) OIDA
+SCHREIB(ass == Kortn("Herz", 11), ass != Kortn("Herz", 10), münz == Münz(1), münz == münz) OIDA
+
+# 2. Eine Funktion mit VON neben festen Fassungen: Passt eine feste, gilt die; sonst die mit VON.
+FUNKTIAUN zeig VON T(wert T) GIBT ZRUCK KETTN
+    GIB ZRUCK "irgendwos" OIDA
+PASST SCHO
+
+FUNKTIAUN zeig(wert ZOI) GIBT ZRUCK KETTN
+    GIB ZRUCK "a Zoi: " + KETTN(wert) OIDA
+PASST SCHO
+
+FUNKTIAUN zeig(wert KETTN) GIBT ZRUCK KETTN
+    GIB ZRUCK "a Text: " + wert OIDA
+PASST SCHO
+
+SCHREIB(zeig(5), "|", zeig("servas"), "|", zeig(2.5), "|", zeig(hoibe), "|", zeig([1, 2]), "|", zeig VON JONA(WOAHR)) OIDA
+
+# Auch mit Werten mit Namen und mit Vorgaben.
+FUNKTIAUN pack VON T(wos T, wia_oft ZOI = 2) GIBT ZRUCK LISTN VON T
+    SOG AU liste LISTN VON T = [] OIDA
+    FIA i VON 1 BIS wia_oft TUA
+        HAU EINE(liste, wos) OIDA
+    PASST SCHO
+    GIB ZRUCK liste OIDA
+PASST SCHO
+
+FUNKTIAUN pack(wos KETTN, wia_oft ZOI = 2) GIBT ZRUCK KETTN
+    SOG AU text = "" OIDA
+    FIA i VON 1 BIS wia_oft TUA
+        text += wos OIDA
+    PASST SCHO
+    GIB ZRUCK text OIDA
+PASST SCHO
+
+SCHREIB(pack("ab"), pack(7), pack(wos: 1.5, wia_oft: 3), pack("x", wia_oft: 4)) OIDA
+
+# 3. Mehrere Fassungen einer Methode: Welche gemeint ist, sagen die Werte.
+KLASSE Schreiba
+    zeiln LISTN VON KETTN = []
+
+    FUNKTIAUN notier(text KETTN)
+        HAU EINE(SÖWA.zeiln, text) OIDA
+    PASST SCHO
+
+    FUNKTIAUN notier(numma ZOI)
+        SÖWA.notier("Zoi " + KETTN(numma)) OIDA
+    PASST SCHO
+
+    FUNKTIAUN notier(text KETTN, wia_oft ZOI)
+        FIA i VON 1 BIS wia_oft TUA
+            SÖWA.notier(text) OIDA
+        PASST SCHO
+    PASST SCHO
+
+    FUNKTIAUN notier(wos LISTN VON ZOI, trenna KETTN = ", ") GIBT ZRUCK ZOI
+        SOG AU text = "" OIDA
+        FIA JEDE numma IN wos TUA
+            WENN text != "" DAUN
+                text += trenna OIDA
+            PASST SCHO
+            text += KETTN(numma) OIDA
+        PASST SCHO
+        SÖWA.notier(text) OIDA
+        GIB ZRUCK LÄNGN(wos) OIDA
+    PASST SCHO
+PASST SCHO
+
+# Wer erbt, kann jede Fassung für sich ersetzen.
+KLASSE Lauta ERBT VON Schreiba
+    FUNKTIAUN notier(text KETTN)
+        DE OIDN.notier(text + "!") OIDA
+    PASST SCHO
+
+    FUNKTIAUN notier(numma ZOI)
+        DE OIDN.notier(numma * 10) OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU schreiba = Schreiba() OIDA
+schreiba.notier("servas") OIDA
+schreiba.notier(7) OIDA
+schreiba.notier("ha", 2) OIDA
+SOG AU wia_vü = schreiba.notier([1, 2, 3]) OIDA
+schreiba.notier([4, 5], trenna: " und ") OIDA
+SCHREIB(schreiba.zeiln, wia_vü) OIDA
+
+SOG AU lauta = Lauta() OIDA
+lauta.notier("servas") OIDA
+lauta.notier(7) OIDA
+lauta.notier("ha", 2) OIDA
+SCHREIB(lauta.zeiln) OIDA
+
+# Hinter einer Variable vom Typ der Eltern gilt, wie immer, die Fassung vom Kind.
+SOG AU irgendana Schreiba = lauta OIDA
+irgendana.notier(1) OIDA
+SCHREIB(irgendana.zeiln[LÄNGN(irgendana.zeiln) - 1]) OIDA

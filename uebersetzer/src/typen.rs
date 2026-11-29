@@ -152,6 +152,9 @@ struct Pruefer<'a> {
     /// Funktionen, die es in mehreren Fassungen gibt (gleicher Name, andere Werte): der Name, wie er
     /// im Programm steht -> die Namen der Fassungen (`zeig#01`, `zeig#02`), unter denen sie in `signaturen` stehen.
     ueberladen: HashMap<String, Vec<String>>,
+    /// Eine Funktion mit VON, die so heißt wie feste Fassungen: ihr Name im Programm -> wie sie
+    /// hier heißt (`name#00`). Passt bei einem Aufruf keine feste Fassung, ist sie gemeint.
+    vorlage_neben: HashMap<String, String>,
     /// Die Tupel, die es schon gibt: ihre Typen -> die Nummer der Struktur dazu.
     tupel: HashMap<Vec<Typ>, u32>,
     /// Namen von Variablen, die in der Funktion, die gerade geprüft wird, als gemeinsamer Platz
@@ -308,6 +311,7 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
         konstanten_in_arbeit: Vec::new(),
         methoden_vorgaben: HashMap::new(),
         ueberladen: HashMap::new(),
+        vorlage_neben: HashMap::new(),
         tupel: HashMap::new(),
         geteilt: HashSet::new(),
         zu_teilen: HashSet::new(),
@@ -395,7 +399,27 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
         if OPERATOR_NAMEN.contains(&f.name.as_str()) {
             p.operator_kopf(f);
         }
-        if !vorlage && wie_oft.get(&f.name).copied().unwrap_or(0) > 1 && !vorlagen_namen.contains(&f.name) {
+        if vorlage && wie_oft.contains_key(&f.name) && !OPERATOR_NAMEN.contains(&f.name.as_str()) {
+            // Eine Vorlage neben festen Fassungen desselben Namens: Sie gilt, wenn keine feste passt.
+            if p.vorlage_neben.contains_key(&f.name) {
+                let meldung = format!(
+                    "Von '{}' gibt's scho a {} mit {}. Nebn de festn Fassungen geht nur ane.",
+                    f.name,
+                    p.wort(Schluessel::Function),
+                    p.wort(Schluessel::From)
+                );
+                p.melde(f.pos, meldung);
+                f.typ_parameter.clear();
+                continue;
+            }
+            let intern = format!("{}#00", f.name);
+            p.vorlage_neben.insert(f.name.clone(), intern.clone());
+            p.ueberladen.entry(f.name.clone()).or_default();
+            f.name = intern.clone();
+            p.funktions_vorlagen.insert(intern, f.clone());
+            continue;
+        }
+        if !vorlage && (wie_oft.get(&f.name).copied().unwrap_or(0) > 1 || vorlagen_namen.contains(&f.name)) {
             // Eine von mehreren Fassungen: Sie bekommt einen eigenen Namen; welche ein Aufruf meint, entscheiden die Typen.
             let name = f.name.clone();
             let typen: Vec<Typ> = f.parameter.iter().map(|x| x.typ).collect();
@@ -1774,10 +1798,16 @@ impl Pruefer<'_> {
     /// `Stapel VON ZOI(...)`: ein neuer Wert, dessen Typ dabeisteht.
     fn erzeug(&mut self, ausdruck: &mut Ausdruck) -> Typ {
         let pos = ausdruck.pos;
-        let AusdruckArt::Erzeug { angabe, mut argumente } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix)
+        let AusdruckArt::Erzeug { mut angabe, mut argumente } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix)
         else {
             unreachable!()
         };
+        // Eine Vorlage neben festen Fassungen heißt hier anders (siehe `vorlage_neben`).
+        if let TypAngabe::Generisch { name, .. } = &mut angabe
+            && let Some(intern) = self.vorlage_neben.get(name.as_str())
+        {
+            *name = intern.clone();
+        }
         // `neicha_kanal VON ZOI()`: eine Funktion mit VON, bei der die Typen dabeistehen
         // (weil sie sich aus den Werten in der Klammer nicht ablesen lassen).
         if let TypAngabe::Generisch { name, argumente: angaben, .. } = &angabe
@@ -2405,19 +2435,49 @@ impl Pruefer<'_> {
                     schwach: feld.schwach,
                 });
             }
-            let mut eigene: Vec<String> = Vec::new();
+            // Was von den Eltern kommt (Name hier, Typen der Werte, Klasse), und was diese Klasse selbst
+            // schon hat (Name im Programm, Typen der Werte).
+            let geerbt: Vec<(String, Vec<Typ>, u32)> = methoden.iter().map(|m| (m.name.clone(), m.parameter.clone(), m.klasse)).collect();
+            let mut eigene: Vec<(String, Vec<Typ>)> = Vec::new();
             for m in &mut definitionen[n].methoden {
                 for parameter in &mut m.parameter {
                     parameter.typ = self.typ_aus(&parameter.angabe);
                 }
                 m.rueckgabe = m.rueckgabe_angabe.as_ref().map_or(Typ::Nix, |angabe| self.typ_aus(angabe));
-                if eigene.contains(&m.name) {
-                    let meldung = format!("De Methode '{}' gibt's in '{klassen_name}' scho. Zwamoi geht ned.", m.name);
+                // Mehrere Methoden mit demselben Namen sind Fassungen voneinander, wenn sie in
+                // derselben Klasse stehen und andere Werte nehmen. Die erste heißt, wie sie dasteht,
+                // jede weitere bekommt hier eine Nummer dazu (`name#02`). Eine Klasse, die erbt,
+                // kann jede Fassung ersetzen (gleiche Werte), aber keine neue dazustellen: So bleibt
+                // ein Tippfehler bei den Werten ein Fehler und wird nicht still zu einer neuen Fassung.
+                let typen: Vec<Typ> = m.parameter.iter().map(|p| p.typ).collect();
+                let sichtbar = m.name.clone();
+                if eigene.iter().any(|(name, parameter)| *name == sichtbar && *parameter == typen) {
+                    let meldung = format!("De Methode '{sichtbar}' gibt's in '{klassen_name}' scho. Zwamoi geht ned.");
                     self.melde(m.pos, meldung);
                     continue;
                 }
-                eigene.push(m.name.clone());
-                if felder.iter().any(|f| f.name == m.name) {
+                let von_den_eltern: Vec<&(String, Vec<Typ>, u32)> =
+                    geerbt.iter().filter(|(name, _, _)| methoden_sichtbar(name) == sichtbar).collect();
+                let schon_da = eigene.iter().filter(|(name, _)| *name == sichtbar).count();
+                eigene.push((sichtbar.clone(), typen.clone()));
+                match von_den_eltern.iter().find(|(_, parameter, _)| *parameter == typen) {
+                    // Ersetzt eine geerbte Fassung: Sie heißt hier wie dort.
+                    Some((intern, _, _)) => m.name = intern.clone(),
+                    // Die Eltern haben die Methode, aber nicht mit diesen Werten: Dazustellen geht nicht.
+                    None if !von_den_eltern.is_empty() => {
+                        let meldung = format!(
+                            "De Methode '{sichtbar}' in '{klassen_name}' passt ned zu der in '{}': \
+                             Sie muass de gleichn Werte nehma und des Gleiche zruckgebn.",
+                            self.typen.klassen[von_den_eltern[0].2 as usize].name
+                        );
+                        self.fehler.push(Fehler::neu(m.pos, meldung));
+                        continue;
+                    }
+                    // Eine weitere Fassung in der Klasse, die die Methode als erste hat.
+                    None if schon_da > 0 => m.name = format!("{sichtbar}#0{}", schon_da + 1),
+                    None => {}
+                }
+                if felder.iter().any(|f| f.name == sichtbar) {
                     let meldung = format!(
                         "'{}' is in '{klassen_name}' scho a Föd, des kaun ned a no a Methode sei.",
                         m.name
@@ -2444,7 +2504,7 @@ impl Pruefer<'_> {
                             let meldung = format!(
                                 "De Methode '{}' in '{klassen_name}' passt ned zu der in '{}': \
                                  Sie muass de gleichn Werte nehma und des Gleiche zruckgebn.",
-                                m.name, self.typen.klassen[alt.klasse as usize].name
+                                sichtbar, self.typen.klassen[alt.klasse as usize].name
                             );
                             self.fehler.push(Fehler::neu(m.pos, meldung));
                         }
@@ -2503,7 +2563,14 @@ impl Pruefer<'_> {
             let mut passt = true;
             for m in &verlangt {
                 let gefunden = self.typen.klassen[n].methoden.iter().find(|eigene| eigene.name == m.name).cloned();
+                let fassungen = self.typen.klassen[n].methoden.iter().filter(|eigene| methoden_sichtbar(&eigene.name) == m.name).count();
                 let meldung = match gefunden {
+                    Some(_) if fassungen > 1 => format!(
+                        "'{klassen_name}' kaun '{name}' no ned: Von da Methode '{}' gibt's in '{klassen_name}' mehrere Fassungen, \
+                         und wos a {} valaungt, derf nur ane hom.",
+                        m.name,
+                        self.wort(Schluessel::Interface)
+                    ),
                     None => format!(
                         "'{klassen_name}' kaun '{name}' no ned: De Methode '{}' fehlt.",
                         m.name
@@ -2695,8 +2762,11 @@ impl Pruefer<'_> {
 
     /// Prüft `DE OIDN.name(argumente)`. Gibt die Klasse zurück, in der die
     /// aufgerufene Fassung steht, und ihren Rückgabetyp.
-    fn eltern_aufruf(&mut self, name: &str, argumente: &mut [Ausdruck], pos: Position) -> Option<(u32, Typ)> {
-        let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
+    fn eltern_aufruf(&mut self, name: &str, argumente: &mut [Ausdruck], geprueft: bool, pos: Position) -> Option<(u32, Typ)> {
+        let typen: Vec<Typ> = argumente
+            .iter_mut()
+            .map(|a| if geprueft && !matches!(a.art, AusdruckArt::Vorgabe { .. }) { a.typ } else { self.ausdruck(a) })
+            .collect();
         let Some((klasse, _)) = self.selbst else {
             let meldung = format!("{} gibt's nur in ana Methode.", self.wort(Schluessel::Super));
             self.melde(pos, meldung);
@@ -4061,42 +4131,8 @@ impl Pruefer<'_> {
                 // Eine Vorlage: Aus den Werten ergibt sich, welche Fassung gemeint ist.
                 if !geordnet {
                     Typ::Fehler
-                } else if let Some(vorlage) = self.funktions_vorlagen.get(name.as_str()) {
-                    let offen = vorlage.typ_parameter.clone();
-                    let angaben: Vec<TypAngabe> = vorlage.parameter.iter().map(|p| p.angabe.clone()).collect();
-                    let vorlagen_name = name.clone();
-                    if typen.contains(&Typ::Fehler) {
-                        Typ::Fehler
-                    } else if angaben.len() != typen.len() {
-                        let meldung = format!(
-                            "'{vorlagen_name}' wü {} hom, du gibst eam {}.",
-                            anzahl(angaben.len()),
-                            anzahl(typen.len())
-                        );
-                        self.melde(pos, meldung);
-                        Typ::Fehler
-                    } else {
-                        match self.typen_ablesen(&vorlagen_name, &offen, &angaben, &typen, pos) {
-                            Some(gewaehlt)
-                                if {
-                                    let (parameter, bedingungen) = {
-                                        let vorlage = &self.funktions_vorlagen[&vorlagen_name];
-                                        (vorlage.typ_parameter.clone(), vorlage.typ_bedingungen.clone())
-                                    };
-                                    !self.bedingungen_passen(&vorlagen_name, &parameter, &bedingungen, &gewaehlt, pos)
-                                } =>
-                            {
-                                Typ::Fehler
-                            }
-                            Some(gewaehlt) => {
-                                let fassung = self.funktions_fassung(&vorlagen_name, gewaehlt);
-                                *name = fassung.clone();
-                                self.draussen_pruefen(&vorlagen_name, &fassung, pos);
-                                self.aufruf(&fassung, argumente, &typen, pos)
-                            }
-                            None => Typ::Fehler,
-                        }
-                    }
+                } else if self.funktions_vorlagen.contains_key(name.as_str()) {
+                    self.vorlagen_aufruf(name, argumente, &typen, pos)
                 } else {
                     let name = name.clone();
                     self.aufruf(&name, argumente, &typen, pos)
@@ -4448,9 +4484,15 @@ impl Pruefer<'_> {
             },
             AusdruckArt::Methode { objekt, name, argumente, nummer } => {
                 let mut objekt_typ = self.ausdruck(objekt);
+                // Gibt es von der Methode mehrere Fassungen, entscheiden die Typen der Werte
+                // (die sind danach schon geprüft).
+                let gewaehlt = self.methoden_fassung(objekt_typ, name, argumente, pos);
                 let name = name.clone();
-                let geordnet = self.ordne_methode(objekt_typ, &name, argumente, pos);
-                let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
+                let geordnet = gewaehlt != Some(false) && self.ordne_methode(objekt_typ, &name, argumente, pos);
+                let typen: Vec<Typ> = argumente
+                    .iter_mut()
+                    .map(|a| if gewaehlt.is_some() && !matches!(a.art, AusdruckArt::Vorgabe { .. }) { a.typ } else { self.ausdruck(a) })
+                    .collect();
                 if !geordnet {
                     objekt_typ = Typ::Fehler;
                 }
@@ -4484,10 +4526,12 @@ impl Pruefer<'_> {
                 }
             }
             AusdruckArt::ElternAufruf { name, argumente, klasse } => {
-                let name = name.clone();
                 let eltern = self.selbst.and_then(|(klasse, _)| self.typen.klassen[klasse as usize].eltern);
-                let geordnet = eltern.is_none_or(|eltern| self.ordne_methode(Typ::Klasse(eltern), &name, argumente, pos));
-                match self.eltern_aufruf(&name, argumente, pos).filter(|_| geordnet) {
+                let gewaehlt = eltern.and_then(|eltern| self.methoden_fassung(Typ::Klasse(eltern), name, argumente, pos));
+                let name = name.clone();
+                let geordnet = gewaehlt != Some(false)
+                    && eltern.is_none_or(|eltern| self.ordne_methode(Typ::Klasse(eltern), &name, argumente, pos));
+                match self.eltern_aufruf(&name, argumente, gewaehlt.is_some(), pos).filter(|_| geordnet) {
                     Some((in_klasse, rueckgabe)) => {
                         *klasse = in_klasse;
                         rueckgabe
@@ -5516,6 +5560,9 @@ fn operator_von(op: BinaerOp) -> Option<(&'static str, bool, bool)> {
         BinaerOp::Groesser => ("<", true, false),
         BinaerOp::GroesserGleich => ("<", false, true),
         BinaerOp::KleinerGleich => ("<", true, true),
+        // Aus `==` ergibt sich `!=`: das Gegenteil.
+        BinaerOp::Gleich => ("==", false, false),
+        BinaerOp::Ungleich => ("==", false, true),
         _ => return None,
     })
 }
@@ -5538,6 +5585,8 @@ impl Pruefer<'_> {
             Some(format!("Bei an Zeichn wia '{zeichen}' gibt's kane Vorgabn: Do stehn imma beide Werte do."))
         } else if zeichen == "<" && f.rueckgabe != Typ::Jona && f.rueckgabe != Typ::Fehler {
             Some(format!("'<' muass {} zruckgebn: Is da linke Wert klana?", self.typ_name(Typ::Jona)))
+        } else if zeichen == "==" && f.rueckgabe != Typ::Jona && f.rueckgabe != Typ::Fehler {
+            Some(format!("'==' muass {} zruckgebn: San de zwa Werte gleich?", self.typ_name(Typ::Jona)))
         } else if f.rueckgabe == Typ::Nix {
             Some(format!("'{zeichen}' muass wos zruckgebn: des Ergebnis von da Rechnung."))
         } else if f.parameter.len() == 2 && self.rechnet_selbst(&zeichen, f.parameter[0].typ, f.parameter[1].typ)
@@ -5560,6 +5609,7 @@ impl Pruefer<'_> {
             "*" => BinaerOp::Mal,
             "/" => BinaerOp::Durch,
             "%" => BinaerOp::Rest,
+            "==" => BinaerOp::Gleich,
             _ => BinaerOp::Kleiner,
         };
         binaer_ergebnis(op, links, rechts).is_some()
@@ -5574,11 +5624,21 @@ impl Pruefer<'_> {
             None if self.signaturen.contains_key(name) => vec![name.to_string()],
             None => Vec::new(),
         };
+        let kandidaten: Vec<Kandidat> = alle
+            .into_iter()
+            .map(|intern| {
+                let signatur = &self.signaturen[&intern];
+                let hat_vorgabe: Vec<bool> = signatur.vorgaben.iter().map(Option::is_some).collect();
+                (intern, signatur.parameter.clone(), signatur.namen.clone(), hat_vorgabe)
+            })
+            .collect();
+        self.passende(kandidaten, ohne, mit)
+    }
+
+    /// Die Kandidaten (Name hier, Typen, Namen und "hat eine Vorgabe" je Parameter), die zu den Werten passen.
+    fn passende(&mut self, kandidaten: Vec<Kandidat>, ohne: &[Ausdruck], mit: &[(String, Ausdruck)]) -> Vec<String> {
         let (mut genau, mut geht) = (Vec::new(), Vec::new());
-        for intern in alle {
-            let signatur = &self.signaturen[&intern];
-            let (parameter, namen) = (signatur.parameter.clone(), signatur.namen.clone());
-            let hat_vorgabe: Vec<bool> = signatur.vorgaben.iter().map(Option::is_some).collect();
+        for (intern, parameter, namen, hat_vorgabe) in kandidaten {
             if ohne.len() + mit.len() > parameter.len() {
                 continue;
             }
@@ -5609,10 +5669,97 @@ impl Pruefer<'_> {
         if genau.is_empty() { geht } else { genau }
     }
 
+    /// Gibt es von der Methode `name` an einem Objekt dieses Typs mehrere Fassungen, wird hier nach
+    /// den Typen der Werte gewählt und `name` auf die gewählte gesetzt. `None`: Es gibt nur eine
+    /// (dann ist nichts geprüft). Sonst sind die Werte geprüft, und es steht da, ob eine gefunden wurde.
+    fn methoden_fassung(&mut self, objekt_typ: Typ, name: &mut String, argumente: &mut [Ausdruck], pos: Position) -> Option<bool> {
+        let klasse = self.typen.klasse(objekt_typ)?;
+        let fassungen: Vec<MethodenInfo> =
+            klasse.methoden.iter().filter(|m| methoden_sichtbar(&m.name) == name.as_str()).cloned().collect();
+        if fassungen.len() < 2 {
+            return None;
+        }
+        let mut ohne: Vec<Ausdruck> = Vec::new();
+        let mut mit: Vec<(String, Ausdruck)> = Vec::new();
+        for argument in argumente.iter_mut() {
+            match &mut argument.art {
+                AusdruckArt::Benannt { name, wert } => {
+                    self.ausdruck(wert);
+                    mit.push((nackter_name(name).to_string(), (**wert).clone()));
+                }
+                _ => {
+                    self.ausdruck(argument);
+                    ohne.push(argument.clone());
+                }
+            }
+        }
+        if ohne.iter().chain(mit.iter().map(|(_, wert)| wert)).any(|wert| wert.typ == Typ::Fehler) {
+            return Some(false);
+        }
+        let kandidaten: Vec<Kandidat> = fassungen
+            .iter()
+            .map(|m| {
+                let (namen, vorgaben) = self.methoden_vorgaben.get(&(m.klasse, m.name.clone())).cloned().unwrap_or_default();
+                (m.name.clone(), m.parameter.clone(), namen, vorgaben.iter().map(Option::is_some).collect())
+            })
+            .collect();
+        let passend = self.passende(kandidaten, &ohne, &mit);
+        if passend.len() == 1 {
+            *name = passend[0].clone();
+            return Some(true);
+        }
+        let text = |p: &Self, m: &MethodenInfo| {
+            let typen: Vec<String> = m.parameter.iter().map(|t| p.typ_wort(*t)).collect();
+            format!("{name}({})", typen.join(", "))
+        };
+        let mut gegeben: Vec<String> = ohne.iter().map(|wert| self.typ_wort(wert.typ)).collect();
+        gegeben.extend(mit.iter().map(|(wie, wert)| format!("{wie}: {}", self.typ_wort(wert.typ))));
+        let meldung = if passend.is_empty() {
+            let alle: Vec<String> = fassungen.iter().map(|m| text(self, m)).collect();
+            format!("Ka Fassung von da Methode '{name}' passt zu ({}). Es gibt: {}.", gegeben.join(", "), alle.join(", "))
+        } else {
+            let welche: Vec<String> = fassungen.iter().filter(|m| passend.contains(&m.name)).map(|m| text(self, m)).collect();
+            format!(
+                "Zu ({}) passn mehrere Fassungen von da Methode '{name}': {}. Sog genauer, wöche du manst (zum Beispü mit an Typ bei da Variable).",
+                gegeben.join(", "),
+                welche.join(", ")
+            )
+        };
+        self.melde(pos, meldung);
+        Some(false)
+    }
+
     /// Wie eine Fassung in einer Meldung aussieht: `zeig(ZOI, KETTN)`.
     fn fassung_text(&self, name: &str, intern: &str) -> String {
         let typen: Vec<String> = self.signaturen[intern].parameter.iter().map(|t| self.typ_wort(*t)).collect();
         format!("{}({})", crate::treiber::ohne_marken(name), typen.join(", "))
+    }
+
+    /// Der Aufruf einer Funktion mit VON: Aus den Typen der Werte ergibt sich, wofür ihre offenen
+    /// Typen stehen und damit, welche Fassung gemeint ist. Die Werte sind schon geprüft und geordnet.
+    fn vorlagen_aufruf(&mut self, name: &mut String, argumente: &mut [Ausdruck], typen: &[Typ], pos: Position) -> Typ {
+        let vorlagen_name = name.clone();
+        let (offen, angaben, bedingungen) = {
+            let vorlage = &self.funktions_vorlagen[&vorlagen_name];
+            let angaben: Vec<TypAngabe> = vorlage.parameter.iter().map(|p| p.angabe.clone()).collect();
+            (vorlage.typ_parameter.clone(), angaben, vorlage.typ_bedingungen.clone())
+        };
+        if typen.contains(&Typ::Fehler) {
+            return Typ::Fehler;
+        }
+        if angaben.len() != typen.len() {
+            let meldung = format!("'{vorlagen_name}' wü {} hom, du gibst eam {}.", anzahl(angaben.len()), anzahl(typen.len()));
+            self.melde(pos, meldung);
+            return Typ::Fehler;
+        }
+        let Some(gewaehlt) = self.typen_ablesen(&vorlagen_name, &offen, &angaben, typen, pos) else { return Typ::Fehler };
+        if !self.bedingungen_passen(&vorlagen_name, &offen, &bedingungen, &gewaehlt, pos) {
+            return Typ::Fehler;
+        }
+        let fassung = self.funktions_fassung(&vorlagen_name, gewaehlt);
+        *name = fassung.clone();
+        self.draussen_pruefen(&vorlagen_name, &fassung, pos);
+        self.aufruf(&fassung, argumente, typen, pos)
     }
 
     /// Der Aufruf einer Funktion, die es in mehreren Fassungen gibt: Welche gemeint ist, ergibt
@@ -5637,6 +5784,20 @@ impl Pruefer<'_> {
             return Typ::Fehler;
         }
         let passend = self.passende_fassungen(name, &ohne, &mit);
+        // Passt keine feste Fassung und gibt es daneben eine mit VON, ist die gemeint.
+        if passend.is_empty()
+            && let Some(vorlage) = self.vorlage_neben.get(name.as_str()).cloned()
+        {
+            *name = vorlage.clone();
+            if !self.ordne_funktion(&vorlage, argumente, pos) {
+                return Typ::Fehler;
+            }
+            let typen: Vec<Typ> = argumente
+                .iter_mut()
+                .map(|wert| if matches!(wert.art, AusdruckArt::Vorgabe { .. }) { self.ausdruck(wert) } else { wert.typ })
+                .collect();
+            return self.vorlagen_aufruf(name, argumente, &typen, pos);
+        }
         let alle = self.ueberladen[name.as_str()].clone();
         let texte = |p: &Self, fassungen: &[String]| fassungen.iter().map(|f| p.fassung_text(name, f)).collect::<Vec<_>>().join(", ");
         if passend.len() != 1 {
@@ -5694,6 +5855,19 @@ impl Pruefer<'_> {
     fn hat_kleiner(&mut self, typ: Typ) -> bool {
         let probe = Ausdruck { art: AusdruckArt::Nix, pos: Position::default(), typ };
         self.operator("<", &[&probe, &probe]).is_some()
+    }
+}
+
+/// Was [`Pruefer::passende`] über eine Fassung wissen muss: wie sie hier heißt, die Typen ihrer
+/// Parameter, deren Namen, und welche eine Vorgabe haben.
+type Kandidat = (String, Vec<Typ>, Vec<String>, Vec<bool>);
+
+/// Wie eine Methode im Programm heißt: ohne die Nummer, die eine weitere Fassung hier bekommt
+/// (`zeig#02`). Was mit `#` anfängt (`#baun`), kann man im Programm gar nicht hinschreiben.
+fn methoden_sichtbar(name: &str) -> &str {
+    match name.find('#') {
+        Some(stelle) if stelle > 0 => &name[..stelle],
+        _ => name,
     }
 }
 
@@ -7426,6 +7600,87 @@ mod tests {
         assert_eq!(fehler("JE NOCHDEM 5\n BEI \"a\" DAUN\nPASST SCHO").meldung, "A ZOI == a KETTN? Des geht si ned aus.");
         // Eine Variable aus einem Fall gibt es im nächsten nicht mehr.
         assert!(fehler("JE NOCHDEM 5\n BEI 1 DAUN\n  SOG AU a = 1 OIDA\n BEI 2 DAUN\n  SCHREIB(a) OIDA\nPASST SCHO").meldung.contains("'a' kenn i ned"));
+    }
+
+    #[test]
+    fn mehr_vom_ueberladen() {
+        // Eigenes ==: gilt für == und (verneint) für !=; mit eigenen Typen, und es gibt JONA zurück.
+        const BRUCH: &str = "STRUKTUR Bruch\n obn ZOI\n untn ZOI\nPASST SCHO\nFUNKTIAUN ==(a Bruch, b Bruch) GIBT ZRUCK JONA\n GIB ZRUCK a.obn * b.untn == b.obn * a.untn OIDA\nPASST SCHO\n";
+        let programm = ok(&format!("{BRUCH}SOG AU g = Bruch(1, 2) == Bruch(2, 4) OIDA\nSOG AU u = Bruch(1, 2) != Bruch(2, 4) OIDA"));
+        let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[0].art else { panic!() };
+        assert!(matches!(&wert.art, AusdruckArt::Aufruf { name, .. } if name == "=="), "{:?}", wert.art);
+        let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[1].art else { panic!() };
+        assert!(matches!(&wert.art, AusdruckArt::Unaer { op: UnaerOp::Ned, .. }), "{:?}", wert.art);
+        for (quelle, meldung) in [
+            ("FUNKTIAUN ==(a ZOI, b ZOI) GIBT ZRUCK JONA\n GIB ZRUCK WOAHR OIDA\nPASST SCHO", "Damit rechnet OIDA scho söwa: '==' kaunst nur fia eigene Typen festlegn."),
+            ("STRUKTUR P\n x ZOI\nPASST SCHO\nFUNKTIAUN ==(a P, b P) GIBT ZRUCK ZOI\n GIB ZRUCK 1 OIDA\nPASST SCHO", "'==' muass a JONA zruckgebn: San de zwa Werte gleich?"),
+        ] {
+            assert_eq!(fehler(quelle).meldung, meldung, "{quelle}");
+        }
+
+        // Eine Funktion mit VON neben festen Fassungen: Passt eine feste, gilt die; sonst die mit VON.
+        const ZEIG: &str = "FUNKTIAUN zeig VON T(w T) GIBT ZRUCK ZOI\n GIB ZRUCK 0 OIDA\nPASST SCHO\nFUNKTIAUN zeig(w ZOI) GIBT ZRUCK ZOI\n GIB ZRUCK 1 OIDA\nPASST SCHO\n";
+        let programm = ok(&format!("{ZEIG}SOG AU a = zeig(5) OIDA\nSOG AU b = zeig(\"x\") OIDA\nSOG AU c = zeig VON JONA(WOAHR) OIDA"));
+        let name_von = |i: usize| match &programm.haupt[i].art {
+            AnweisungArt::Deklaration { wert, .. } => match &wert.art {
+                AusdruckArt::Aufruf { name, .. } => name.clone(),
+                andere => panic!("{andere:?}"),
+            },
+            _ => panic!(),
+        };
+        assert_eq!(name_von(0), "zeig#01");
+        assert!(name_von(1).starts_with("zeig#00") && name_von(1) != "zeig#00", "{}", name_von(1));
+        assert!(name_von(2).starts_with("zeig#00"), "{}", name_von(2));
+        assert_eq!(
+            fehler(&format!("{ZEIG}FUNKTIAUN zeig VON T(w T, v T)\nPASST SCHO")).meldung,
+            "Von 'zeig' gibt's scho a FUNKTIAUN mit VON. Nebn de festn Fassungen geht nur ane."
+        );
+
+        // Mehrere Fassungen einer Methode: Die Werte entscheiden; wer erbt, ersetzt eine Fassung genau.
+        const K: &str = "KLASSE K\n FUNKTIAUN f(a ZOI) GIBT ZRUCK ZOI\n  GIB ZRUCK 1 OIDA\n PASST SCHO\n FUNKTIAUN f(a KETTN, oft ZOI = 2) GIBT ZRUCK ZOI\n  GIB ZRUCK 2 OIDA\n PASST SCHO\nPASST SCHO\n";
+        let programm = ok(&format!(
+            "{K}KLASSE L ERBT VON K\n FUNKTIAUN f(a KETTN, oft ZOI = 2) GIBT ZRUCK ZOI\n  GIB ZRUCK DE OIDN.f(a, oft) + DE OIDN.f(1) OIDA\n PASST SCHO\nPASST SCHO\n\
+             SOG AU a = K().f(1) OIDA\nSOG AU b = K().f(\"x\") OIDA\nSOG AU c = L().f(a: \"x\", oft: 3) OIDA"
+        ));
+        let namen: Vec<&str> = programm.typen.klassen[1].methoden.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(namen, ["f", "f#02"]);
+        assert_eq!(programm.typen.klassen[1].methoden[1].klasse, 1);
+        let methode_von = |i: usize| match &programm.haupt[i].art {
+            AnweisungArt::Deklaration { wert, .. } => match &wert.art {
+                AusdruckArt::Methode { name, nummer, argumente, .. } => (name.clone(), *nummer, argumente.len()),
+                andere => panic!("{andere:?}"),
+            },
+            _ => panic!(),
+        };
+        assert_eq!(methode_von(0), ("f".to_string(), 0, 1));
+        // Die Vorgabe ist eingesetzt.
+        assert_eq!(methode_von(1), ("f#02".to_string(), 1, 2));
+        assert_eq!(methode_von(2), ("f#02".to_string(), 1, 2));
+        for (quelle, meldung) in [
+            ("K().f(WOAHR) OIDA", "Ka Fassung von da Methode 'f' passt zu (JONA). Es gibt: f(ZOI), f(KETTN, ZOI)."),
+            ("KLASSE L ERBT VON K\n FUNKTIAUN f(a JONA)\n PASST SCHO\nPASST SCHO", "De Methode 'f' in 'L' passt ned zu der in 'K': Sie muass de gleichn Werte nehma und des Gleiche zruckgebn."),
+            // Auch nicht, nachdem sie eine geerbte Fassung ersetzt hat.
+            (
+                "KLASSE L ERBT VON K\n FUNKTIAUN f(a ZOI) GIBT ZRUCK ZOI\n  GIB ZRUCK 3 OIDA\n PASST SCHO\n FUNKTIAUN f(a JONA)\n PASST SCHO\nPASST SCHO",
+                "De Methode 'f' in 'L' passt ned zu der in 'K': Sie muass de gleichn Werte nehma und des Gleiche zruckgebn.",
+            ),
+            ("KLASSE L ERBT VON K\n FUNKTIAUN f(a ZOI) GIBT ZRUCK KETTN\n  GIB ZRUCK \"\" OIDA\n PASST SCHO\nPASST SCHO", "De Methode 'f' in 'L' passt ned zu der in 'K': Sie muass de gleichn Werte nehma und des Gleiche zruckgebn."),
+            ("SCHNITTSTÖ S\n FUNKTIAUN f(a ZOI) GIBT ZRUCK ZOI\nPASST SCHO\nKLASSE M ERBT VON K KAUN S\nPASST SCHO",
+             "'M' kaun 'S' no ned: Von da Methode 'f' gibt's in 'M' mehrere Fassungen, und wos a SCHNITTSTÖ valaungt, derf nur ane hom."),
+        ] {
+            assert_eq!(fehler(&format!("{K}{quelle}")).meldung, meldung, "{quelle}");
+        }
+        assert_eq!(
+            fehler("KLASSE K\n FUNKTIAUN f(a ZOI)\n PASST SCHO\n FUNKTIAUN f(b ZOI)\n PASST SCHO\nPASST SCHO").meldung,
+            "De Methode 'f' gibt's in 'K' scho. Zwamoi geht ned."
+        );
+        // Haben die Eltern nur eine Fassung, bleibt es dabei: ersetzen ja, eine zweite dazustellen nein.
+        assert_eq!(
+            fehler("KLASSE A\n FUNKTIAUN f(a ZOI)\n PASST SCHO\nPASST SCHO\nKLASSE B ERBT VON A\n FUNKTIAUN f(a ZOI)\n PASST SCHO\n FUNKTIAUN f(a KETTN)\n PASST SCHO\nPASST SCHO").meldung,
+            "De Methode 'f' in 'B' passt ned zu der in 'A': Sie muass de gleichn Werte nehma und des Gleiche zruckgebn."
+        );
+        let f = fehler("KLASSE K\n FUNKTIAUN f(a ZOI, b KOMMAZOI)\n PASST SCHO\n FUNKTIAUN f(a KOMMAZOI, b ZOI)\n PASST SCHO\nPASST SCHO\nK().f(1, 2) OIDA");
+        assert!(f.meldung.starts_with("Zu (ZOI, ZOI) passn mehrere Fassungen von da Methode 'f': f(ZOI, KOMMAZOI), f(KOMMAZOI, ZOI)."), "{}", f.meldung);
     }
 
     #[test]

@@ -410,7 +410,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.46)
+## Die Sprache (v0.47)
 
 ### Typen
 
@@ -799,14 +799,52 @@ SOG AU ort = Vektor(1, 2) + Vektor(3, 4) * 2 OIDA      # Vektor(7.0, 10.0)
 ort += Vektor(1, 1) OIDA                              # Vektor(8.0, 11.0)
 ```
 
-- Es gehen `+`, `-`, `*`, `/`, `%` und `<`. Aus `<` ergeben sich `>`, `<=` und `>=` von selbst.
+- Es gehen `+`, `-`, `*`, `/`, `%`, `<` und `==`. Aus `<` ergeben sich `>`, `<=` und `>=` von selbst.
   `-` mit einem einzigen Wert ist das Minus davor (`-ort`).
 - So eine Funktion steht ganz außen und nimmt beide Seiten als Werte, darum geht sie auch für
   eine `STRUKTUR` und in beide Richtungen: `Vektor * KOMMAZOI` und `KOMMAZOI * Vektor` sind zwei
   Funktionen.
-- `==` legt man nicht selbst fest: Das vergleicht bei Strukturen immer alle Felder.
-- Mehrere Fassungen gibt es bei Funktionen, nicht bei Methoden einer Klasse und nicht bei
-  Vorlagen. Als Wert (`SOG AU f = zeig OIDA`) geht eine Funktion mit mehreren Fassungen nicht.
+- Auch **`==`** geht: `FUNKTIAUN ==(a Bruch, b Bruch) GIBT ZRUCK JONA`. Ohne so eine Funktion
+  vergleicht `==` bei Strukturen alle Felder und fragt bei Objekten, ob es dasselbe Objekt ist;
+  mit ihr gilt, was sie sagt (ein Halb ist zwei Viertel), und `!=` ist das Gegenteil davon. Das
+  gilt überall, wo zwei solche Werte mit `==` verglichen werden, auch in einer Funktion mit `VON`.
+  Nicht aber dort, wo die Laufzeit vergleicht: bei ganzen Listen (`liste_a == liste_b`) und bei
+  Schlüsseln im Verzeichnis zählt weiter jedes Feld.
+- Als Wert (`SOG AU f = zeig OIDA`) geht eine Funktion mit mehreren Fassungen nicht.
+
+**Eine Funktion mit `VON` neben festen Fassungen.** Neben den festen Fassungen darf es eine geben,
+die für jeden Typ gilt. Passt eine feste, gilt die; sonst die mit `VON`:
+
+```
+FUNKTIAUN zeig VON T(wert T) GIBT ZRUCK KETTN       # für alles andere
+    GIB ZRUCK "irgendwos" OIDA
+PASST SCHO
+
+SCHREIB(zeig(5), zeig("a"), zeig(2.5)) OIDA         # Zoi 5 Text 'a' irgendwos
+```
+
+**Mehrere Fassungen einer Methode.** In einer Klasse geht dasselbe: mehrere Methoden mit einem
+Namen, die verschiedene Werte nehmen.
+
+```
+KLASSE Schreiba
+    zeiln LISTN VON KETTN = []
+
+    FUNKTIAUN notier(text KETTN)
+        HAU EINE(SÖWA.zeiln, text) OIDA
+    PASST SCHO
+
+    FUNKTIAUN notier(numma ZOI)                     # ruft die Fassung für Texte auf
+        SÖWA.notier("Zoi " + KETTN(numma)) OIDA
+    PASST SCHO
+PASST SCHO
+```
+
+- Eine Klasse, die erbt, kann jede Fassung für sich ersetzen: mit genau denselben Werten.
+  Eine neue Fassung dazustellen kann sie nicht (alle Fassungen stehen in der Klasse, die die
+  Methode als erste hat). So bleibt ein Tippfehler bei den Werten ein Fehler: `De Methode
+  'notier' in 'Lauta' passt ned zu der in 'Schreiba' ...`
+- Was eine [Schnittstelle](#schnittstellen) verlangt, darf in der Klasse nur eine Fassung haben.
 
 Ein Beispiel: [`beispiele/vektorn.oida`](beispiele/vektorn.oida).
 
@@ -3715,9 +3753,11 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   (`bis ZOI = LÄNGN(liste)` geht nicht). Felder einer Klasse, die schon einen eigenen Wert haben,
   lassen sich beim Bauen nicht mit Namen setzen. Eine Funktion als Wert kennt weder Vorgaben
   noch Namen.
-- Mehrere Fassungen gibt es nur bei Funktionen ganz außen, nicht bei Methoden und nicht bei
-  Vorlagen. Eigene Rechenzeichen: nur `+ - * / %` und `<`; `==`, `UND`, `[]` und der Aufruf
-  lassen sich nicht festlegen.
+- Mehrere Fassungen: Neben festen Fassungen geht nur eine Funktion mit `VON`; in einer Vorlage
+  (`KLASSE Stapl VON T`) und in einer Schnittstelle hat eine Methode nur eine Fassung, und eine
+  Klasse, die erbt, kann keine neue Fassung dazustellen. Eigene Rechenzeichen: `+ - * / %`, `<`
+  und `==`; `UND`, `[]` und der Aufruf lassen sich nicht festlegen. Wo die Laufzeit vergleicht
+  (ganze Listen, Schlüssel im Verzeichnis), gilt ein eigenes `==` nicht.
 - Klassen: `BEIM BAUN` nimmt keine eigenen Werte und kann nicht scheitern (dafür eine
   `GMEINSAM FUNKTIAUN`, die das Objekt macht). `GMEINSAM` geht nicht zusammen mit `GHEIM` und
   nicht in einer Vorlage (`KLASSE Stapl VON T`); ein `FIX` nimmt nur Zahlen, Texte und `JONA`.
@@ -3856,7 +3896,7 @@ größeres Programm neben RogueWave.
 | 40 | [Kleine Zahlentypen](#typen) zum Speichern: `BYTE`, `ZOI32`, `KOMMAZOI32`. Gerechnet wird mit `ZOI` und `KOMMAZOI`; hinein geht es nur mit Absicht (`BYTE(x)`), und was nicht passt, bricht ab | fertig |
 | 41 | [Kreise im Speicher](#klassen): Objekte und Listen, die nur noch aufeinander zeigen, findet OIDA selbst und gibt sie frei. Programme ohne solche Typen merken davon nichts | fertig |
 | 42 | [Ein Topf](#ein-topf-ein-wert-für-alle-threads): ein Wert, an den alle Threads kommen, mit `rühr_um` zum Ändern in einem Zug. Objekte einer `KLASSE` bleiben bei ihrem Thread | fertig |
-| 43 | Reste vom Überladen: Methoden, Vorlagen, eigenes `==` | offen |
+| 43 | Mehr vom [Überladen](#mehrere-fassungen-und-eigene-rechenzeichen): eigenes `==` (und `!=` daraus), eine Funktion mit `VON` neben festen Fassungen, mehrere Fassungen einer Methode | fertig |
 | 44 | Musik unter Linux: WAV auf beiden Systemen, MP3 mit eigenem Entpacker | offen |
 | 45 | Im Fenster: getippter Text als Eingabe, Vollbild | offen |
 | 46 | Eine Bedienoberfläche mit Knöpfen, Textfeldern und Listen | offen |

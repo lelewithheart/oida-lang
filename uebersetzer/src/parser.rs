@@ -974,6 +974,7 @@ impl Parser<'_> {
             TokenArt::Durch => Some("/"),
             TokenArt::Prozent => Some("%"),
             TokenArt::Kleiner => Some("<"),
+            TokenArt::GleichGleich => Some("=="),
             _ => None,
         };
         let name = match zeichen {
@@ -2594,6 +2595,7 @@ PASST SCHO");
             assert!(fehler(quelle).meldung.contains("ghört gaunz noch außn, ned in a KLASSE"), "{quelle}");
         }
         // Andere Zeichen gehen nicht als Name.
-        assert!(fehler("FUNKTIAUN ==(a V, b V)\nPASST SCHO").meldung.contains("Do ghört a Nom fia de FUNKTIAUN her"));
+        assert_eq!(parse("FUNKTIAUN ==(a V, b V) GIBT ZRUCK JONA\nPASST SCHO").funktionen[0].name, "==");
+        assert!(fehler("FUNKTIAUN !=(a V, b V)\nPASST SCHO").meldung.contains("Do ghört a Nom fia de FUNKTIAUN her"));
     }
 }
