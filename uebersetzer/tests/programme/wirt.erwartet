@@ -1,0 +1,28 @@
+200 [text/plain; charset=utf-8] Servas!
+200 [text/plain; charset=utf-8] Griaß di, Mitzi! laut= wos=
+200 [text/plain; charset=utf-8] Griaß di, Grüß di! laut=jo wos=a b!
+201 [text/plain; charset=utf-8] Resi is do
+201 [text/plain; charset=utf-8] Sepp is do
+422 [text/plain; charset=utf-8] Des is ka Gost.
+200 [application/json; charset=utf-8] [{"nam":"Resi","joah":31},{"nam":"Sepp","joah":58}]
+200 [text/html; charset=utf-8] <p>Hansi Huber aus Wean!, 3 Föda, 34 Bytes</p>
+200 [text/x-rest] a/b/c.txt
+404 [text/plain; charset=utf-8] Des gibt's do ned.
+405 [text/plain; charset=utf-8] So geht des do ned.
+200 [text/plain; charset=utf-8] Servas!
+200 [text/plain; charset=utf-8] Servas aus da Datei
+200 [text/html; charset=utf-8] <h1>Daham</h1>
+404 [text/plain; charset=utf-8] Des gibt's do ned.
+HTTP/1.1 404 Not Found | content-type: text/plain; charset=utf-8 | Content-Length: 18 | Connection: close |  | Des gibt's do ned.
+HTTP/1.1 404 Not Found | content-type: text/plain; charset=utf-8 | Content-Length: 18 | Connection: close |  | Des gibt's do ned.
+HTTP/1.1 200 OK | content-type: text/plain; charset=utf-8 | Content-Length: 28 | Connection: close |  | 
+HTTP/1.1 400 Bad Request | content-type: text/plain; charset=utf-8 | Content-Length: 18 | Connection: close |  | Des versteh i ned.
+HTTP/1.1 413 Content Too Large | content-type: text/plain; charset=utf-8 | Content-Length: 13 | Connection: close |  | Des is z'vü.
+HTTP/1.1 400 Bad Request | content-type: text/plain; charset=utf-8 | Content-Length: 18 | Connection: close |  | Des versteh i ned.
+HTTP/1.1 501 Not Implemented | content-type: text/plain; charset=utf-8 | Content-Length: 15 | Connection: close |  | Des kaun i ned.
+HTTP/1.1 400 Bad Request | content-type: text/plain; charset=utf-8 | Content-Length: 18 | Connection: close |  | Des versteh i ned.
+HTTP/1.1 414 URI Too Long | content-type: text/plain; charset=utf-8 | Content-Length: 15 | Connection: close |  | Des is z'laung.
+HTTP/1.1 431 Request Header Fields Too Large | content-type: text/plain; charset=utf-8 | Content-Length: 15 | Connection: close |  | Des is z'laung.
+200 [text/plain; charset=utf-8] Pfiat di!
+Bsuach daham: 2 - Leit: 2
+Da Port is wieda zua.

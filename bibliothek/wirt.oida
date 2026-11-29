@@ -1,0 +1,618 @@
+# OIDA-Bibliothek: ein HTTP-Server.     Dazuholen mit:  BRAUCH wirt OIDA
+#
+# Ein Wirt nimmt Anfragen aus dem Netz an und gibt Antworten: Seiten für den Browser, JSON für
+# andere Programme, Dateien aus einem Ordner.
+#
+#     BRAUCH wirt OIDA
+#
+#     SOG AU w = Wirt() OIDA
+#     w.weg("GET", "/", FUNKTIAUN(a Anfrog) => antwort_text("Servas!")) OIDA
+#     w.weg("GET", "/griaß/:nam", FUNKTIAUN(a Anfrog) => antwort_text("Griaß di, " + weg_teil(a, "nam"))) OIDA
+#     PROBIER w.horch(8080)                 # im Browser: http://localhost:8080/griaß/Mitzi
+#     WONNS SCHIEFGEHT f
+#         SCHREIB(f.meldung) OIDA
+#     PASST SCHO
+#
+# Zu jedem Weg gehört eine Funktion: Sie bekommt die Anfrage und gibt die Antwort zurück.
+#
+# Die eine Regel, die alles einfach hält: Diese Funktionen laufen der Reihe nach, nie zwei
+# gleichzeitig, und alle in dem Thread, der horch() gerufen hat. Sie dürfen darum alles benutzen,
+# was das Programm hat (Variablen von außen, Objekte, eine Datenbank), ohne dass sich zwei in die
+# Quere kommen. Nebenher, in eigenen Threads, wird nur gelesen und geschickt: Eine langsame
+# Leitung hält die anderen nicht auf. Eine Funktion, die selbst lang rechnet, schon.
+#
+# Geredet wird HTTP/1.1 ohne Verschlüsselung; nach jeder Antwort wird die Verbindung zugemacht.
+
+BRAUCH netz OIDA
+BRAUCH nebnbei OIDA
+BRAUCH dateien OIDA
+
+FUNKTIAUN wirt_roh_zeile(numma ZOI, höchstns ZOI) GIBT ZRUCK VIELLEICHT KETTN VON DRAUSSN "oida_netz_zeile_bis" OIDA
+FUNKTIAUN wirt_roh_genau(numma ZOI, wia_vü ZOI) GIBT ZRUCK VIELLEICHT KETTN VON DRAUSSN "oida_netz_text_genau" OIDA
+FUNKTIAUN wirt_roh_antwort(numma ZOI, code ZOI, köpf LISTN VON KETTN, inhalt KETTN, nur_kopf JONA) GIBT ZRUCK JONA VON DRAUSSN "oida_netz_http_antwort" OIDA
+FUNKTIAUN wirt_roh_datei(numma ZOI, code ZOI, köpf LISTN VON KETTN, pfad KETTN, nur_kopf JONA) GIBT ZRUCK JONA VON DRAUSSN "oida_netz_http_datei" OIDA
+FUNKTIAUN wirt_roh_zua(numma ZOI) VON DRAUSSN "oida_netz_http_zu" OIDA
+FUNKTIAUN wirt_roh_auspockn(inhalt KETTN, plus JONA) GIBT ZRUCK KETTN VON DRAUSSN "oida_netz_url_auspacken" OIDA
+
+# Macht einen Text sicher für eine Adresse: "Grüß di" wird zu "Gr%C3%BC%C3%9F%20di".
+FUNKTIAUN url_eipockn(inhalt KETTN) GIBT ZRUCK KETTN VON DRAUSSN "oida_netz_url_einpacken" OIDA
+
+# Und zurück: "Gr%C3%BC%C3%9F%20di" wird zu "Grüß di".
+FUNKTIAUN url_auspockn(inhalt KETTN) GIBT ZRUCK KETTN
+    GIB ZRUCK wirt_roh_auspockn(inhalt, FOISCH) OIDA
+PASST SCHO
+
+# ------------------------------------------------------------- die Anfrage
+
+# Eine Anfrage, so wie sie die Funktion zu einem Weg bekommt.
+STRUKTUR Anfrog
+    oat KETTN                               # "GET", "POST", "PUT", "DELETE" ...
+    pfad KETTN                              # "/griaß/Mitzi": ohne das hinter dem Fragezeichen, % schon ausgepackt
+    frogn VAZEICHNIS VON KETTN UND KETTN    # was hinter dem Fragezeichen steht: bei /suach?wos=bia ist frogn["wos"] "bia"
+    köpf VAZEICHNIS VON KETTN UND KETTN     # die Köpfe; die Namen klein geschrieben ("content-type")
+    inhalt KETTN                            # was mitgeschickt wurde (bei POST und PUT)
+    teile VAZEICHNIS VON KETTN UND KETTN    # die benannten Stücke vom Weg: bei "/griaß/:nam" ist teile["nam"] "Mitzi"
+    wer KETTN                               # von wem sie kommt: "127.0.0.1:51234"
+    vabindung ZOI                           # (für den Wirt selbst)
+    oblehnung ZOI                           # (für den Wirt selbst: 0, oder der Code, mit dem er ablehnt)
+PASST SCHO
+
+# Das benannte Stück vom Weg ("" wenn es keines mit dem Namen gibt).
+FUNKTIAUN weg_teil(a Anfrog, nam KETTN) GIBT ZRUCK KETTN
+    GIB ZRUCK a.teile[nam] ODA HOID "" OIDA
+PASST SCHO
+
+# Was hinter dem Fragezeichen unter diesem Namen steht ("" wenn nichts).
+FUNKTIAUN frog_wert(a Anfrog, nam KETTN) GIBT ZRUCK KETTN
+    GIB ZRUCK a.frogn[nam] ODA HOID "" OIDA
+PASST SCHO
+
+# Der Kopf mit diesem Namen, groß oder klein geschrieben ("" wenn es ihn nicht gibt).
+FUNKTIAUN kopf_wert(a Anfrog, nam KETTN) GIBT ZRUCK KETTN
+    GIB ZRUCK a.köpf[FLÜSTER(nam)] ODA HOID "" OIDA
+PASST SCHO
+
+# Was ein Formular geschickt hat (nam=Mitzi&oida=7), als Verzeichnis.
+FUNKTIAUN formular(a Anfrog) GIBT ZRUCK VAZEICHNIS VON KETTN UND KETTN
+    GIB ZRUCK wirt_paare(a.inhalt) OIDA
+PASST SCHO
+
+# ------------------------------------------------------------- die Antwort
+#
+# Eine Antwort ist die STRUKTUR Antwort aus BRAUCH netz: code, inhalt, köpf.
+
+# Eine Antwort mit diesem Code und einem Text.
+FUNKTIAUN antwort_mit(code ZOI, inhalt KETTN) GIBT ZRUCK Antwort
+    SOG AU köpf = VAZEICHNIS VON KETTN UND KETTN() OIDA
+    köpf["content-type"] = "text/plain; charset=utf-8" OIDA
+    GIB ZRUCK Antwort(code, inhalt, köpf) OIDA
+PASST SCHO
+
+# Passt (200), mit einem Text.
+FUNKTIAUN antwort_text(inhalt KETTN) GIBT ZRUCK Antwort
+    GIB ZRUCK antwort_mit(200, inhalt) OIDA
+PASST SCHO
+
+# Passt (200), mit einer Seite für den Browser.
+FUNKTIAUN antwort_html(inhalt KETTN) GIBT ZRUCK Antwort
+    SOG AU köpf = VAZEICHNIS VON KETTN UND KETTN() OIDA
+    köpf["content-type"] = "text/html; charset=utf-8" OIDA
+    GIB ZRUCK Antwort(200, inhalt, köpf) OIDA
+PASST SCHO
+
+# Passt (200), mit JSON. Den Text macht man mit OIS JSON(wert).
+FUNKTIAUN antwort_json(inhalt KETTN) GIBT ZRUCK Antwort
+    SOG AU köpf = VAZEICHNIS VON KETTN UND KETTN() OIDA
+    köpf["content-type"] = "application/json; charset=utf-8" OIDA
+    GIB ZRUCK Antwort(200, inhalt, köpf) OIDA
+PASST SCHO
+
+# Schickt eine Datei, Byte für Byte (auch Bilder). Gibt es sie nicht, wird daraus 404.
+FUNKTIAUN antwort_datei(pfad KETTN) GIBT ZRUCK Antwort
+    SOG AU köpf = VAZEICHNIS VON KETTN UND KETTN() OIDA
+    köpf["content-type"] = wirt_oat_von(pfad) OIDA
+    köpf["x-oida-datei"] = pfad OIDA
+    GIB ZRUCK Antwort(200, "", köpf) OIDA
+PASST SCHO
+
+# Schickt den Browser woanders hin.
+FUNKTIAUN leit_um(wohi KETTN) GIBT ZRUCK Antwort
+    SOG AU köpf = VAZEICHNIS VON KETTN UND KETTN() OIDA
+    köpf["location"] = wohi OIDA
+    GIB ZRUCK Antwort(303, "", köpf) OIDA
+PASST SCHO
+
+# Dieselbe Antwort, und danach hört der Wirt auf: bedien() und horch() kommen zurück.
+#     w.weg("POST", "/schluss", FUNKTIAUN(a Anfrog) => und_schluss(antwort_text("Pfiat di!"))) OIDA
+FUNKTIAUN und_schluss(antwort Antwort) GIBT ZRUCK Antwort
+    SOG AU neich = antwort OIDA
+    neich.köpf["x-oida-schluss"] = "jo" OIDA
+    GIB ZRUCK neich OIDA
+PASST SCHO
+
+# Dieselbe Antwort mit einem Kopf dazu:  mit_kopf(antwort_text("jo"), "cache-control", "no-store")
+FUNKTIAUN mit_kopf(antwort Antwort, nam KETTN, wert KETTN) GIBT ZRUCK Antwort
+    SOG AU neich = antwort OIDA
+    neich.köpf[FLÜSTER(nam)] = wert OIDA
+    GIB ZRUCK neich OIDA
+PASST SCHO
+
+# Was für eine Art Inhalt eine Datei ist, nach ihrer Endung.
+FUNKTIAUN wirt_oat_von(pfad KETTN) GIBT ZRUCK KETTN
+    SOG AU endung = FLÜSTER(pfad_endung(pfad)) OIDA
+    SOG AU endungen = ["html", "htm", "css", "js", "json", "txt", "md", "csv", "svg", "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "wav", "mp3", "mp4", "pdf", "zip", "woff2", "wasm"] OIDA
+    SOG AU oatn = ["text/html; charset=utf-8", "text/html; charset=utf-8", "text/css; charset=utf-8", "text/javascript; charset=utf-8", "application/json; charset=utf-8", "text/plain; charset=utf-8", "text/plain; charset=utf-8", "text/csv; charset=utf-8", "image/svg+xml", "image/png", "image/jpeg", "image/jpeg", "image/gif", "image/webp", "image/x-icon", "image/bmp", "audio/wav", "audio/mpeg", "video/mp4", "application/pdf", "application/zip", "font/woff2", "application/wasm"] OIDA
+    SOG AU i = 0 OIDA
+    SOLONG i < LÄNGN(endungen) TUA
+        WENN endungen[i] == endung DAUN
+            GIB ZRUCK oatn[i] OIDA
+        PASST SCHO
+        i += 1 OIDA
+    PASST SCHO
+    GIB ZRUCK "application/octet-stream" OIDA
+PASST SCHO
+
+# ------------------------------------------------------------- zerlegen
+
+# Zerlegt einen Text an jedem Trenner.
+FUNKTIAUN wirt_zerleg(inhalt KETTN, trenna KETTN) GIBT ZRUCK LISTN VON KETTN
+    SOG AU stickl LISTN VON KETTN = [] OIDA
+    SOG AU rest = inhalt OIDA
+    SOLONG WOAHR TUA
+        SOG AU wo = SUACH(rest, trenna) OIDA
+        WENN wo < 0 DAUN
+            HAU EINE(stickl, rest) OIDA
+            GIB ZRUCK stickl OIDA
+        PASST SCHO
+        HAU EINE(stickl, STICKL(rest, 0, wo)) OIDA
+        rest = STICKL(rest, wo + LÄNGN(trenna)) OIDA
+    PASST SCHO
+    GIB ZRUCK stickl OIDA
+PASST SCHO
+
+# Ein Weg in Stücken, ohne leere: "/griaß/Mitzi/" wird ["griaß", "Mitzi"].
+FUNKTIAUN wirt_weg_stickl(weg KETTN) GIBT ZRUCK LISTN VON KETTN
+    SOG AU stickl LISTN VON KETTN = [] OIDA
+    FIA JEDE ans IN wirt_zerleg(weg, "/") TUA
+        WENN ans != "" DAUN
+            HAU EINE(stickl, ans) OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK stickl OIDA
+PASST SCHO
+
+# nam=Mitzi&oida=7 als Verzeichnis; + und % werden ausgepackt.
+FUNKTIAUN wirt_paare(inhalt KETTN) GIBT ZRUCK VAZEICHNIS VON KETTN UND KETTN
+    SOG AU paare = VAZEICHNIS VON KETTN UND KETTN() OIDA
+    FIA JEDE paar IN wirt_zerleg(inhalt, "&") TUA
+        WENN paar == "" DAUN
+            WEIDA OIDA
+        PASST SCHO
+        SOG AU gleich = SUACH(paar, "=") OIDA
+        WENN gleich < 0 DAUN
+            paare[wirt_roh_auspockn(paar, WOAHR)] = "" OIDA
+        SUNST
+            paare[wirt_roh_auspockn(STICKL(paar, 0, gleich), WOAHR)] = wirt_roh_auspockn(STICKL(paar, gleich + 1), WOAHR) OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK paare OIDA
+PASST SCHO
+
+# Passt der Weg zum Muster? Wenn ja: die benannten Stücke (":nam" nimmt ein Stück, "*rest" alles,
+# was noch kommt). Wenn nicht: NIX.
+FUNKTIAUN wirt_passt(musta LISTN VON KETTN, stickl LISTN VON KETTN) GIBT ZRUCK VIELLEICHT VAZEICHNIS VON KETTN UND KETTN
+    SOG AU teile = VAZEICHNIS VON KETTN UND KETTN() OIDA
+    SOG AU i = 0 OIDA
+    SOLONG i < LÄNGN(musta) TUA
+        SOG AU m = musta[i] OIDA
+        WENN STICKL(m, 0, 1) == "*" DAUN
+            SOG AU rest = "" OIDA
+            SOG AU j = i OIDA
+            SOLONG j < LÄNGN(stickl) TUA
+                WENN j > i DAUN
+                    rest += "/" OIDA
+                PASST SCHO
+                rest += stickl[j] OIDA
+                j += 1 OIDA
+            PASST SCHO
+            teile[STICKL(m, 1)] = rest OIDA
+            GIB ZRUCK teile OIDA
+        PASST SCHO
+        WENN i >= LÄNGN(stickl) DAUN
+            GIB ZRUCK NIX OIDA
+        PASST SCHO
+        WENN STICKL(m, 0, 1) == ":" DAUN
+            teile[STICKL(m, 1)] = stickl[i] OIDA
+        SUNST WENN m != stickl[i] DAUN
+            GIB ZRUCK NIX OIDA
+        PASST SCHO
+        i += 1 OIDA
+    PASST SCHO
+    WENN LÄNGN(stickl) != LÄNGN(musta) DAUN
+        GIB ZRUCK NIX OIDA
+    PASST SCHO
+    GIB ZRUCK teile OIDA
+PASST SCHO
+
+# ------------------------------------------------- lesen und schicken (in eigenen Threads)
+
+# Liest eine Anfrage von der Verbindung. Was nicht stimmt, steht in oblehnung (der Code, mit dem
+# abgelehnt wird; -1 heißt: Da ist gar nichts gekommen).
+FUNKTIAUN wirt_lies(numma ZOI, höchstns ZOI) GIBT ZRUCK Anfrog
+    SOG AU a = Anfrog("", "", VAZEICHNIS VON KETTN UND KETTN(), VAZEICHNIS VON KETTN UND KETTN(), "", VAZEICHNIS VON KETTN UND KETTN(), netz_roh_wer(numma), numma, 0) OIDA
+    SOG AU erste = wirt_roh_zeile(numma, 8192) OIDA
+    WENN erste == NIX DAUN
+        a.oblehnung = -1 OIDA
+        GIB ZRUCK a OIDA
+    PASST SCHO
+    WENN erste == "\n" DAUN
+        a.oblehnung = 414 OIDA
+        GIB ZRUCK a OIDA
+    PASST SCHO
+    # GET /weg?frog HTTP/1.1
+    SOG AU drei = wirt_zerleg(erste, " ") OIDA
+    WENN LÄNGN(drei) != 3 DAUN
+        a.oblehnung = 400 OIDA
+        GIB ZRUCK a OIDA
+    PASST SCHO
+    WENN LÄNGN(drei[2]) < 7 ODA STICKL(drei[2], 0, 7) != "HTTP/1." DAUN
+        a.oblehnung = 400 OIDA
+        GIB ZRUCK a OIDA
+    PASST SCHO
+    a.oat = SCHREI(drei[0]) OIDA
+    SOG AU ziel = drei[1] OIDA
+    SOG AU frogzeichn = SUACH(ziel, "?") OIDA
+    WENN frogzeichn >= 0 DAUN
+        a.frogn = wirt_paare(STICKL(ziel, frogzeichn + 1)) OIDA
+        ziel = STICKL(ziel, 0, frogzeichn) OIDA
+    PASST SCHO
+    a.pfad = wirt_roh_auspockn(ziel, FOISCH) OIDA
+    WENN LÄNGN(a.pfad) < 1 ODA STICKL(a.pfad, 0, 1) != "/" DAUN
+        a.oblehnung = 400 OIDA
+        GIB ZRUCK a OIDA
+    PASST SCHO
+
+    # Die Köpfe, bis zur leeren Zeile.
+    SOG AU wia_vü = 0 OIDA
+    SOLONG WOAHR TUA
+        SOG AU zeile = wirt_roh_zeile(numma, 8192) OIDA
+        WENN zeile == NIX DAUN
+            a.oblehnung = 400 OIDA
+            GIB ZRUCK a OIDA
+        PASST SCHO
+        WENN zeile == "" DAUN
+            HAU OB OIDA
+        PASST SCHO
+        wia_vü += 1 OIDA
+        WENN zeile == "\n" ODA wia_vü > 100 DAUN
+            a.oblehnung = 431 OIDA
+            GIB ZRUCK a OIDA
+        PASST SCHO
+        SOG AU doppl = SUACH(zeile, ":") OIDA
+        WENN doppl <= 0 DAUN
+            a.oblehnung = 400 OIDA
+            GIB ZRUCK a OIDA
+        PASST SCHO
+        SOG AU nam = FLÜSTER(STUTZ(STICKL(zeile, 0, doppl))) OIDA
+        SOG AU wert = STUTZ(STICKL(zeile, doppl + 1)) OIDA
+        SOG AU scho = a.köpf[nam] OIDA
+        WENN scho != NIX DAUN
+            wert = scho + ", " + wert OIDA
+        PASST SCHO
+        a.köpf[nam] = wert OIDA
+    PASST SCHO
+
+    # Der Inhalt: so viele Bytes, wie der Kopf ansagt.
+    WENN a.köpf["transfer-encoding"] != NIX DAUN
+        a.oblehnung = 501 OIDA
+        GIB ZRUCK a OIDA
+    PASST SCHO
+    SOG AU augsogt = a.köpf["content-length"] OIDA
+    WENN augsogt != NIX DAUN
+        SOG AU bytes = ZOI AUS(augsogt) ODA HOID -1 OIDA
+        WENN bytes < 0 DAUN
+            a.oblehnung = 400 OIDA
+            GIB ZRUCK a OIDA
+        PASST SCHO
+        WENN bytes > höchstns DAUN
+            a.oblehnung = 413 OIDA
+            GIB ZRUCK a OIDA
+        PASST SCHO
+        WENN bytes > 0 DAUN
+            # Manche fragen erst, ob sie den Inhalt schicken dürfen, und warten auf das Ja.
+            WENN FLÜSTER(a.köpf["expect"] ODA HOID "") == "100-continue" DAUN
+                SOG AU gsogt = netz_roh_schickn(numma, "HTTP/1.1 100 Continue\r\n\r\n") OIDA
+            PASST SCHO
+            SOG AU inhalt = wirt_roh_genau(numma, bytes) OIDA
+            WENN inhalt == NIX DAUN
+                a.oblehnung = 400 OIDA
+                GIB ZRUCK a OIDA
+            PASST SCHO
+            a.inhalt = inhalt OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK a OIDA
+PASST SCHO
+
+# Eine Antwort, die noch zu schicken ist.
+STRUKTUR Sendung
+    vabindung ZOI
+    antwort Antwort
+    nur_kopf JONA
+PASST SCHO
+
+# Schickt die Antwort und macht die Verbindung zu.
+FUNKTIAUN wirt_schick(sendung Sendung)
+    SOG AU köpf LISTN VON KETTN = [] OIDA
+    SOG AU datei = "" OIDA
+    FIA JEDE nam IN sendung.antwort.köpf TUA
+        SOG AU wert = sendung.antwort.köpf[nam] ODA HOID "" OIDA
+        WENN nam == "x-oida-datei" DAUN
+            datei = wert OIDA
+        SUNST WENN nam != "x-oida-schluss" DAUN
+            HAU EINE(köpf, nam + ": " + wert) OIDA
+        PASST SCHO
+    PASST SCHO
+    SOG AU gschickt = FOISCH OIDA
+    WENN datei != "" DAUN
+        gschickt = wirt_roh_datei(sendung.vabindung, sendung.antwort.code, köpf, datei, sendung.nur_kopf) OIDA
+        WENN NED gschickt DAUN
+            gschickt = wirt_roh_antwort(sendung.vabindung, 404, ["content-type: text/plain; charset=utf-8"], "Des gibt's do ned.", sendung.nur_kopf) OIDA
+        PASST SCHO
+    SUNST
+        gschickt = wirt_roh_antwort(sendung.vabindung, sendung.antwort.code, köpf, sendung.antwort.inhalt, sendung.nur_kopf) OIDA
+    PASST SCHO
+    wirt_roh_zua(sendung.vabindung) OIDA
+PASST SCHO
+
+# Der Türsteher: nimmt Verbindungen an und reicht sie an die Leser weiter, bis Schluss ist.
+FUNKTIAUN wirt_tiasteha(horcha ZOI, neiche Kanal VON ZOI, schluss Topf VON JONA) GIBT ZRUCK ZOI
+    SOG AU wia_vü = 0 OIDA
+    SOLONG WOAHR TUA
+        SOG AU numma = netz_roh_aunehma(horcha) OIDA
+        WENN schau_eine(schluss) DAUN
+            WENN numma >= 0 DAUN
+                netz_roh_zua(numma) OIDA
+            PASST SCHO
+            GIB ZRUCK wia_vü OIDA
+        PASST SCHO
+        WENN numma >= 0 DAUN
+            schick_eine(neiche, numma) OIDA
+            wia_vü += 1 OIDA
+        SUNST
+            schlof(20) OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK wia_vü OIDA
+PASST SCHO
+
+# Ein Leser: nimmt eine Verbindung, liest die Anfrage und gibt sie dem Wirt.
+FUNKTIAUN wirt_lesa(neiche Kanal VON ZOI, anfrogn Kanal VON Anfrog, höchstns ZOI) GIBT ZRUCK ZOI
+    SOG AU wia_vü = 0 OIDA
+    SOLONG WOAHR TUA
+        SOG AU numma = aussa_oda_nix(neiche) OIDA
+        WENN numma == NIX DAUN
+            GIB ZRUCK wia_vü OIDA
+        PASST SCHO
+        schick_eine(anfrogn, wirt_lies(numma, höchstns)) OIDA
+        wia_vü += 1 OIDA
+    PASST SCHO
+    GIB ZRUCK wia_vü OIDA
+PASST SCHO
+
+# Ein Schicker: nimmt eine fertige Antwort und schickt sie.
+FUNKTIAUN wirt_schicka(sendungen Kanal VON Sendung) GIBT ZRUCK ZOI
+    SOG AU wia_vü = 0 OIDA
+    SOLONG WOAHR TUA
+        SOG AU sendung = aussa_oda_nix(sendungen) OIDA
+        WENN sendung == NIX DAUN
+            GIB ZRUCK wia_vü OIDA
+        PASST SCHO
+        wirt_schick(sendung) OIDA
+        wia_vü += 1 OIDA
+    PASST SCHO
+    GIB ZRUCK wia_vü OIDA
+PASST SCHO
+
+# ------------------------------------------------------------- der Wirt
+
+# Ein Weg und die Funktion, die ihn bedient.
+STRUKTUR WirtWeg
+    oat KETTN
+    musta LISTN VON KETTN
+    wos FUNKTIAUN(Anfrog) GIBT ZRUCK Antwort
+PASST SCHO
+
+KLASSE Wirt
+    # So groß darf der Inhalt einer Anfrage höchstens sein, in Bytes. Mehr wird abgelehnt (413).
+    höchstns ZOI = 1048576
+    # So viele Threads lesen Anfragen, und so viele schicken Antworten.
+    oabeita ZOI = 8
+    # Jede Anfrage als Zeile ausgeben:  GET /griaß/Mitzi 200
+    mitschreibn JONA = FOISCH
+
+    GHEIM wege LISTN VON WirtWeg = []
+    GHEIM ordna_weg LISTN VON KETTN = []
+    GHEIM ordna_wo LISTN VON KETTN = []
+    GHEIM horcha ZOI = -1
+    GHEIM aus JONA = FOISCH
+
+    # Sagt, was bei einer Anfrage dieser Art auf diesem Weg geschieht:
+    #     w.weg("GET", "/griaß/:nam", FUNKTIAUN(a Anfrog) => antwort_text("Griaß di, " + weg_teil(a, "nam"))) OIDA
+    # Im Weg nimmt ":nam" genau ein Stück und "*rest" alles, was noch kommt. Der erste Weg, der
+    # passt, gewinnt. Auf "GET" wird auch "HEAD" beantwortet (ohne Inhalt).
+    FUNKTIAUN weg(oat KETTN, weg KETTN, wos FUNKTIAUN(Anfrog) GIBT ZRUCK Antwort)
+        HAU EINE(MEI.wege, WirtWeg(SCHREI(oat), wirt_weg_stickl(weg), wos)) OIDA
+    PASST SCHO
+
+    # Gibt die Dateien aus einem Ordner her: Mit w.ordna_unta("/seitn", "öffentlich") liefert
+    # /seitn/büd.png die Datei öffentlich/büd.png, und /seitn/ die Datei öffentlich/index.html.
+    # Aus dem Ordner hinaus (mit ..) kommt niemand.
+    FUNKTIAUN ordna_unta(weg KETTN, ordna KETTN)
+        HAU EINE(MEI.ordna_weg, weg) OIDA
+        HAU EINE(MEI.ordna_wo, ordna) OIDA
+    PASST SCHO
+
+    # Macht den Port auf, erreichbar nur von diesem Rechner aus. Gibt zurück, welcher es ist
+    # (mit 0 nimmt man irgendeinen freien). Bedient wird dann mit bedien().
+    FUNKTIAUN sperr_auf(port ZOI) GIBT ZRUCK ZOI ODA FEHLA
+        SOG AU numma = netz_roh_horchn(port, FOISCH) OIDA
+        WENN numma < 0 DAUN
+            GIB ZRUCK FEHLA("Port " + KETTN(port) + ": " + datei_fehla()) OIDA
+        PASST SCHO
+        MEI.horcha = numma OIDA
+        GIB ZRUCK netz_roh_horcha_port(numma) OIDA
+    PASST SCHO
+
+    # Wie sperr_auf, aber erreichbar auch von anderen Rechnern im Netz. Das will überlegt sein:
+    # Wer hier horcht, lässt andere herein.
+    FUNKTIAUN sperr_auf_fia_olle(port ZOI) GIBT ZRUCK ZOI ODA FEHLA
+        SOG AU numma = netz_roh_horchn(port, WOAHR) OIDA
+        WENN numma < 0 DAUN
+            GIB ZRUCK FEHLA("Port " + KETTN(port) + ": " + datei_fehla()) OIDA
+        PASST SCHO
+        MEI.horcha = numma OIDA
+        GIB ZRUCK netz_roh_horcha_port(numma) OIDA
+    PASST SCHO
+
+    # Macht den Port auf und bedient: beides in einem. Kommt erst zurück, wenn hea_auf() gerufen wurde.
+    FUNKTIAUN horch(port ZOI) GIBT ZRUCK NIX ODA FEHLA
+        SOG AU offn = PROBIER MEI.sperr_auf(port) OIDA
+        MEI.bedien() OIDA
+    PASST SCHO
+
+    # Hört nach der Antwort auf, die gerade entsteht: bedien() und horch() kommen dann zurück.
+    # (Aus einer Funktion zu einem Weg geht das einfacher mit und_schluss(antwort).)
+    FUNKTIAUN hea_auf()
+        MEI.aus = WOAHR OIDA
+    PASST SCHO
+
+    # Die Antwort auf eine Anfrage: der erste Weg, der passt, sonst ein Ordner, sonst 404.
+    FUNKTIAUN antwort_auf(a Anfrog) GIBT ZRUCK Antwort
+        WENN a.oblehnung == 413 DAUN
+            GIB ZRUCK antwort_mit(413, "Des is z'vü.") OIDA
+        PASST SCHO
+        WENN a.oblehnung == 414 ODA a.oblehnung == 431 DAUN
+            GIB ZRUCK antwort_mit(a.oblehnung, "Des is z'laung.") OIDA
+        PASST SCHO
+        WENN a.oblehnung == 501 DAUN
+            GIB ZRUCK antwort_mit(501, "Des kaun i ned.") OIDA
+        PASST SCHO
+        WENN a.oblehnung != 0 DAUN
+            GIB ZRUCK antwort_mit(400, "Des versteh i ned.") OIDA
+        PASST SCHO
+        SOG AU stickl = wirt_weg_stickl(a.pfad) OIDA
+        SOG AU aundas_gangat = FOISCH OIDA
+        FIA JEDE weg IN MEI.wege TUA
+            SOG AU teile = wirt_passt(weg.musta, stickl) OIDA
+            WENN teile != NIX DAUN
+                WENN weg.oat == a.oat ODA (weg.oat == "GET" UND a.oat == "HEAD") DAUN
+                    SOG AU mit = a OIDA
+                    mit.teile = teile OIDA
+                    GIB ZRUCK weg.wos(mit) OIDA
+                PASST SCHO
+                aundas_gangat = WOAHR OIDA
+            PASST SCHO
+        PASST SCHO
+        WENN a.oat == "GET" ODA a.oat == "HEAD" DAUN
+            SOG AU i = 0 OIDA
+            SOLONG i < LÄNGN(MEI.ordna_weg) TUA
+                SOG AU vuan = wirt_weg_stickl(MEI.ordna_weg[i]) OIDA
+                HAU EINE(vuan, "*rest") OIDA
+                SOG AU teile = wirt_passt(vuan, stickl) OIDA
+                WENN teile != NIX DAUN
+                    SOG AU datei = MEI.ordna_wo[i] OIDA
+                    SOG AU sauba = WOAHR OIDA
+                    FIA JEDE ans IN wirt_weg_stickl(teile["rest"] ODA HOID "") TUA
+                        WENN ans == ".." ODA ans == "." ODA SUACH(ans, "\\") >= 0 ODA SUACH(ans, ":") >= 0 DAUN
+                            sauba = FOISCH OIDA
+                        PASST SCHO
+                        datei = pfad_zamm(datei, ans) OIDA
+                    PASST SCHO
+                    WENN sauba UND gibts_ordna(datei) DAUN
+                        datei = pfad_zamm(datei, "index.html") OIDA
+                    PASST SCHO
+                    WENN sauba UND gibts_datei(datei) DAUN
+                        GIB ZRUCK antwort_datei(datei) OIDA
+                    PASST SCHO
+                PASST SCHO
+                i += 1 OIDA
+            PASST SCHO
+        PASST SCHO
+        WENN aundas_gangat DAUN
+            GIB ZRUCK antwort_mit(405, "So geht des do ned.") OIDA
+        PASST SCHO
+        GIB ZRUCK antwort_mit(404, "Des gibt's do ned.") OIDA
+    PASST SCHO
+
+    # Bedient Anfragen, bis hea_auf() gerufen wird. Davor muss der Port offen sein (sperr_auf).
+    FUNKTIAUN bedien()
+        WENN MEI.horcha < 0 DAUN
+            GIB ZRUCK OIDA
+        PASST SCHO
+        MEI.aus = FOISCH OIDA
+        SOG AU port = netz_roh_horcha_port(MEI.horcha) OIDA
+        SOG AU neiche = neicha_kanal VON ZOI() OIDA
+        SOG AU anfrogn = neicha_kanal VON Anfrog() OIDA
+        SOG AU sendungen = neicha_kanal VON Sendung() OIDA
+        SOG AU schluss = neicha_topf(FOISCH) OIDA
+        SOG AU tiasteha = NEBNBEI wirt_tiasteha(MEI.horcha, neiche, schluss) OIDA
+        SOG AU leit LISTN VON Aufgab VON ZOI = [] OIDA
+        SOG AU wia_vü = GRÖSSTA(MEI.oabeita, 1) OIDA
+        FIA i VON 1 BIS wia_vü TUA
+            HAU EINE(leit, NEBNBEI wirt_lesa(neiche, anfrogn, MEI.höchstns)) OIDA
+            HAU EINE(leit, NEBNBEI wirt_schicka(sendungen)) OIDA
+        PASST SCHO
+
+        SOLONG NED MEI.aus TUA
+            SOG AU a = hol_aussa(anfrogn) OIDA
+            WENN a.oblehnung < 0 DAUN
+                # Verbunden und nichts gesagt: einfach zumachen.
+                netz_roh_zua(a.vabindung) OIDA
+                WEIDA OIDA
+            PASST SCHO
+            SOG AU antwort = MEI.antwort_auf(a) OIDA
+            WENN MEI.mitschreibn DAUN
+                SCHREIB(a.oat, a.pfad, antwort.code) OIDA
+            PASST SCHO
+            WENN antwort.köpf["x-oida-schluss"] != NIX DAUN
+                MEI.aus = WOAHR OIDA
+            PASST SCHO
+            schick_eine(sendungen, Sendung(a.vabindung, antwort, a.oat == "HEAD")) OIDA
+        PASST SCHO
+
+        # Schluss: erst der Türsteher (eine eigene Verbindung weckt ihn auf), dann die Leser,
+        # dann, wer noch gewartet hat, dann die Schicker.
+        leg_eine(schluss, WOAHR) OIDA
+        SOG AU wecka = netz_roh_vabindn("127.0.0.1", port) OIDA
+        SOG AU aungnumma = WOAT AUF tiasteha OIDA
+        WENN wecka >= 0 DAUN
+            netz_roh_zua(wecka) OIDA
+        PASST SCHO
+        moch_zua(neiche) OIDA
+        SOG AU i = 0 OIDA
+        SOLONG i < LÄNGN(leit) TUA
+            SOG AU glesn = WOAT AUF leit[i] OIDA
+            i += 2 OIDA
+        PASST SCHO
+        SOLONG WOAHR TUA
+            SOG AU rest = aussa_glei(anfrogn) OIDA
+            WENN rest == NIX DAUN
+                HAU OB OIDA
+            PASST SCHO
+            WENN rest.oblehnung < 0 DAUN
+                netz_roh_zua(rest.vabindung) OIDA
+            SUNST
+                schick_eine(sendungen, Sendung(rest.vabindung, antwort_mit(503, "Mia san scho zua."), rest.oat == "HEAD")) OIDA
+            PASST SCHO
+        PASST SCHO
+        moch_zua(sendungen) OIDA
+        i = 1 OIDA
+        SOLONG i < LÄNGN(leit) TUA
+            SOG AU gschickt = WOAT AUF leit[i] OIDA
+            i += 2 OIDA
+        PASST SCHO
+        netz_roh_horcha_zua(MEI.horcha) OIDA
+        MEI.horcha = -1 OIDA
+    PASST SCHO
+PASST SCHO

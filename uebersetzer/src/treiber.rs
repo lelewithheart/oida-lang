@@ -28,7 +28,7 @@ const SYSTEM_BIBLIOTHEKEN: &[&str] = &["-lgcc_s", "-lutil", "-lrt", "-lpthread",
 
 /// Die mitgelieferte Bibliothek: in OIDA geschrieben und in den Compiler
 /// eingebaut. `BRAUCH listen OIDA` holt den Teil mit diesem Namen dazu.
-pub const BIBLIOTHEK: [(&str, &str); 16] = [
+pub const BIBLIOTHEK: [(&str, &str); 17] = [
     ("listen", include_str!("../../bibliothek/listen.oida")),
     ("texte", include_str!("../../bibliothek/texte.oida")),
     ("mathe", include_str!("../../bibliothek/mathe.oida")),
@@ -45,6 +45,7 @@ pub const BIBLIOTHEK: [(&str, &str); 16] = [
     ("mengen", include_str!("../../bibliothek/mengen.oida")),
     ("datnbank", include_str!("../../bibliothek/datnbank.oida")),
     ("knepf", include_str!("../../bibliothek/knepf.oida")),
+    ("wirt", include_str!("../../bibliothek/wirt.oida")),
 ];
 
 /// Funktionen `VON DRAUSSN`: In der mitgelieferten Bibliothek stecken sie in der Laufzeit und

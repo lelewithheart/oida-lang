@@ -411,7 +411,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.50)
+## Die Sprache (v0.51)
 
 ### Typen
 
@@ -2220,8 +2220,9 @@ Und **`BRAUCH json OIDA`** für [JSON](#json), dessen Aufbau man nicht vorher ke
 [Muster in Texten](#muster-in-texten-reguläre-ausdrücke), **`BRAUCH speicha OIDA`** für
 Speicher, den [C-Bibliotheken](#c-bibliotheken-aufrufen-von-draussn) brauchen,
 **`BRAUCH mengen OIDA`** für [Mengen](#verzeichnis), **`BRAUCH datnbank OIDA`** für eine
-[Datenbank](#eine-datenbank-sqlite) und **`BRAUCH knepf OIDA`** für
-[Knöpfe, Textfelder und Listen](#knöpfe-textfelder-und-listen-brauch-knepf) im Fenster.
+[Datenbank](#eine-datenbank-sqlite), **`BRAUCH knepf OIDA`** für
+[Knöpfe, Textfelder und Listen](#knöpfe-textfelder-und-listen-brauch-knepf) im Fenster und
+**`BRAUCH wirt OIDA`** für einen [HTTP-Server](#ein-http-server-brauch-wirt).
 
 Weil alles im ganzen Programm gilt, kann eine eigene Funktion nicht so heißen wie eine aus einem
 Teil der Bibliothek, den man dazuholt. Eine Variable schon (`SOG AU summe = 0 OIDA` geht).
@@ -2721,12 +2722,116 @@ ist ein kleiner Server, mit dem man plaudern kann.
 Der Server oben bedient einen Gast nach dem anderen. Wie er viele zugleich bedient, steht bei
 [Nebenbei](#ein-server-für-viele-zugleich).
 
+Einen fertigen Server für HTTP gibt es auch: [`BRAUCH wirt`](#ein-http-server-brauch-wirt).
+
 Was noch fehlt: Einen Server für `https` gibt es nicht, auch kein UDP und keine WebSockets. Antworten werden ungepackt verlangt (kein gzip). Unter Linux geht eine Anfrage
 immer direkt hinaus, ohne Proxy; Windows nimmt den Proxy, der dort eingestellt ist.
 
 Darunter: Unter Windows macht HTTP und HTTPS WinHTTP, das zu Windows gehört. Unter Linux spricht
 OIDA HTTP selbst und nimmt für HTTPS die OpenSSL-Bibliothek des Systems (`libssl`, auf fast
 jedem Linux schon da). Beides lädt ein Programm erst, wenn es das Netz wirklich braucht.
+
+### Ein HTTP-Server: BRAUCH wirt
+
+Ein Wirt nimmt Anfragen aus dem Netz an und gibt Antworten: Seiten für den Browser, JSON für
+andere Programme, Dateien aus einem Ordner.
+
+```
+BRAUCH wirt OIDA
+
+SOG AU w = Wirt() OIDA
+w.weg("GET", "/", FUNKTIAUN(a Anfrog) => antwort_text("Servas!")) OIDA
+w.weg("GET", "/griaß/:nam", FUNKTIAUN(a Anfrog) => antwort_text("Griaß di, " + weg_teil(a, "nam") + "!")) OIDA
+PROBIER w.horch(8080)
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung) OIDA             # etwa: Port 8080: Der Port is scho bsetzt.
+PASST SCHO
+```
+
+Solange das Programm läuft, zeigt der Browser unter `http://localhost:8080/griaß/Mitzi` den Text
+`Griaß di, Mitzi!`.
+
+Zu jedem **Weg** gehört eine Funktion: Sie bekommt die Anfrage und gibt die Antwort zurück. Im Weg
+nimmt `:nam` genau ein Stück (was dort stand, liefert `weg_teil(a, "nam")`) und `*rest` alles, was
+noch kommt. Der erste Weg, der passt, gewinnt.
+
+**Die eine Regel, die alles einfach hält:** Diese Funktionen laufen der Reihe nach, nie zwei
+gleichzeitig, und alle in dem Thread, der `horch` gerufen hat. Sie dürfen darum alles benutzen,
+was das Programm hat (Variablen von außen, Objekte, eine [Datenbank](#eine-datenbank-sqlite)),
+ohne dass sich zwei in die Quere kommen:
+
+```
+SOG AU bsuach = 0 OIDA
+SOG AU zöhln = FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort
+    bsuach += 1 OIDA
+    GIB ZRUCK antwort_text($"Du bist da {bsuach}. Gost.") OIDA
+PASST SCHO OIDA
+w.weg("GET", "/zöhla", zöhln) OIDA
+```
+
+Nebenher, in eigenen Threads, wird nur gelesen und geschickt: Eine langsame Leitung hält die
+anderen nicht auf. Eine Funktion, die selbst lang rechnet, schon.
+
+| Die Anfrage (`Anfrog`) | |
+|---|---|
+| `a.oat` | die Art: `"GET"`, `"POST"`, `"PUT"`, `"DELETE"` ... |
+| `a.pfad` | der Weg, ohne das hinter dem Fragezeichen: `"/griaß/Mitzi"` (`%C3%BC` ist schon wieder `ü`) |
+| `weg_teil(a, "nam")` | das benannte Stück vom Weg |
+| `frog_wert(a, "wos")` | was hinter dem Fragezeichen steht: bei `/suach?wos=bia` ist das `"bia"` |
+| `kopf_wert(a, "Content-Type")` | ein Kopf der Anfrage, groß oder klein geschrieben |
+| `a.inhalt` | was mitgeschickt wurde (bei `POST` und `PUT`), als Text |
+| `formular(a)` | was ein Formular geschickt hat, als `VAZEICHNIS VON KETTN UND KETTN` |
+| `a.wer` | von wem sie kommt: `"127.0.0.1:51234"` |
+
+Was es nicht gibt, kommt als leerer Text. Wer alles durchgehen will, nimmt die Verzeichnisse selbst:
+`a.frogn`, `a.köpf` (die Namen klein geschrieben), `a.teile`.
+
+| Die Antwort | |
+|---|---|
+| `antwort_text(inhalt)` | passt (200), mit einem Text |
+| `antwort_html(inhalt)` | passt, mit einer Seite für den Browser |
+| `antwort_json(inhalt)` | passt, mit JSON; den Text macht `OIS JSON(wert)` |
+| `antwort_datei(pfad)` | schickt eine Datei, Byte für Byte (auch Bilder); gibt es sie nicht, wird daraus 404 |
+| `antwort_mit(code, inhalt)` | ein Text mit einem anderen Code: `antwort_mit(404, "Des gibt's ned.")` |
+| `leit_um(wohi)` | schickt den Browser woanders hin (303) |
+| `mit_kopf(antwort, nam, wert)` | dieselbe Antwort mit einem Kopf dazu |
+| `und_schluss(antwort)` | dieselbe Antwort, und danach hört der Wirt auf |
+
+Eine Antwort ist die `STRUKTUR Antwort` aus [`BRAUCH netz`](#netzwerk) (`code`, `inhalt`, `köpf`);
+wer will, baut sie selbst zusammen.
+
+| Der Wirt | |
+|---|---|
+| `w.weg(oat, weg, funktion)` | sagt, was bei einer Anfrage dieser Art auf diesem Weg geschieht; auf `"GET"` wird auch `HEAD` beantwortet |
+| `w.ordna_unta(weg, ordna)` | gibt die Dateien eines Ordners her: mit `w.ordna_unta("/seitn", "öffentlich")` liefert `/seitn/büd.png` die Datei `öffentlich/büd.png`, und `/seitn/` die Datei `öffentlich/index.html` |
+| `w.horch(port)` | macht den Port auf und bedient, bis Schluss ist; als `NIX ODA FEHLA` (der Port kann besetzt sein) |
+| `w.sperr_auf(port)` | macht nur den Port auf und gibt ihn zurück (mit `0` irgendeinen freien); bedient wird dann mit `w.bedien()` |
+| `w.sperr_auf_fia_olle(port)` | wie `sperr_auf`, aber erreichbar auch von anderen Rechnern |
+| `w.hea_auf()` | hört nach der Antwort auf, die gerade entsteht |
+| `w.höchstns` | so groß darf der Inhalt einer Anfrage sein, in Bytes (am Anfang 1 MB; mehr wird mit 413 abgelehnt) |
+| `w.oabeita` | so viele Threads lesen Anfragen, und so viele schicken Antworten (am Anfang 8) |
+| `w.mitschreibn` | mit `WOAHR` steht jede Anfrage als Zeile da: `GET /griaß/Mitzi 200` |
+
+- **Sicherheit.** `horch` und `sperr_auf` lassen nur Gäste von diesem Rechner herein. Aus einem
+  Ordner von `ordna_unta` kommt niemand hinaus (`..` gibt 404). Was jemand eingetippt hat und was
+  wieder in einer Seite landet, muss das Programm selbst entschärfen (`<` zu `&lt;`); das Beispiel
+  zeigt es.
+- **Was der Wirt selbst beantwortet:** 404 (kein Weg passt), 405 (der Weg passt, die Art nicht),
+  400 (das war kein HTTP), 413 (zu viel Inhalt), 414 und 431 (Zeile oder Köpfe zu lang).
+- `url_eipockn("Grüß di")` macht einen Text sicher für eine Adresse (`Gr%C3%BC%C3%9F%20di`),
+  `url_auspockn` macht es rückgängig.
+
+Ein ganzes Beispiel, ein Gästebuch für den Browser:
+[`beispiele/netz/gästebuach.oida`](beispiele/netz/gästebuach.oida).
+
+Was noch fehlt: HTTPS und WebSockets (das ist der nächste Schritt), Verbindungen, die offen bleiben
+(nach jeder Antwort wird zugemacht), Inhalte in Stücken (`Transfer-Encoding: chunked` gibt 501) und
+gepackte Antworten. Der Inhalt einer Anfrage kommt als Text an: Für Bilder zum Hochladen ist das
+nichts. Bricht eine Funktion zu einem Weg mit einer Meldung ab, hört das ganze Programm auf.
+
+Darunter: Der Wirt ist in OIDA geschrieben ([`bibliothek/wirt.oida`](bibliothek/wirt.oida)), mit
+[Threads und Kanälen](#nebenbei-mehrere-dinge-gleichzeitig): Einer nimmt Verbindungen an, einige
+lesen Anfragen, einige schicken Antworten; dazwischen liegen Kanäle.
 
 ### Nebenbei: mehrere Dinge gleichzeitig
 
@@ -3866,6 +3971,7 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - `oida format` bricht keine langen Zeilen um und ordnet nichts neu (etwa die `BRAUCH`-Zeilen);
   `oida doku` beschreibt eine Datei für sich, ohne Verweise zwischen Dateien und ohne Suche.
 - Im Netz: kein Server für `https`, kein UDP, keine WebSockets, kein gzip; unter Linux kein Proxy.
+  Der HTTP-Server (`BRAUCH wirt`) macht nach jeder Antwort zu und nimmt den Inhalt einer Anfrage nur als Text.
 - Tests: `ERWOAT` geht nur direkt im `TESTFOI`, nicht in einer Funktion, die er aufruft. Es
   gibt nichts, das vor oder nach jedem Test läuft, und keine Zeitgrenze: Ein Test, der nie
   fertig wird, hält alles auf. Die Tests einer Datei laufen hintereinander, nicht gleichzeitig.
@@ -3999,7 +4105,7 @@ größeres Programm neben RogueWave.
 | 44 | Musik unter Linux und WAV: MP3 entpackt dort libmpg123 (kein eigener Entpacker), [WAV-Dateien](#töne) gehen auf beiden Systemen; der Ton unter Linux ist jetzt wirklich geprüft | fertig |
 | 45 | Im [Fenster](#ein-fenster-zeichnen-tasten-und-maus): getippter Text (`eingabe_text()`), Tasten, die sich beim Halten wiederholen (`taste_wieda`), Vollbild (`voibüd`) | fertig |
 | 46 | Eine [Bedienoberfläche](#knöpfe-textfelder-und-listen-brauch-knepf) im Fenster (`BRAUCH knepf`): Knöpfe, Textfelder, Häkchen, Schieber und Listen zum Auswählen, ganz in OIDA geschrieben | fertig |
-| 47 | Ein HTTP-Server als Bibliothek | offen |
+| 47 | Ein [HTTP-Server](#ein-http-server-brauch-wirt) als Bibliothek (`BRAUCH wirt`): Wege mit benannten Stücken, Formulare, JSON, Dateien aus einem Ordner; in OIDA geschrieben, mit Threads zum Lesen und Schicken | fertig |
 | 48 | HTTPS-Server und WebSockets | offen |
 | 49 | Datenbank: Zeilen Stück für Stück, rohe Bytes, eine Zeile direkt in eine `STRUKTUR` | offen |
 | 50 | Schnelleres Übersetzen großer Programme | offen |

@@ -420,6 +420,8 @@ fn anfrage(methode: &str, adresse: &str, koepfe: &[String], inhalt: &[u8]) -> Re
 }
 
 /// Die Meldungen, die auf allen Systemen gleich lauten sollen.
+mod wirt;
+
 mod meldung {
     pub fn unbekannt(host: &str) -> String {
         format!("Den Rechner {host} find i ned.")

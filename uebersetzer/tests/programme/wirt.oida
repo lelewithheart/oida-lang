@@ -1,0 +1,135 @@
+# Ein HTTP-Server und sein Kunde in einem Programm: Der Wirt bedient im Hauptthread, der Kunde
+# fragt aus einem eigenen Thread, einmal über BRAUCH netz und einmal roh über die Leitung.
+BRAUCH wirt OIDA
+
+STRUKTUR Gost
+    nam KETTN
+    joah ZOI
+PASST SCHO
+
+# Eine Anfrage über BRAUCH netz; zurück kommt, was man davon sehen will, als eine Zeile.
+FUNKTIAUN frog(oat KETTN, adress KETTN, inhalt KETTN) GIBT ZRUCK KETTN
+    PROBIER antwort = aufrog(oat, adress, [], inhalt)
+        SOG AU wos = antwort.köpf["content-type"] ODA HOID "-" OIDA
+        GIB ZRUCK $"{antwort.code} [{wos}] {antwort.inhalt}" OIDA
+    WONNS SCHIEFGEHT f
+        GIB ZRUCK f.meldung OIDA
+    PASST SCHO
+PASST SCHO
+
+# Schickt genau diesen Text über die Leitung und gibt zurück, was kommt, bis der Wirt zumacht.
+FUNKTIAUN roh(port ZOI, text KETTN) GIBT ZRUCK KETTN
+    PROBIER v = vabind("127.0.0.1", port)
+        PROBIER v.schick(text)
+        WONNS SCHIEFGEHT f
+            GIB ZRUCK f.meldung OIDA
+        PASST SCHO
+        SOG AU ollas = v.ollas() ODA HOID "?" OIDA
+        v.zua() OIDA
+        GIB ZRUCK ERSETZ(ollas, "\r\n", " | ") OIDA
+    WONNS SCHIEFGEHT f
+        GIB ZRUCK f.meldung OIDA
+    PASST SCHO
+PASST SCHO
+
+FUNKTIAUN kunde(port ZOI) GIBT ZRUCK LISTN VON KETTN
+    SOG AU do = "http://127.0.0.1:" + KETTN(port) OIDA
+    SOG AU z LISTN VON KETTN = [] OIDA
+    HAU EINE(z, frog("GET", do + "/", "")) OIDA
+    HAU EINE(z, frog("GET", do + "/griaß/Mitzi", "")) OIDA
+    # Umlaute, Leerzeichen und Sonderzeichen: im Weg mit %, hinter dem Fragezeichen auch mit +.
+    HAU EINE(z, frog("GET", do + "/griaß/" + url_eipockn("Grüß di") + "?laut=jo&wos=a+b%21", "")) OIDA
+    HAU EINE(z, frog("POST", do + "/leit", OIS JSON(Gost("Resi", 31)))) OIDA
+    HAU EINE(z, frog("POST", do + "/leit", OIS JSON(Gost("Sepp", 58)))) OIDA
+    HAU EINE(z, frog("POST", do + "/leit", "ka JSON")) OIDA
+    HAU EINE(z, frog("GET", do + "/leit", "")) OIDA
+    HAU EINE(z, frog("POST", do + "/formular", "nam=Hansi+Huber&stodt=Wean%21&laar")) OIDA
+    HAU EINE(z, frog("GET", do + "/ollas/a/b/c.txt", "")) OIDA
+    HAU EINE(z, frog("GET", do + "/gibtsned", "")) OIDA
+    HAU EINE(z, frog("DELETE", do + "/leit", "")) OIDA
+    # Eine Umleitung: BRAUCH netz geht ihr nach.
+    HAU EINE(z, frog("GET", do + "/oid", "")) OIDA
+    HAU EINE(z, frog("GET", do + "/dateien/hallo.txt", "")) OIDA
+    HAU EINE(z, frog("GET", do + "/dateien/", "")) OIDA
+    HAU EINE(z, frog("GET", do + "/dateien/gibtsned.txt", "")) OIDA
+    # Aus dem Ordner hinaus kommt niemand, auch nicht versteckt.
+    HAU EINE(z, roh(port, "GET /dateien/%2e%2e/gheim.txt HTTP/1.1\r\nHost: x\r\n\r\n")) OIDA
+    HAU EINE(z, roh(port, "GET /dateien/../gheim.txt HTTP/1.1\r\nHost: x\r\n\r\n")) OIDA
+    # Auf HEAD kommt der Kopf ohne Inhalt.
+    HAU EINE(z, roh(port, "HEAD /griaß/Mitzi HTTP/1.1\r\nHost: x\r\n\r\n")) OIDA
+    # Was kein HTTP ist, zu viel ansagt oder kein Ende findet, wird abgelehnt.
+    HAU EINE(z, roh(port, "Servas Wirt\r\n\r\n")) OIDA
+    HAU EINE(z, roh(port, "POST /leit HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n")) OIDA
+    HAU EINE(z, roh(port, "POST /leit HTTP/1.1\r\nContent-Length: zwa\r\n\r\n")) OIDA
+    HAU EINE(z, roh(port, "POST /leit HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")) OIDA
+    HAU EINE(z, roh(port, "GET / HTTP/1.1\r\nka Kopf\r\n\r\n")) OIDA
+    # Zu lang: erst der Weg, dann ein Kopf.
+    SOG AU laung = "a" OIDA
+    SOLONG LÄNGN(laung) < 9000 TUA
+        laung += laung OIDA
+    PASST SCHO
+    HAU EINE(z, roh(port, "GET /" + laung + " HTTP/1.1\r\n\r\n")) OIDA
+    HAU EINE(z, roh(port, "GET / HTTP/1.1\r\nX-Laung: " + laung + "\r\n\r\n")) OIDA
+    HAU EINE(z, frog("POST", do + "/schluss", "")) OIDA
+    GIB ZRUCK z OIDA
+PASST SCHO
+
+FUNKTIAUN haupt() GIBT ZRUCK NIX ODA FEHLA
+    SOG AU ordna = pfad_zamm(programm_ordna(), "wirt_dateien") OIDA
+    WENN NED gibts_ordna(ordna) DAUN
+        PROBIER leg_ordna_au(ordna) OIDA
+    PASST SCHO
+    PROBIER schreib_datei(pfad_zamm(ordna, "hallo.txt"), "Servas aus da Datei") OIDA
+    PROBIER schreib_datei(pfad_zamm(ordna, "index.html"), "<h1>Daham</h1>") OIDA
+    PROBIER schreib_datei(pfad_zamm(programm_ordna(), "gheim.txt"), "des siacht kana") OIDA
+
+    SOG AU w = Wirt() OIDA
+    w.höchstns = 1000 OIDA
+    # Die Funktionen laufen alle im Hauptthread: Sie teilen sich diese Variablen.
+    SOG AU leit LISTN VON Gost = [] OIDA
+    SOG AU bsuach = 0 OIDA
+    SOG AU daham = FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort
+        bsuach += 1 OIDA
+        GIB ZRUCK antwort_text("Servas!") OIDA
+    PASST SCHO OIDA
+    w.weg("GET", "/", daham) OIDA
+    w.weg("GET", "/griaß/:nam", FUNKTIAUN(a Anfrog) => antwort_text("Griaß di, " + weg_teil(a, "nam") + "! laut=" + frog_wert(a, "laut") + " wos=" + frog_wert(a, "wos"))) OIDA
+    SOG AU neicha = FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort
+        PROBIER gost = AUS JSON VON Gost(a.inhalt)
+            HAU EINE(leit, gost) OIDA
+            GIB ZRUCK antwort_mit(201, gost.nam + " is do") OIDA
+        WONNS SCHIEFGEHT f
+            GIB ZRUCK antwort_mit(422, "Des is ka Gost.") OIDA
+        PASST SCHO
+    PASST SCHO OIDA
+    w.weg("POST", "/leit", neicha) OIDA
+    w.weg("GET", "/leit", FUNKTIAUN(a Anfrog) => antwort_json(OIS JSON(leit))) OIDA
+    SOG AU ausgfüllt = FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort
+        SOG AU f = formular(a) OIDA
+        GIB ZRUCK antwort_html("<p>" + (f["nam"] ODA HOID "?") + " aus " + (f["stodt"] ODA HOID "?") + ", " + KETTN(LÄNGN(f)) + " Föda, " + kopf_wert(a, "Content-Length") + " Bytes</p>") OIDA
+    PASST SCHO OIDA
+    w.weg("POST", "/formular", ausgfüllt) OIDA
+    w.weg("GET", "/ollas/*rest", FUNKTIAUN(a Anfrog) => mit_kopf(antwort_text(weg_teil(a, "rest")), "Content-Type", "text/x-rest")) OIDA
+    w.weg("GET", "/oid", FUNKTIAUN(a Anfrog) => leit_um("/")) OIDA
+    w.ordna_unta("/dateien", ordna) OIDA
+    w.weg("POST", "/schluss", FUNKTIAUN(a Anfrog) => und_schluss(antwort_text("Pfiat di!"))) OIDA
+
+    SOG AU port = PROBIER w.sperr_auf(0) OIDA
+    SOG AU k = NEBNBEI kunde(port) OIDA
+    w.bedien() OIDA
+    FIA JEDE zeile IN WOAT AUF k TUA
+        SCHREIB(zeile) OIDA
+    PASST SCHO
+    SCHREIB("Bsuach daham:", bsuach, "- Leit:", LÄNGN(leit)) OIDA
+    # Nach dem Schluss ist der Port wieder zu.
+    PROBIER antwort = hol("http://127.0.0.1:" + KETTN(port) + "/")
+        SCHREIB("No offn:", antwort.code) OIDA
+    WONNS SCHIEFGEHT f
+        SCHREIB("Da Port is wieda zua.") OIDA
+    PASST SCHO
+PASST SCHO
+
+PROBIER haupt()
+WONNS SCHIEFGEHT f
+    SCHREIB("Hoppala:", f.meldung) OIDA
+PASST SCHO

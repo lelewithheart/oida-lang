@@ -134,6 +134,15 @@ fn beispiele_geben_das_richtige_aus() {
 }
 
 #[test]
+fn beispiele_fuers_netz_lassen_sich_uebersetzen() {
+    // Sie reden mit dem Internet oder warten auf Gäste: Hier wird nur geprüft, dass sie stimmen.
+    let arbeit = arbeitsordner("beispiele-netz");
+    for quelle in oida_dateien(&wurzel().join("beispiele").join("netz")) {
+        uebersetze(&quelle, &arbeit.join(format!("{}.exe", name(&quelle))), &[]);
+    }
+}
+
+#[test]
 fn testprogramme_geben_das_richtige_aus() {
     pruefe_programme(&tests().join("programme"), "programme");
 }

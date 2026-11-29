@@ -1,0 +1,60 @@
+# Ein Gästebuch im Browser. Zeigt den HTTP-Server aus BRAUCH wirt.
+#
+#     oida gästebuach.oida --renn
+#
+# und dann im Browser: http://localhost:8080
+BRAUCH wirt OIDA
+
+STRUKTUR Eintrog
+    nam KETTN
+    wos KETTN
+PASST SCHO
+
+# Was jemand eingetippt hat, darf im Browser nie als HTML gelten.
+FUNKTIAUN sicha(inhalt KETTN) GIBT ZRUCK KETTN
+    GIB ZRUCK ERSETZ(ERSETZ(ERSETZ(ERSETZ(inhalt, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;") OIDA
+PASST SCHO
+
+# Alle Funktionen des Wirts laufen im selben Thread: Sie teilen sich diese Liste.
+SOG AU eintreg LISTN VON Eintrog = [] OIDA
+SOG AU w = Wirt() OIDA
+w.mitschreibn = WOAHR OIDA
+
+SOG AU seitn = FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort
+    SOG AU html = "<!doctype html><html lang=de><meta charset=utf-8><title>Gästebuach</title>" OIDA
+    html += "<body style=\"font-family: sans-serif; max-width: 34em; margin: 2em auto\">" OIDA
+    html += "<h1>Gästebuach</h1>" OIDA
+    html += "<form method=post action=/eintrog>" OIDA
+    html += "<p><input name=nam placeholder=\"Wia haaßt?\" required></p>" OIDA
+    html += "<p><input name=wos placeholder=\"Wos wüst sogn?\" size=40 required></p>" OIDA
+    html += "<p><button>Eitrogn</button></p></form>" OIDA
+    WENN LÄNGN(eintreg) == 0 DAUN
+        html += "<p><i>No steht nix drin.</i></p>" OIDA
+    PASST SCHO
+    FIA JEDE e IN eintreg TUA
+        html += "<p><b>" + sicha(e.nam) + ":</b> " + sicha(e.wos) + "</p>" OIDA
+    PASST SCHO
+    GIB ZRUCK antwort_html(html + "</body></html>") OIDA
+PASST SCHO OIDA
+w.weg("GET", "/", seitn) OIDA
+
+SOG AU neich = FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort
+    SOG AU f = formular(a) OIDA
+    SOG AU nam = STUTZ(f["nam"] ODA HOID "") OIDA
+    SOG AU wos = STUTZ(f["wos"] ODA HOID "") OIDA
+    WENN nam != "" UND wos != "" DAUN
+        HAU EINE(eintreg, Eintrog(nam, wos)) OIDA
+    PASST SCHO
+    # Zurück zur Seite: So trägt ein Neuladen im Browser nichts doppelt ein.
+    GIB ZRUCK leit_um("/") OIDA
+PASST SCHO OIDA
+w.weg("POST", "/eintrog", neich) OIDA
+
+# Dasselbe für andere Programme, als JSON.
+w.weg("GET", "/eintreg.json", FUNKTIAUN(a Anfrog) => antwort_json(OIS JSON(eintreg))) OIDA
+
+SCHREIB("Des Gästebuach liegt auf http://localhost:8080 (Strg+C hört auf)") OIDA
+PROBIER w.horch(8080)
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung) OIDA
+PASST SCHO
