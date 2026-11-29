@@ -167,7 +167,9 @@ impl Leser<'_> {
                 }
                 Ok(TokenArt::Name(wort))
             } else if c.is_ascii_digit() {
-                self.zahl(pos)
+                // Hinter einem Punkt steht die Stelle in einem Tupel (t.0.1): nur Ziffern, kein Komma.
+                let nach_punkt = tokens.last().is_some_and(|t| t.token.art == TokenArt::Punkt);
+                self.zahl(pos, nach_punkt)
             } else if c == '"' || c == '\'' {
                 self.text(pos)
             } else if c == '@' && matches!(self.schau(1), Some('"' | '\'')) {
@@ -332,7 +334,7 @@ impl Leser<'_> {
         }
     }
 
-    fn zahl(&mut self, pos: Position) -> Result<TokenArt, Fehler> {
+    fn zahl(&mut self, pos: Position, nach_punkt: bool) -> Result<TokenArt, Fehler> {
         // 0xFF (sechzehn Ziffern: 0-9, A-F) und 0b1010 (zwei Ziffern: 0 und 1)
         if self.schau(0) == Some('0') && matches!(self.schau(1), Some('x' | 'X' | 'b' | 'B')) {
             self.nimm();
@@ -355,14 +357,14 @@ impl Leser<'_> {
         let mut ziffern = String::new();
         self.ziffern(&mut ziffern);
         let mut komma = false;
-        if self.schau(0) == Some('.') && self.schau(1).is_some_and(|c| c.is_ascii_digit()) {
+        if !nach_punkt && self.schau(0) == Some('.') && self.schau(1).is_some_and(|c| c.is_ascii_digit()) {
             komma = true;
             ziffern.push('.');
             self.nimm();
             self.ziffern(&mut ziffern);
         }
         // 1e9, 2.5e-3: mal zehn hoch so viel. Das ist immer eine Kommazahl.
-        if matches!(self.schau(0), Some('e' | 'E')) {
+        if !nach_punkt && matches!(self.schau(0), Some('e' | 'E')) {
             let vorzeichen = usize::from(matches!(self.schau(1), Some('+' | '-')));
             if self.schau(1 + vorzeichen).is_some_and(|c| c.is_ascii_digit()) {
                 komma = true;
@@ -651,6 +653,8 @@ mod tests {
             arten("1_000_000 0xFF 0Xff 0x7fff_ffff 0b1010 1e3 2.5e-3 1E+2 1_0.5_0"),
             vec![Zoi(1_000_000), Zoi(255), Zoi(255), Zoi(0x7fff_ffff), Zoi(10), Kommazoi(1000.0), Kommazoi(0.0025), Kommazoi(100.0), Kommazoi(10.5), DateiEnde]
         );
+        // Hinter einem Punkt steht die Stelle in einem Tupel: nur Ziffern, auch wenn noch ein Punkt folgt.
+        assert_eq!(arten("t.0.1 1.5"), vec![name("t"), Punkt, Zoi(0), Punkt, Zoi(1), Kommazoi(1.5), DateiEnde]);
         // Eine Variable darf e heißen: 1 + e bleibt eine Rechnung.
         assert_eq!(arten("1 + e"), vec![Zoi(1), Plus, name("e"), DateiEnde]);
         // Ein Unterstrich steht nur zwischen zwei Ziffern.

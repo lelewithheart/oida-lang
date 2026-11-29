@@ -1,0 +1,39 @@
+# Tupel: mehrere Werte als einer. Eine Funktion gibt drei Dinge auf einmal zurück,
+# und wer sie aufruft, verteilt sie gleich auf drei Variablen.
+
+# Die kälteste und die wärmste Stadt und der Durchschnitt, in einem Durchgang.
+FUNKTIAUN auswertn(werte LISTN VON (KETTN, KOMMAZOI)) GIBT ZRUCK ((KETTN, KOMMAZOI), (KETTN, KOMMAZOI), KOMMAZOI)
+    SOG AU köteste = werte[0] OIDA
+    SOG AU wärmste = werte[0] OIDA
+    SOG AU summe = 0.0 OIDA
+    FIA JEDE (stodt, grad) IN werte TUA
+        WENN grad < köteste.1 DAUN
+            köteste = (stodt, grad) OIDA
+        PASST SCHO
+        WENN grad > wärmste.1 DAUN
+            wärmste = (stodt, grad) OIDA
+        PASST SCHO
+        summe += grad OIDA
+    PASST SCHO
+    GIB ZRUCK (köteste, wärmste, summe / LÄNGN(werte)) OIDA
+PASST SCHO
+
+SOG AU heit = [("Wean", 21.5), ("Graz", 23.0), ("Linz", 19.5), ("Innsbruck", 17.0), ("Bregenz", 18.5)] OIDA
+
+SOG AU (kot, woam, schnitt) = auswertn(heit) OIDA
+SCHREIB($"Am kötestn:  {kot.0} mit {kot.1:1} Grad") OIDA
+SCHREIB($"Am wärmstn:  {woam.0} mit {woam.1:1} Grad") OIDA
+SCHREIB($"Im Schnitt:  {schnitt:1} Grad") OIDA
+
+# Was man nicht braucht, heißt _.
+SOG AU (_, am_wärmstn, _) = auswertn(heit) OIDA
+SCHREIB(am_wärmstn) OIDA
+
+# Zwei Werte tauschen, ohne dritte Variable.
+SOG AU erste = heit[0] OIDA
+SOG AU letzte = heit[LÄNGN(heit) - 1] OIDA
+(erste, letzte) = (letzte, erste) OIDA
+SCHREIB(erste, letzte) OIDA
+
+# Tupel lassen sich vergleichen wie jeder Wert.
+SCHREIB(erste == ("Bregenz", 18.5), erste == kot) OIDA

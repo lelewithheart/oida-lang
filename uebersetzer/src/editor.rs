@@ -759,6 +759,19 @@ fn sammle_namen(
             }
             // SOG AU x = ausdruck   oder   SOG AU x Typ = ausdruck
             TokenArt::Schluessel(S::Declare) if haupt => {
+                // SOG AU (a, b) = ...: Jeder Name in der Klammer ist eine Variable (ihr Typ ergibt sich erst beim Übersetzen).
+                if tokens.get(i + 1).is_some_and(|t| t.art == TokenArt::KlammerAuf) {
+                    let mut j = i + 2;
+                    while let Some(name) = name_bei(j) {
+                        if name != "_" {
+                            neu(j, variable(name, ab(token, None), String::new(), Vec::new(), false));
+                        }
+                        if tokens.get(j + 1).is_none_or(|t| t.art != TokenArt::Komma) {
+                            break;
+                        }
+                        j += 2;
+                    }
+                }
                 if let Some(name) = name_bei(i + 1) {
                     let (typ, kette) = if tokens.get(i + 2).is_some_and(|t| t.art == TokenArt::Gleich) {
                         // Fängt es mit einer Zahl, einem Text oder WOAHR/FOISCH an, ist der Typ klar.
@@ -779,6 +792,19 @@ fn sammle_namen(
             // FIA i VON 1 BIS 3   oder   FIA JEDE x IN liste
             TokenArt::Schluessel(S::For) if haupt => {
                 if ist_wort(tokens, i + 1, S::Each) {
+                    // FIA JEDE (a, b) IN ...: Jeder Name in der Klammer ist eine Variable (ihr Typ ergibt sich erst beim Übersetzen).
+                    if tokens.get(i + 2).is_some_and(|t| t.art == TokenArt::KlammerAuf) {
+                        let mut j = i + 3;
+                        while let Some(name) = name_bei(j) {
+                            if name != "_" {
+                                neu(j, variable(name, ab(token, None), String::new(), Vec::new(), false));
+                            }
+                            if tokens.get(j + 1).is_none_or(|t| t.art != TokenArt::Komma) {
+                                break;
+                            }
+                            j += 2;
+                        }
+                    }
                     if let Some(name) = name_bei(i + 2) {
                         let kette = if ist_wort(tokens, i + 3, S::In) { kette_lesen(tokens, i + 4) } else { Vec::new() };
                         neu(i + 2, variable(name, ab(token, None), String::new(), kette, true));
@@ -1672,6 +1698,18 @@ mod tests {
             let eintrag = &json[json.find(&anfang).unwrap_or_else(|| panic!("{name}:\n{json}"))..];
             assert!(eintrag[..eintrag.find('}').unwrap()].contains(&format!("\"typ\":\"{typ}\"")), "{name}: {eintrag}");
         }
+    }
+
+    #[test]
+    fn namen_aus_einem_tupel() {
+        let json = untersuche(
+            "SOG AU (ganz, _, rest) = teil(7, 2) OIDA\nFIA JEDE (wer, wia_vü) IN listn TUA\n    SCHREIB(wer) OIDA\nPASST SCHO\n",
+            &wb(),
+        );
+        for name in ["ganz", "rest", "wer", "wia_vü"] {
+            assert!(json.contains(&format!("{{\"name\":\"{name}\",\"art\":\"variable\"")), "{name}:\n{json}");
+        }
+        assert!(!json.contains(r#"{"name":"_","#), "{json}");
     }
 
     #[test]

@@ -149,6 +149,8 @@ struct Pruefer<'a> {
     /// Zu jeder Methode (die Klasse, in der sie steht, und ihr Name): wie ihre Parameter heißen
     /// und was sie bekommen, wenn der Aufruf nichts angibt.
     methoden_vorgaben: HashMap<(u32, String), (Vec<String>, Vec<Option<Ausdruck>>)>,
+    /// Die Tupel, die es schon gibt: ihre Typen -> die Nummer der Struktur dazu.
+    tupel: HashMap<Vec<Typ>, u32>,
     /// Ein Fehler in einer Vorgabe, der beim Einsetzen aufgefallen ist. Gemeldet wird er dort, wo
     /// die Vorgabe steht; das hier ist nur das Netz darunter, falls das einmal nicht geschieht.
     vorgabe_fehler: Option<Fehler>,
@@ -294,6 +296,7 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
         konstanten_offen: HashMap::new(),
         konstanten_in_arbeit: Vec::new(),
         methoden_vorgaben: HashMap::new(),
+        tupel: HashMap::new(),
         vorgabe_fehler: None,
     };
 
@@ -837,6 +840,13 @@ impl Pruefer<'_> {
                             gefunden.entry(name.clone()).or_insert(Typ::Nix);
                         }
                         self.gleiche_ab(a, *t, offen, gefunden);
+                    }
+                }
+            }
+            TypAngabe::Tupel { teile, .. } => {
+                if let Some(typen) = self.tupel_teile(typ).filter(|t| t.len() == teile.len()) {
+                    for (teil, t) in teile.iter().zip(typen) {
+                        self.gleiche_ab(teil, t, offen, gefunden);
                     }
                 }
             }
@@ -1726,6 +1736,15 @@ impl Pruefer<'_> {
                     Typ::Fehler
                 }
             }
+            TypAngabe::Tupel { teile, pos } => {
+                let typen: Vec<Typ> = teile.iter().map(|t| self.typ_aus(t)).collect();
+                if typen.contains(&Typ::Nix) {
+                    self.melde(*pos, "In an Tupel muass jeda Teil a Wert sei.");
+                    Typ::Fehler
+                } else {
+                    self.tupel_typ(typen)
+                }
+            }
             TypAngabe::Verzeichnis { schluessel, wert, pos } => {
                 let k = self.typ_aus(schluessel);
                 let w = self.typ_aus(wert);
@@ -1816,7 +1835,7 @@ impl Pruefer<'_> {
             }
             self.struktur_nummern.insert(s.name.clone(), gueltig.len() as u32);
             let werte = s.werte.iter().map(|(wert, _)| wert.clone()).collect();
-            self.typen.strukturen.push(StrukturInfo { name: s.name.clone(), felder: Vec::new(), werte, daten: Vec::new() });
+            self.typen.strukturen.push(StrukturInfo { name: s.name.clone(), werte, ..StrukturInfo::default() });
             gueltig.push(s);
         }
         // Auch die Namen der Klassen müssen bekannt sein, bevor Felder aufgelöst werden.
@@ -2783,6 +2802,9 @@ impl Pruefer<'_> {
         if matches!(anweisung.art, AnweisungArt::Erwarte { .. }) {
             return self.erwarte(anweisung);
         }
+        if matches!(anweisung.art, AnweisungArt::Zerlegen { .. }) {
+            return self.zerlegen(anweisung);
+        }
         match &mut anweisung.art {
             AnweisungArt::Folge(teile) => {
                 for teil in teile {
@@ -2790,7 +2812,9 @@ impl Pruefer<'_> {
                 }
             }
             AnweisungArt::Block(teile) => self.block(teile),
-            AnweisungArt::JeNachdem { .. } | AnweisungArt::Erwarte { .. } => unreachable!("gleich oben erledigt"),
+            AnweisungArt::JeNachdem { .. } | AnweisungArt::Erwarte { .. } | AnweisungArt::Zerlegen { .. } => {
+                unreachable!("gleich oben erledigt")
+            }
             AnweisungArt::Deklaration { name, angabe, wert, id } => {
                 self.probier_erlaubt = true;
                 let wert_typ = self.ausdruck(wert);
@@ -3300,6 +3324,20 @@ impl Pruefer<'_> {
         if ausdruck.typ == ziel || ausdruck.typ == Typ::Fehler || ziel == Typ::Fehler {
             return true;
         }
+        // Ein hingeschriebenes Tupel passt, wenn jeder Teil passt: (1, 2) geht als (KOMMAZOI, KOMMAZOI).
+        if let (Typ::Struktur(z), Some(ziel_teile), true) = (ziel, self.tupel_teile(ziel), self.tupel_teile(ausdruck.typ).is_some())
+            && let AusdruckArt::Bau { struktur, argumente } = &mut ausdruck.art
+            && argumente.len() == ziel_teile.len()
+        {
+            let mut probe = argumente.clone();
+            if probe.iter_mut().zip(&ziel_teile).all(|(teil, t)| self.anpassen(teil, *t)) {
+                *argumente = probe;
+                *struktur = z;
+                ausdruck.typ = ziel;
+                return true;
+            }
+            return false;
+        }
         if ausdruck.typ == Typ::Zoi && ziel == Typ::Kommazoi {
             einpacken(ausdruck, Typ::Kommazoi);
             return true;
@@ -3379,6 +3417,9 @@ impl Pruefer<'_> {
         let probier_erlaubt = std::mem::take(&mut self.probier_erlaubt);
         if matches!(ausdruck.art, AusdruckArt::Vorgabe { .. }) {
             return self.vorgabe(ausdruck);
+        }
+        if matches!(ausdruck.art, AusdruckArt::Tupel { .. }) {
+            return self.tupel(ausdruck);
         }
         // Ein Wert mit Namen, wo es keine Namen gibt (sonst hätte ihn `ordne` schon ausgepackt).
         if matches!(ausdruck.art, AusdruckArt::Benannt { .. }) {
@@ -3965,7 +4006,7 @@ impl Pruefer<'_> {
                 let typen: Vec<Typ> = argumente.iter_mut().map(|a| self.ausdruck(a)).collect();
                 self.wert_aufruf(funktion, f_typ, argumente, &typen, pos)
             }
-            AusdruckArt::Erzeug { .. } | AusdruckArt::Benannt { .. } | AusdruckArt::Vorgabe { .. } => {
+            AusdruckArt::Erzeug { .. } | AusdruckArt::Benannt { .. } | AusdruckArt::Vorgabe { .. } | AusdruckArt::Tupel { .. } => {
                 unreachable!("oben erledigt")
             }
             AusdruckArt::Nebenbei { aufruf } => {
@@ -4690,6 +4731,129 @@ impl Pruefer<'_> {
     }
 }
 
+impl Pruefer<'_> {
+    /// Der Typ eines Tupels aus diesen Typen. Im Speicher ist es eine Struktur ohne eigenen Namen;
+    /// zu denselben Typen gehört immer dieselbe.
+    fn tupel_typ(&mut self, teile: Vec<Typ>) -> Typ {
+        if teile.contains(&Typ::Fehler) {
+            return Typ::Fehler;
+        }
+        if let Some(nummer) = self.tupel.get(&teile) {
+            return Typ::Struktur(*nummer);
+        }
+        let namen: Vec<String> = teile.iter().map(|t| self.typ_wort(*t)).collect();
+        let nummer = self.typen.strukturen.len() as u32;
+        self.typen.strukturen.push(StrukturInfo {
+            name: format!("({})", namen.join(", ")),
+            felder: teile.iter().enumerate().map(|(i, t)| (i.to_string(), *t)).collect(),
+            tupel: true,
+            ..StrukturInfo::default()
+        });
+        self.tupel.insert(teile, nummer);
+        Typ::Struktur(nummer)
+    }
+
+    /// Die Typen der Werte eines Tupels, wenn `typ` eines ist.
+    fn tupel_teile(&self, typ: Typ) -> Option<Vec<Typ>> {
+        let s = self.typen.struktur(typ).filter(|s| s.tupel)?;
+        Some(s.felder.iter().map(|(_, t)| *t).collect())
+    }
+
+    /// `(1, "a")`: Aus dem Tupel wird ein Wert der Struktur zu seinen Typen.
+    fn tupel(&mut self, ausdruck: &mut Ausdruck) -> Typ {
+        let AusdruckArt::Tupel { mut teile } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix) else { unreachable!() };
+        let typen: Vec<Typ> = teile.iter_mut().map(|t| self.ausdruck(t)).collect();
+        ausdruck.typ = Typ::Fehler;
+        let mut gut = !typen.contains(&Typ::Fehler);
+        for (teil, typ) in teile.iter().zip(&typen) {
+            match typ {
+                Typ::Nix => {
+                    self.melde(teil.pos, "Des gibt nix zruck, des kaunst in ka Tupel einetuan.");
+                    gut = false;
+                }
+                Typ::NixWert | Typ::LeereListe => {
+                    let was = if *typ == Typ::NixWert { self.wort(Schluessel::Null).to_string() } else { "[]".to_string() };
+                    let meldung = format!(
+                        "Bei {was} steht da Typ ned fest, so kaun des ned in a Tupel. Leg den Wert vorher in a Variable mit Typ: {} x {} ... = {was} {}",
+                        self.wort(Schluessel::Declare),
+                        if *typ == Typ::NixWert { self.wort(Schluessel::Maybe) } else { self.wort(Schluessel::List) },
+                        self.wort(Schluessel::Oida)
+                    );
+                    self.melde(teil.pos, meldung);
+                    gut = false;
+                }
+                _ => {}
+            }
+        }
+        if !gut {
+            return Typ::Fehler;
+        }
+        let typ = self.tupel_typ(typen);
+        let Typ::Struktur(struktur) = typ else { return Typ::Fehler };
+        ausdruck.art = AusdruckArt::Bau { struktur, argumente: teile };
+        ausdruck.typ = typ;
+        typ
+    }
+
+    /// `SOG AU (a, b) = wert OIDA` und `(a, b) = wert OIDA`: Der Wert kommt in eine eigene
+    /// Variable, dann bekommt jedes Ziel seinen Teil. So gelten für jedes Ziel dieselben Regeln
+    /// wie bei einer einzelnen Deklaration oder Zuweisung.
+    fn zerlegen(&mut self, anweisung: &mut Anweisung) {
+        let pos = anweisung.pos;
+        let alt = std::mem::replace(&mut anweisung.art, AnweisungArt::Folge(Vec::new()));
+        let AnweisungArt::Zerlegen { ziele, neu, wert } = alt else { unreachable!() };
+        // Der Name lässt sich im Programm nicht hinschreiben und ist für jede Stelle ein anderer.
+        let name = format!("#zerleg{}", self.naechste_id);
+        let wert_pos = wert.pos;
+        let mut erste = Anweisung { art: AnweisungArt::Deklaration { name: name.clone(), angabe: None, wert, id: 0 }, pos };
+        self.anweisung(&mut erste);
+        let typ = match &erste.art {
+            AnweisungArt::Deklaration { wert, .. } => wert.typ,
+            _ => Typ::Fehler,
+        };
+        let mut folge = vec![erste];
+        let teile = self.tupel_teile(typ);
+        match &teile {
+            _ if typ == Typ::Fehler => {}
+            None => {
+                let meldung = format!(
+                    "Zum Zerlegn brauchts a Tupel mit {} Werten, des do is {}.",
+                    ziele.len(),
+                    self.typ_name(typ)
+                );
+                self.melde(wert_pos, meldung);
+            }
+            Some(teile) if teile.len() != ziele.len() => {
+                let meldung = format!("Des Tupel hot {} Werte, du wüst {} draus mochn.", teile.len(), ziele.len());
+                self.melde(wert_pos, meldung);
+            }
+            Some(_) => {
+                for (stelle, ziel) in ziele.into_iter().enumerate() {
+                    let ziel_pos = ziel.pos;
+                    let quelle = Ausdruck::neu(AusdruckArt::Variable { name: name.clone(), id: 0 }, ziel_pos);
+                    let teil = Ausdruck::neu(
+                        AusdruckArt::Feld { objekt: Box::new(quelle), name: stelle.to_string(), nummer: 0 },
+                        ziel_pos,
+                    );
+                    let art = if neu {
+                        let AusdruckArt::Variable { name: ziel_name, .. } = ziel.art else { unreachable!("der Parser liest nur Namen") };
+                        if ziel_name == "_" {
+                            continue;
+                        }
+                        AnweisungArt::Deklaration { name: ziel_name, angabe: None, wert: teil, id: 0 }
+                    } else {
+                        AnweisungArt::Zuweisung { ziel, op: None, wert: teil }
+                    };
+                    let mut einzeln = Anweisung { art, pos: ziel_pos };
+                    self.anweisung(&mut einzeln);
+                    folge.push(einzeln);
+                }
+            }
+        }
+        anweisung.art = AnweisungArt::Folge(folge);
+    }
+}
+
 /// Der Name, wie er im Programm steht: ohne die Marken, die er beim Zusammenführen der Dateien
 /// bekommen haben kann (`raum.name`, `name#3`).
 fn nackter_name(name: &str) -> &str {
@@ -5188,6 +5352,12 @@ fn sammle_zugewiesene(block: &[Anweisung], namen: &mut Vec<String>) {
             AnweisungArt::Wenn { dann, sunst, .. } | AnweisungArt::Probier { dann, sunst, .. } => {
                 sammle_zugewiesene(dann, namen);
                 sammle_zugewiesene(sunst, namen);
+            }
+            AnweisungArt::Zerlegen { ziele, neu: false, .. } => {
+                namen.extend(ziele.iter().filter_map(|z| match &z.art {
+                    AusdruckArt::Variable { name, .. } => Some(name.clone()),
+                    _ => None,
+                }));
             }
             AnweisungArt::Folge(teile) | AnweisungArt::Block(teile) => sammle_zugewiesene(teile, namen),
             AnweisungArt::JeNachdem { faelle, sunst, .. } => {
@@ -6508,5 +6678,45 @@ mod tests {
         assert_eq!(fehler("FUNKTIAUN f(a ZOI, b ZOI = a)\nPASST SCHO\nf(1) OIDA").meldung, "'a' kenn i ned. Host des mit SOG AU augsogt?");
         let f = fehler("KLASSE K\n n ZOI\n FUNKTIAUN m(a ZOI = SÖWA.n)\n PASST SCHO\nPASST SCHO\nK(1).m() OIDA");
         assert_eq!(f.meldung, "SÖWA gibt's nur in ana Methode.");
+    }
+
+    #[test]
+    fn tupel() {
+        let programm = ok(
+            "FUNKTIAUN zwa() GIBT ZRUCK (ZOI, KETTN)\n GIB ZRUCK (1, \"a\") OIDA\nPASST SCHO\n\
+             SOG AU t = (2, \"b\") OIDA\nSOG AU k (KOMMAZOI, VIELLEICHT KETTN) = (1, \"x\") OIDA\n\
+             SOG AU (z, _) = zwa() OIDA\nSOG AU a = t.0 + z OIDA\n(a, z) = (z, a) OIDA\nSOG AU gleich = t == zwa() OIDA",
+        );
+        // Dieselben Typen sind dasselbe Tupel; im Speicher ist es eine Struktur mit den Feldern 0 und 1.
+        let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[0].art else { panic!() };
+        assert_eq!(wert.typ, programm.funktionen[0].rueckgabe);
+        let s = programm.typen.struktur(wert.typ).unwrap();
+        assert!(s.tupel && s.name == "(ZOI, KETTN)", "{s:?}");
+        assert_eq!(s.felder, vec![("0".to_string(), Typ::Zoi), ("1".to_string(), Typ::Kettn)]);
+        assert!(matches!(&wert.art, AusdruckArt::Bau { argumente, .. } if argumente.len() == 2));
+        // Ein hingeschriebenes Tupel passt sich Teil für Teil an den verlangten Typ an.
+        let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[1].art else { panic!() };
+        assert_eq!(programm.typen.struktur(wert.typ).unwrap().name, "(KOMMAZOI, VIELLEICHT KETTN)");
+        let AusdruckArt::Bau { argumente, .. } = &wert.art else { panic!() };
+        assert!(matches!(argumente[0].art, AusdruckArt::Umwandlung { ziel: Typ::Kommazoi, .. }));
+        // Zerlegen: der Wert in einer eigenen Variable, dann je Ziel eine Anweisung; _ fällt weg.
+        let AnweisungArt::Folge(teile) = &programm.haupt[2].art else { panic!("{:?}", programm.haupt[2].art) };
+        assert_eq!(teile.len(), 2);
+        assert!(matches!(&teile[1].art, AnweisungArt::Deklaration { name, wert, .. } if name == "z" && wert.typ == Typ::Zoi));
+        let AnweisungArt::Folge(teile) = &programm.haupt[4].art else { panic!() };
+        assert!(matches!(teile[1].art, AnweisungArt::Zuweisung { .. }) && matches!(teile[2].art, AnweisungArt::Zuweisung { .. }));
+
+        for (quelle, meldung) in [
+            ("SOG AU (a, b, c) = (1, 2) OIDA", "Des Tupel hot 2 Werte, du wüst 3 draus mochn."),
+            ("SOG AU (a, b) = 5 OIDA", "Zum Zerlegn brauchts a Tupel mit 2 Werten, des do is a ZOI."),
+            ("SOG AU t (ZOI, ZOI) = (1, \"zwa\") OIDA", "'t' soll a (ZOI, ZOI) sei, oba des do is a (ZOI, KETTN)."),
+            ("SOG AU t = (1, 2) OIDA\nSCHREIB(t.2) OIDA", "A Föd '2' gibt's in '(ZOI, ZOI)' ned. Es gibt: 0, 1."),
+            ("SOG AU a = 1 OIDA\n(a, 2) = (1, 2) OIDA", "Do kaun ma nix zuaweisn. Links vom = ghört a Variable, a Föd oda a Stö in ana LISTN."),
+            ("SOG AU a = 1 OIDA\n(a, a) = (1, \"x\") OIDA", "'a' is a ZOI, do kaunst ka KETTN einetuan."),
+        ] {
+            assert_eq!(fehler(quelle).meldung, meldung, "{quelle}");
+        }
+        assert!(fehler("SOG AU u = (1, NIX) OIDA").meldung.starts_with("Bei NIX steht da Typ ned fest, so kaun des ned in a Tupel."));
+        assert!(fehler("SOG AU u = (1, []) OIDA").meldung.starts_with("Bei [] steht da Typ ned fest"));
     }
 }

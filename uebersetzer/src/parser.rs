@@ -258,6 +258,20 @@ impl Parser<'_> {
         if self.nimm(Schluessel::Maybe) {
             return Ok(TypAngabe::Vielleicht { innen: Box::new(self.typ_kern()?), pos });
         }
+        // (ZOI, KETTN): ein Tupel
+        if self.aktuell().art == TokenArt::KlammerAuf {
+            self.weiter();
+            let mut teile = vec![self.typ_angabe()?];
+            while self.aktuell().art == TokenArt::Komma {
+                self.weiter();
+                teile.push(self.typ_angabe()?);
+            }
+            self.erwarte(TokenArt::KlammerZu, "a ',' oda a ')'")?;
+            if teile.len() < 2 {
+                return Err(Fehler::neu(pos, "A Tupel hot mindestens zwa Typen: (ZOI, KETTN). Fia an Typ loss de Klammer weg."));
+            }
+            return Ok(TypAngabe::Tupel { teile, pos });
+        }
         // FUNKTIAUN(ZOI, KETTN) GIBT ZRUCK JONA: eine Funktion als Wert
         if self.ist(Schluessel::Function) && *self.naechstes() == TokenArt::KlammerAuf {
             self.weiter();
@@ -975,6 +989,14 @@ impl Parser<'_> {
         let token = self.aktuell().clone();
         let pos = token.pos;
         let art = match token.art {
+            TokenArt::Schluessel(Schluessel::Declare) if *self.naechstes() == TokenArt::KlammerAuf => {
+                self.weiter();
+                let ziele = self.zerleg_namen()?;
+                self.erwarte(TokenArt::Gleich, "a '='")?;
+                let wert = self.ausdruck()?;
+                self.erwarte_oida()?;
+                AnweisungArt::Zerlegen { ziele, neu: true, wert }
+            }
             TokenArt::Schluessel(Schluessel::Declare) => {
                 self.weiter();
                 let (name, _) = self.name("de Variable")?;
@@ -1008,11 +1030,20 @@ impl Parser<'_> {
             TokenArt::Schluessel(Schluessel::For) if *self.naechstes() == TokenArt::Schluessel(Schluessel::Each) => {
                 self.weiter();
                 self.weiter();
-                let (name, _) = self.name("des Element")?;
+                // FIA JEDE (nam, punkte) IN liste: Jedes Element ist ein Tupel und wird gleich zerlegt.
+                let ziele = if self.aktuell().art == TokenArt::KlammerAuf { Some(self.zerleg_namen()?) } else { None };
+                let name = match &ziele {
+                    Some(_) => format!("#jedes{}:{}", pos.zeile, pos.spalte),
+                    None => self.name("des Element")?.0,
+                };
                 self.erwarte_schluessel(Schluessel::In)?;
                 let liste = self.ausdruck()?;
                 self.erwarte_schluessel(Schluessel::Do)?;
-                let rumpf = self.block()?;
+                let mut rumpf = self.block()?;
+                if let Some(ziele) = ziele {
+                    let wert = Ausdruck::neu(AusdruckArt::Variable { name: name.clone(), id: 0 }, pos);
+                    rumpf.insert(0, Anweisung { art: AnweisungArt::Zerlegen { ziele, neu: true, wert }, pos });
+                }
                 self.erwarte_end(pos, Schluessel::For)?;
                 AnweisungArt::FiaJede { name, id: 0, liste, rumpf }
             }
@@ -1066,6 +1097,23 @@ impl Parser<'_> {
             TokenArt::Schluessel(Schluessel::Try) => {
                 self.weiter();
                 return self.probier(pos);
+            }
+            // (a, b) = (b, a) OIDA: ein Tupel auf Ziele verteilen, die es schon gibt.
+            TokenArt::KlammerAuf => {
+                let anfang = self.i;
+                if let Ok(Ausdruck { art: AusdruckArt::Tupel { teile }, .. }) = self.primaer()
+                    && self.aktuell().art == TokenArt::Gleich
+                {
+                    self.weiter();
+                    let wert = self.ausdruck()?;
+                    self.erwarte_oida()?;
+                    return Ok(Anweisung { art: AnweisungArt::Zerlegen { ziele: teile, neu: false, wert }, pos });
+                }
+                // Sonst ein Ausdruck, der mit einer Klammer beginnt: (a + b).methode() OIDA
+                self.i = anfang;
+                let ausdruck = self.ausdruck()?;
+                self.erwarte_oida()?;
+                AnweisungArt::Ausdruck(ausdruck)
             }
             _ => {
                 // Zuweisung? Dann steht vorne ein Ziel (x, p.x, liste[i], SÖWA.x) und danach = oder +=.
@@ -1236,6 +1284,27 @@ impl Parser<'_> {
 
     // --------------------------------------------------------- Ausdrücke
 
+    /// `(a, b, _)` hinter `SOG AU` oder `FIA JEDE`: die Namen, auf die ein Tupel verteilt wird.
+    /// Die öffnende Klammer steht noch da.
+    fn zerleg_namen(&mut self) -> Result<Vec<Ausdruck>, Fehler> {
+        self.erwarte(TokenArt::KlammerAuf, "a '('")?;
+        let mut ziele = Vec::new();
+        loop {
+            let (name, pos) = self.name("de Variable")?;
+            ziele.push(Ausdruck::neu(AusdruckArt::Variable { name, id: 0 }, pos));
+            if self.aktuell().art == TokenArt::Komma {
+                self.weiter();
+            } else {
+                break;
+            }
+        }
+        self.erwarte(TokenArt::KlammerZu, "a ',' oda a ')'")?;
+        if ziele.len() < 2 {
+            return Err(Fehler::neu(ziele[0].pos, "A Tupel hot mindestens zwa Werte: (a, b). Fia an Wert loss de Klammer weg."));
+        }
+        Ok(ziele)
+    }
+
     fn kann_typ_anfangen(&self) -> bool {
         self.typ_hier().is_some()
             || self.ist(Schluessel::List)
@@ -1243,7 +1312,7 @@ impl Parser<'_> {
             || self.ist(Schluessel::Null)
             || self.ist(Schluessel::Map)
             || (self.ist(Schluessel::Function) && *self.naechstes() == TokenArt::KlammerAuf)
-            || matches!(self.aktuell().art, TokenArt::Name(_))
+            || matches!(self.aktuell().art, TokenArt::Name(_) | TokenArt::KlammerAuf)
     }
 
     fn kann_ausdruck_anfangen(&self) -> bool {
@@ -1411,6 +1480,12 @@ impl Parser<'_> {
             match self.aktuell().art {
                 TokenArt::Punkt => {
                     self.weiter();
+                    // tupel.0, tupel.1: der Wert an dieser Stelle
+                    if let TokenArt::Zoi(stelle) = self.aktuell().art {
+                        let pos = self.weiter().pos;
+                        ausdruck = Ausdruck::neu(AusdruckArt::Feld { objekt: Box::new(ausdruck), name: stelle.to_string(), nummer: 0 }, pos);
+                        continue;
+                    }
                     let (name, pos) = self.name("des Föd oda de Methode")?;
                     let objekt = Box::new(ausdruck);
                     ausdruck = if self.aktuell().art == TokenArt::KlammerAuf {
@@ -1563,6 +1638,16 @@ impl Parser<'_> {
             TokenArt::KlammerAuf => {
                 self.weiter();
                 let innen = self.ausdruck()?;
+                // (a, b): ein Tupel
+                if self.aktuell().art == TokenArt::Komma {
+                    let mut teile = vec![innen];
+                    while self.aktuell().art == TokenArt::Komma {
+                        self.weiter();
+                        teile.push(self.ausdruck()?);
+                    }
+                    self.erwarte(TokenArt::KlammerZu, "a ',' oda a ')'")?;
+                    return Ok(Ausdruck::neu(AusdruckArt::Tupel { teile }, pos));
+                }
                 self.erwarte(TokenArt::KlammerZu, "a ')'")?;
                 return Ok(innen);
             }
@@ -1761,6 +1846,7 @@ mod tests {
             AusdruckArt::WartAuf { aufgabe } => format!("WOAT AUF {}", klammern(aufgabe)),
             AusdruckArt::Benannt { name, wert } => format!("{name}: {}", klammern(wert)),
             AusdruckArt::Vorgabe { wert, .. } => klammern(wert),
+            AusdruckArt::Tupel { teile } => format!("({})", teile.iter().map(klammern).collect::<Vec<_>>().join(", ")),
             AusdruckArt::Bau { .. }
             | AusdruckArt::Neu { .. }
             | AusdruckArt::IstNix { .. }
@@ -2331,5 +2417,31 @@ PASST SCHO");
         let text = klammern(wert);
         assert!(text.contains("f(1, b: 2)") && text.contains(", 3)"), "{text}");
         assert!(fehler("f(a: ) OIDA").meldung.contains("Do ghört a Wert her"), "{}", fehler("f(a: ) OIDA").meldung);
+    }
+
+    #[test]
+    fn tupel() {
+        // Als Wert, als Typ und mit Stellen dahinter.
+        assert_eq!(ausdruck("(1, a + 2, \"x\")"), "(1, (a + 2), \"x\")");
+        assert_eq!(ausdruck("(1 + 2) * 3"), "((1 + 2) * 3)");
+        assert_eq!(ausdruck("t.0.1 + t.2"), "(t.0.1 + t.2)");
+        let p = parse("FUNKTIAUN f(a (ZOI, KETTN)) GIBT ZRUCK LISTN VON (ZOI, (JONA, KOMMAZOI))\nPASST SCHO\nSOG AU x (ZOI, ZOI) = (1, 2) OIDA");
+        assert!(matches!(&p.funktionen[0].parameter[0].angabe, TypAngabe::Tupel { teile, .. } if teile.len() == 2));
+        let Some(TypAngabe::Liste(innen)) = &p.funktionen[0].rueckgabe_angabe else { panic!() };
+        assert!(matches!(&**innen, TypAngabe::Tupel { teile, .. } if matches!(&teile[1], TypAngabe::Tupel { .. })));
+        assert!(matches!(&p.haupt[0].art, AnweisungArt::Deklaration { angabe: Some(TypAngabe::Tupel { .. }), .. }));
+        // Zerlegen: neue Variablen, vorhandene Ziele, in der Schleife.
+        let p = parse("SOG AU (a, _) = f() OIDA\n(a, p.x, l[0]) = (1, 2, 3) OIDA\nFIA JEDE (k, v) IN l TUA\n SCHREIB(k) OIDA\nPASST SCHO\n(a + 1).m() OIDA");
+        assert!(matches!(&p.haupt[0].art, AnweisungArt::Zerlegen { ziele, neu: true, .. } if ziele.len() == 2));
+        let AnweisungArt::Zerlegen { ziele, neu: false, wert } = &p.haupt[1].art else { panic!("{:?}", p.haupt[1].art) };
+        assert!(matches!(ziele[1].art, AusdruckArt::Feld { .. }) && matches!(ziele[2].art, AusdruckArt::Stelle { .. }));
+        assert!(matches!(&wert.art, AusdruckArt::Tupel { teile } if teile.len() == 3));
+        let AnweisungArt::FiaJede { name, rumpf, .. } = &p.haupt[2].art else { panic!() };
+        assert!(name.starts_with("#jedes") && rumpf.len() == 2);
+        assert!(matches!(&rumpf[0].art, AnweisungArt::Zerlegen { neu: true, wert, .. } if matches!(&wert.art, AusdruckArt::Variable { name: n, .. } if n == name)));
+        // Eine Anweisung, die mit einer Klammer beginnt, aber kein Tupel verteilt.
+        assert!(matches!(&p.haupt[3].art, AnweisungArt::Ausdruck(a) if matches!(a.art, AusdruckArt::Methode { .. })));
+        assert!(fehler("SOG AU (a) = 1 OIDA").meldung.starts_with("A Tupel hot mindestens zwa Werte"));
+        assert!(fehler("SOG AU x (ZOI) = 1 OIDA").meldung.starts_with("A Tupel hot mindestens zwa Typen"));
     }
 }

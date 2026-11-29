@@ -61,6 +61,9 @@ pub struct StrukturInfo {
     /// Ist der Typ kein einfacher Wert (Text, Liste, Objekt, Struktur), liegt er dort als
     /// `VIELLEICHT <typ>`: So steht in einem Feld, das der Wert gerade nicht braucht, `NIX`.
     pub daten: Vec<Vec<(String, Typ, usize)>>,
+    /// Ein Tupel (`(ZOI, KETTN)`): eine Struktur ohne eigenen Namen, die Felder heißen `0`, `1` ...
+    /// Zwei Tupel mit denselben Typen sind dieselbe Struktur.
+    pub tupel: bool,
 }
 
 impl StrukturInfo {
@@ -339,6 +342,8 @@ pub enum TypAngabe {
     Generisch { name: String, argumente: Vec<TypAngabe>, pos: Position },
     /// `VAZEICHNIS VON <schlüssel> UND <wert>`
     Verzeichnis { schluessel: Box<TypAngabe>, wert: Box<TypAngabe>, pos: Position },
+    /// `(ZOI, KETTN)`: ein Tupel, mehrere Werte als einer
+    Tupel { teile: Vec<TypAngabe>, pos: Position },
 }
 
 impl TypAngabe {
@@ -354,6 +359,7 @@ impl TypAngabe {
             }
             TypAngabe::Generisch { argumente, .. } => argumente.iter().any(|a| a.erwaehnt(namen)),
             TypAngabe::Verzeichnis { schluessel, wert, .. } => schluessel.erwaehnt(namen) || wert.erwaehnt(namen),
+            TypAngabe::Tupel { teile, .. } => teile.iter().any(|t| t.erwaehnt(namen)),
         }
     }
 }
@@ -578,6 +584,8 @@ pub enum AusdruckArt {
     /// prüft sie so, als stünde sie ganz außen (ohne die Variablen der Stelle des Aufrufs);
     /// danach steht hier der Ausdruck selbst. `ziel` ist der Typ des Parameters, wenn er schon feststeht.
     Vorgabe { wert: Box<Ausdruck>, ziel: Option<Typ> },
+    /// `(1, "a")`: ein Tupel. Die Typprüfung macht daraus einen [`AusdruckArt::Bau`].
+    Tupel { teile: Vec<Ausdruck> },
 }
 
 /// Ein Wert von außen, den eine Funktion ohne Namen mitnimmt. Er wird
@@ -610,6 +618,10 @@ pub enum AnweisungArt {
     /// `JE NOCHDEM wert BEI ... DAUN ... [SUNST ...] PASST SCHO`. Die Typprüfung macht daraus
     /// eine [`AnweisungArt::Folge`]: den Wert in einer eigenen Variable und eine Kette aus `Wenn`.
     JeNachdem { wert: Ausdruck, faelle: Vec<Fall>, sunst: Option<Vec<Anweisung>> },
+    /// `SOG AU (a, b) = wert OIDA` (`neu`) oder `(a, b) = wert OIDA`: ein Tupel auf mehrere
+    /// Variablen verteilen. Bei `neu` sind die Ziele Namen (`_` heißt: brauch ich nicht). Die
+    /// Typprüfung macht daraus eine [`AnweisungArt::Folge`] aus einzelnen Anweisungen.
+    Zerlegen { ziele: Vec<Ausdruck>, neu: bool, wert: Ausdruck },
     /// Mehrere Anweisungen hintereinander, die zusammengehören (ohne eigenen Block für Variablen).
     Folge(Vec<Anweisung>),
     /// Dasselbe mit eigenem Block: Variablen, die darin angesagt werden, gelten nur bis zu seinem

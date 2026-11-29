@@ -1,0 +1,23 @@
+FUNKTIAUN zwa() GIBT ZRUCK (ZOI, KETTN)
+    GIB ZRUCK (1, "a") OIDA
+PASST SCHO
+
+FUNKTIAUN nix_zruck()
+PASST SCHO
+
+SOG AU (a, b, c) = zwa() OIDA
+SOG AU (d, e) = 5 OIDA
+SOG AU t (ZOI, ZOI) = (1, "zwa") OIDA
+SOG AU u = (1, NIX) OIDA
+SOG AU v = (1, []) OIDA
+SOG AU w = (1, nix_zruck()) OIDA
+SOG AU x = zwa() OIDA
+SCHREIB(x.2) OIDA
+SCHREIB(x.nam) OIDA
+SOG AU (f, f) = zwa() OIDA
+SOG AU zoi_do = 1 OIDA
+(zoi_do, zoi_do) = zwa() OIDA
+(gibts_ned, zoi_do) = (1, 2) OIDA
+(1, zoi_do) = (1, 2) OIDA
+SOG AU y (ZOI, KETTN, ZOI) = zwa() OIDA
+SCHREIB(zwa() == (1, 2)) OIDA

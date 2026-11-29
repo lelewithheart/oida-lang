@@ -1062,7 +1062,8 @@ impl Modul<'_> {
                 continue;
             }
             // Ausgeben: Name(feld, feld, ...)
-            let anfang = self.text(&format!("{}(", anzeige_name(&s.name)));
+            // Ein Tupel hat keinen Namen: (feld, feld).
+            let anfang = if s.tupel { self.text("(") } else { self.text(&format!("{}(", anzeige_name(&s.name))) };
             let (komma, ende) = (self.text(", "), self.text(")"));
             let _ = writeln!(aus, "define internal void @oida.schreib.s{n}(%s{n} %w) {{\nstart:");
             let _ = writeln!(aus, "  call void @oida_schreib_text(ptr {anfang})");
@@ -1486,7 +1487,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                 }
             }
             AnweisungArt::Block(teile) => self.block(teile),
-            AnweisungArt::Erwarte { .. } => unreachable!("die Typprüfung macht daraus eine Folge"),
+            AnweisungArt::Erwarte { .. } | AnweisungArt::Zerlegen { .. } => unreachable!("die Typprüfung macht daraus eine Folge"),
             AnweisungArt::JeNachdem { .. } => unreachable!("die Typprüfung macht daraus eine Folge"),
             AnweisungArt::Wenn { bedingung, dann, sunst } => {
                 let b = self.ausdruck(bedingung);
@@ -2362,8 +2363,8 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                 self.zeile(&format!("{aufgabe} = insertvalue {} poison, i64 {nummer}, 0", ir_typ(ausdruck.typ)));
                 aufgabe
             }
-            AusdruckArt::Benannt { .. } | AusdruckArt::Vorgabe { .. } => {
-                unreachable!("Namen und Vorgaben löst die Typprüfung auf")
+            AusdruckArt::Benannt { .. } | AusdruckArt::Vorgabe { .. } | AusdruckArt::Tupel { .. } => {
+                unreachable!("Namen, Vorgaben und Tupel löst die Typprüfung auf")
             }
             AusdruckArt::WartAuf { aufgabe } => {
                 let a = self.ausdruck(aufgabe);

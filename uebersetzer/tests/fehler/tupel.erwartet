@@ -1,0 +1,14 @@
+:8:20: Des Tupel hot 2 Werte, du wüst 3 draus mochn.
+:9:17: Zum Zerlegn brauchts a Tupel mit 2 Werten, des do is a ZOI.
+:10:23: 't' soll a (ZOI, ZOI) sei, oba des do is a (ZOI, KETTN).
+:11:16: Bei NIX steht da Typ ned fest, so kaun des ned in a Tupel. Leg den Wert vorher in a Variable mit Typ: SOG AU x VIELLEICHT ... = NIX OIDA
+:12:16: Bei [] steht da Typ ned fest, so kaun des ned in a Tupel. Leg den Wert vorher in a Variable mit Typ: SOG AU x LISTN ... = [] OIDA
+:13:16: Des gibt nix zruck, des kaunst in ka Tupel einetuan.
+:15:11: A Föd '2' gibt's in '(ZOI, KETTN)' ned. Es gibt: 0, 1.
+:16:11: A Föd 'nam' gibt's in '(ZOI, KETTN)' ned. Es gibt: 0, 1.
+:17:12: 'f' gibt's do scho (Zeile 17). Zwamoi ausogn geht ned.
+:19:10: 'zoi_do' is a ZOI, do kaunst ka KETTN einetuan.
+:20:2: 'gibts_ned' kenn i ned. Host des mit SOG AU augsogt?
+:21:2: Do kaun ma nix zuaweisn. Links vom = ghört a Variable, a Föd oda a Stö in ana LISTN.
+:22:30: 'y' soll a (ZOI, KETTN, ZOI) sei, oba des do is a (ZOI, KETTN).
+:23:15: A (ZOI, KETTN) == a (ZOI, ZOI)? Des geht si ned aus.

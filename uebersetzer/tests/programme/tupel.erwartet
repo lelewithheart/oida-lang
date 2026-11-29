@@ -1,0 +1,22 @@
+(1, "ans", 2.5) 1 ans 2.5
+((1, 2), [3, 4], Punkt(5, 6)) 2 3 6
+3 2
+1
+2 1
+Punkt(3, 0) [0, 2]
+(1.5, 2.5)
+(1, "do") do
+WOAHR FOISCH WOAHR
+Mitzi: 12
+Sepp: 7
+Resi: 15
+Mitzi ("Mitzi", 12)
+Sepp ("Sepp", 7)
+Resi ("Resi", 15)
+("Hansi", Punkt(3, 4)) 4
+(4, 0)
+48 (-1, -1)
+WOAHR 1
+laare Listn
+("zwa", 1) (WOAHR, 2.5)
+42 haha

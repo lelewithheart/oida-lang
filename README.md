@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.33)
+## Die Sprache (v0.34)
 
 ### Typen
 
@@ -646,6 +646,38 @@ SCHREIB(p.x, p) OIDA              # 11.5 Punkt(11.5, 2.0)
 - Felder können alles sein: Zahlen, Texte, andere Strukturen, Listen. Nur sich selbst kann eine
   Struktur nicht enthalten (über eine Liste geht es).
 - Strukturen stehen ganz außen wie Funktionen, die Reihenfolge ist egal.
+
+### Tupel
+
+Ein Tupel sind mehrere Werte als einer, ohne dass man dafür eine `STRUKTUR` ansagen muss. Am
+öftesten braucht man das, wenn eine Funktion mehr als einen Wert zurückgibt:
+
+```
+FUNKTIAUN teil_mit_rest(a ZOI, b ZOI) GIBT ZRUCK (ZOI, ZOI)
+    GIB ZRUCK (a / b, a % b) OIDA
+PASST SCHO
+
+SOG AU (ganz, rest) = teil_mit_rest(17, 5) OIDA    # zerlegen: ganz ist 3, rest ist 2
+SOG AU (_, nur_rest) = teil_mit_rest(9, 4) OIDA    # _ heißt: brauch ich nicht
+
+SOG AU t = teil_mit_rest(17, 5) OIDA               # oder als Ganzes behalten
+SCHREIB(t, t.0, t.1) OIDA                          # (3, 2) 3 2
+```
+
+- Der Typ ist die Liste der Typen in Klammern: `(ZOI, KETTN)`, `(KETTN, (ZOI, ZOI))`,
+  `LISTN VON (KETTN, KOMMAZOI)`. Er geht überall, wo ein Typ steht: bei Variablen, Parametern,
+  Feldern, in Listen und Verzeichnissen, mit `VIELLEICHT` und `ODA FEHLA`.
+- An die Teile kommt man mit `.0`, `.1` ... (gezählt ab 0, wie bei Listen) oder durch Zerlegen.
+- Zerlegen geht auch in Variablen, die es schon gibt, und damit das Tauschen in einer Zeile:
+  `(a, b) = (b, a) OIDA`. Links dürfen auch Felder und Stellen einer Liste stehen.
+- In einer Schleife: `FIA JEDE (nam, punkte) IN tabelle TUA`.
+- Zwei Tupel mit denselben Typen sind derselbe Typ. Sie lassen sich mit `==` vergleichen,
+  ausgeben, in einen anderen Thread schicken und sind Werte wie eine `STRUKTUR`: Beim Zuweisen
+  wird kopiert.
+- Ein hingeschriebenes Tupel passt sich an: `(1, 2)` geht, wo `(KOMMAZOI, KOMMAZOI)` verlangt ist.
+
+Sobald die Teile Namen verdienen (`punkt.x` liest sich besser als `punkt.0`), ist eine
+`STRUKTUR` die bessere Wahl. Ein Beispiel: [`beispiele/wetta.oida`](beispiele/wetta.oida).
 
 ### Aufzählungen
 
@@ -3129,6 +3161,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   (`bis ZOI = LÄNGN(liste)` geht nicht). Felder einer Klasse, die schon einen eigenen Wert haben,
   lassen sich beim Bauen nicht mit Namen setzen. Eine Funktion als Wert kennt weder Vorgaben
   noch Namen.
+- Tupel: `NIX` und `[]` gehen nicht direkt in ein hingeschriebenes Tupel (erst in eine Variable
+  mit Typ). Zerlegen geht nur eine Stufe tief (kein `SOG AU (a, (b, c)) = ...`). Als JSON ist
+  ein Tupel ein Objekt mit den Schlüsseln `"0"`, `"1"` ..., keine Liste.
 - C-Bibliotheken: keine Funktionen, die C zurückruft (Callbacks), keine Strukturen als Wert,
   kein `printf` mit beliebig vielen Werten, keine Parameter mit 8 oder 16 Bit. Eine Adresse ist
   eine gewöhnliche `ZOI`: Der Compiler merkt nicht, wenn man eine Zahl gibt, wo eine Adresse
@@ -3233,7 +3268,7 @@ größeres Programm neben RogueWave.
 | 27 | Aufzählungen, deren [Werte Daten tragen](#werte-mit-daten) (`KREIS(radius KOMMAZOI)`), und `JE NOCHDEM`, das sie herausholt (`BEI Form.KREIS(r) DAUN`) | fertig |
 | 28 | [Parameter mit Vorgabe](#vorgaben-und-werte-mit-namen) (`foab KETTN = "rot"`) und Werte mit Namen beim Aufruf und beim Bauen (`zeichn(1, 2, dick: 3)`) | fertig |
 | 29 | [C-Bibliotheken aufrufen](#c-bibliotheken-aufrufen-von-draussn): `FUNKTIAUN ... VON DRAUSSN "name"` im eigenen Programm, `BRAUCH VON DRAUSSN "sqlite3"` oder eine `.c`-Datei, Speicher für C mit `BRAUCH speicha` | fertig |
-| 30 | Tupel: mehrere Werte auf einmal zurückgeben und zerlegen | offen |
+| 30 | [Tupel](#tupel): mehrere Werte als einer (`(ZOI, KETTN)`), zurückgeben und zerlegen (`SOG AU (a, b) = f()`), tauschen (`(a, b) = (b, a)`) | fertig |
 | 31 | Klassen: eigener Code beim Anlegen eines Objekts; Felder und Methoden, die zur Klasse gehören statt zu einem Objekt | offen |
 | 32 | Funktionen ohne Namen, die Variablen von außen ändern können (bisher bekommen sie eine Kopie) | offen |
 | 33 | Verzeichnis mit beliebigen Schlüsseln (bisher nur `ZOI` und `KETTN`) und eine Menge | offen |
