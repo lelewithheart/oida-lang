@@ -1,0 +1,23 @@
+Wirt nix 2
+{Punkt(1, 2): "Brunn", Punkt(3, 4): "Wirt"}
+Punkt(1, 2) 3 Brunn
+Punkt(3, 4) 7 Wirt
+{Punkt(3, 4): "Wirt"} 1
+O.
+.O
+{(0, 0): "O", (1, 1): "O"}
+{ROT: 3, BLAU: 1} 0
+na {WOAHR: "jo", FOISCH: "na"}
+200.5 0.0 {["Wean", "Graz"]: 200.5, ["Wean", "Linz"]: 185.0}
+a hoibe
+30
+FOISCH
+WOAHR
+30
+WOAHR WOAHR FOISCH 2
+WOAHR FOISCH ["Mitzi", "Sepp"]
+WOAHR FOISCH ["Mitzi"]
+[3, 1, 2]
+[1, 2, 3, 4, 5] [3, 4] [1, 2]
+2 WOAHR FOISCH [(0, 0), (0, 1)]
+[ROT, BLAU] FOISCH

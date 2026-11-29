@@ -1298,3 +1298,36 @@ mod tests {
         assert_eq!(zurueck.len(), json.len() + 200_000 * r#","spitznam":null"#.len());
     }
 }
+
+// ------------------------------------------- Schlüssel, die weder Zahl noch Text sind
+
+/// Die Schlüssel eines Verzeichnisses als Liste ihrer wirklichen Werte, für Schlüssel, die
+/// weder ganze Zahlen noch Texte sind (Strukturen, Tupel, Aufzählungen ...). So ein Schlüssel
+/// liegt im Verzeichnis als eindeutiger Text (sein JSON); hier wird aus allen zusammen wieder
+/// eine Liste gelesen. `typ` beschreibt diese Liste, `ziel` ist der Platz für sie.
+///
+/// # Safety
+/// `zeiger` muss ein gültiges Verzeichnis mit Texten als Schlüssel sein, `typ` die Beschreibung
+/// einer Liste seiner Schlüssel und `ziel` ein Platz für einen Zeiger auf eine Liste.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oida_wb_schluessel_lesen(zeiger: *mut super::WbKopf, typ: *const JsonTyp, ziel: *mut u8) {
+    unsafe {
+        let v = super::verzeichnis(zeiger);
+        let mut alles = vec![b'['];
+        for stelle in 0..v.laenge as usize {
+            if stelle > 0 {
+                alles.push(b',');
+            }
+            alles.extend_from_slice(bytes(*v.schluessel.add(stelle) as *const TextKopf));
+        }
+        alles.push(b']');
+        let text = neuer_text(&alles);
+        let fehler = oida_json_lesen(text, typ, ziel);
+        // Der Text hat nur hier gelebt: Niemand braucht ihn mehr.
+        (*text).zaehler = 0;
+        super::oida_text_frei(text);
+        if !fehler.is_null() {
+            super::abbruch_compiler("a Schlissl von an VAZEICHNIS losst si nimma lesn");
+        }
+    }
+}

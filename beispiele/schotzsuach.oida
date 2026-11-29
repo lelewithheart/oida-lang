@@ -1,0 +1,48 @@
+# Ein Verzeichnis mit Tupeln als Schlüssel und eine Menge: Schatzsuche auf einem Feld.
+BRAUCH mengen OIDA
+
+AUFZÖHLUNG Richtung
+    NORD
+    OST
+    SÜD
+    WEST
+PASST SCHO
+
+# Was wo liegt: (Zeile, Spalte) -> was dort ist.
+SOG AU kortn = VAZEICHNIS VON (ZOI, ZOI) UND KETTN() OIDA
+kortn[(0, 2)] = "a oida Schuach" OIDA
+kortn[(1, 1)] = "a Münzn" OIDA
+kortn[(2, 2)] = "da Schotz" OIDA
+
+# Wie weit es in jede Richtung geht.
+SOG AU wia_weit = VAZEICHNIS VON Richtung UND (ZOI, ZOI)() OIDA
+wia_weit[Richtung.NORD] = (-1, 0) OIDA
+wia_weit[Richtung.OST] = (0, 1) OIDA
+wia_weit[Richtung.SÜD] = (1, 0) OIDA
+wia_weit[Richtung.WEST] = (0, -1) OIDA
+
+SOG AU do = (0, 0) OIDA
+SOG AU woa_scho = Menge VON (ZOI, ZOI)() OIDA
+woa_scho.eine(do) OIDA
+SOG AU gfundn LISTN VON KETTN = [] OIDA
+
+FIA JEDE wohin IN [Richtung.OST, Richtung.OST, Richtung.SÜD, Richtung.WEST, Richtung.NORD, Richtung.SÜD, Richtung.SÜD, Richtung.OST] TUA
+    SOG AU (dz, ds) = wia_weit[wohin] ODA HOID (0, 0) OIDA
+    do = (do.0 + dz, do.1 + ds) OIDA
+    WENN NED woa_scho.eine(do) DAUN
+        SCHREIB(wohin, "noch", do, ": do woa i scho") OIDA
+        WEIDA OIDA
+    PASST SCHO
+    SOG AU liegt = kortn[do] ODA HOID "" OIDA
+    WENN liegt == "" DAUN
+        SCHREIB(wohin, "noch", do, ": nix") OIDA
+    SUNST
+        SCHREIB(wohin, "noch", do, ": do liegt", liegt) OIDA
+        HAU EINE(gfundn, liegt) OIDA
+        HAU AUSSE(kortn, do) OIDA
+    PASST SCHO
+PASST SCHO
+
+SCHREIB("Gfundn:", gfundn) OIDA
+SCHREIB("No do:", kortn) OIDA
+SCHREIB("Földa besucht:", woa_scho.wia_vü()) OIDA

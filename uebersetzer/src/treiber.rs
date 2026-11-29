@@ -31,7 +31,7 @@ const NUR_WINDOWS: [&str; 2] = ["fensta", "ton"];
 
 /// Die mitgelieferte Bibliothek: in OIDA geschrieben und in den Compiler
 /// eingebaut. `BRAUCH listen OIDA` holt den Teil mit diesem Namen dazu.
-pub const BIBLIOTHEK: [(&str, &str); 13] = [
+pub const BIBLIOTHEK: [(&str, &str); 14] = [
     ("listen", include_str!("../../bibliothek/listen.oida")),
     ("texte", include_str!("../../bibliothek/texte.oida")),
     ("mathe", include_str!("../../bibliothek/mathe.oida")),
@@ -45,6 +45,7 @@ pub const BIBLIOTHEK: [(&str, &str); 13] = [
     ("fensta", include_str!("../../bibliothek/fensta.oida")),
     ("ton", include_str!("../../bibliothek/ton.oida")),
     ("speicha", include_str!("../../bibliothek/speicha.oida")),
+    ("mengen", include_str!("../../bibliothek/mengen.oida")),
 ];
 
 /// Funktionen `VON DRAUSSN`: In der mitgelieferten Bibliothek stecken sie in der Laufzeit und

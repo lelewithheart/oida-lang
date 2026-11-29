@@ -137,6 +137,7 @@ declare i64 @oida_wb_finde(ptr, i64)
 declare i64 @oida_wb_dazu(ptr, i64, i64)
 declare void @oida_wb_raus(ptr, i64, i64)
 declare ptr @oida_wb_schluessel(ptr)
+declare void @oida_wb_schluessel_lesen(ptr, ptr, ptr)
 declare void @oida_wb_frei(ptr, i64)
 
 ; Objekte
@@ -806,7 +807,11 @@ impl Modul<'_> {
             );
 
             let (auf, komma, doppelpunkt, zu) = (self.text("{"), self.text(", "), self.text(": "), self.text("}"));
+            let (roh, kt_roh) = if matches!(k, Typ::Zoi | Typ::Kettn) { ("", kt.clone()) } else { ("roh", "ptr".to_string()) };
             let _ = writeln!(aus, "define internal void @oida.schreib.w{n}(ptr %v) {{\nstart:");
+            if roh == "roh" {
+                let _ = writeln!(aus, "  %kz = alloca {kt}");
+            }
             let _ = writeln!(aus, "  call void @oida_schreib_text(ptr {auf})");
             aus.push_str(lesen);
             let _ = writeln!(
@@ -816,9 +821,22 @@ impl Modul<'_> {
                  %weiter = icmp slt i64 %i, %laenge\n  br i1 %weiter, label %rumpf, label %ende\nrumpf:\n  \
                  %erstes = icmp eq i64 %i, 0\n  br i1 %erstes, label %eintrag, label %komma\nkomma:\n  \
                  call void @oida_schreib_text(ptr {komma})\n  br label %eintrag\neintrag:\n  \
-                 %kp = getelementptr inbounds i64, ptr %schluessel, i64 %i\n  %k = load {kt}, ptr %kp"
+                 %kp = getelementptr inbounds i64, ptr %schluessel, i64 %i\n  %k{roh} = load {kt_roh}, ptr %kp"
             );
+            if roh == "roh" {
+                // Ein Schlüssel, der als Text (sein JSON) im Verzeichnis liegt: erst wieder seinen Wert lesen.
+                let beschreibung = self.json_typ(*k);
+                let _ = writeln!(
+                    aus,
+                    "  store {kt} zeroinitializer, ptr %kz\n  %kf = call ptr @oida_json_lesen(ptr %kroh, ptr {beschreibung}, ptr %kz)\n  %k = load {kt}, ptr %kz"
+                );
+            }
             aus.push_str(&self.schreib_befehle(*k, "%k", true, "jk"));
+            if roh == "roh"
+                && let Some(befehl) = lass_befehl(typen, *k, "%k")
+            {
+                let _ = writeln!(aus, "  {befehl}");
+            }
             let _ = writeln!(
                 aus,
                 "  call void @oida_schreib_text(ptr {doppelpunkt})\n  \
@@ -1711,9 +1729,18 @@ impl<'m, 't> FunktionsBau<'m, 't> {
             Some((k, _)) => {
                 let (v, v_eigen) = self.geliehen(liste);
                 let l = self.temp();
-                self.zeile(&format!("{l} = call ptr @oida_wb_schluessel(ptr {v})"));
-                self.lass_wenn_eigen(&v, liste.typ, v_eigen);
                 let nummer = typen.listen.iter().position(|t| *t == k).expect("die Typprüfung legt den Listentyp an");
+                if matches!(k, Typ::Zoi | Typ::Kettn) {
+                    self.zeile(&format!("{l} = call ptr @oida_wb_schluessel(ptr {v})"));
+                } else {
+                    // Andere Schlüssel liegen als Text im Verzeichnis: Die Laufzeit liest daraus wieder ihre Werte.
+                    let platz = self.versteckter_platz("ptr");
+                    let beschreibung = self.modul.json_typ(Typ::Liste(nummer as u32));
+                    self.zeile(&format!("store ptr null, ptr {platz}"));
+                    self.zeile(&format!("call void @oida_wb_schluessel_lesen(ptr {v}, ptr {beschreibung}, ptr {platz})"));
+                    self.zeile(&format!("{l} = load ptr, ptr {platz}"));
+                }
+                self.lass_wenn_eigen(&v, liste.typ, v_eigen);
                 (l, k, Typ::Liste(nummer as u32))
             }
             None => {
@@ -2239,7 +2266,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                 // ein neues Objekt gemacht; übrig bleibt das leere Verzeichnis.
                 let (k, _) = self.modul.typen.verzeichnis(ausdruck.typ).expect("nur Verzeichnisse kommen hier an");
                 let t = self.temp();
-                self.zeile(&format!("{t} = call ptr @oida_wb_neu(i64 {})", (k == Typ::Kettn) as i64));
+                self.zeile(&format!("{t} = call ptr @oida_wb_neu(i64 {})", (k != Typ::Zoi) as i64));
                 t
             }
             AusdruckArt::Nix => match ausdruck.typ {
@@ -2440,6 +2467,24 @@ impl<'m, 't> FunktionsBau<'m, 't> {
         }
     }
 
+    /// Rechnet den Schlüssel aus, wie er im Verzeichnis liegt: eine ganze Zahl oder ein Text. Alles
+    /// andere (Strukturen, Tupel, Aufzählungen ...) wird dafür zu seinem JSON: ein eindeutiger Text,
+    /// der dem Aufrufer gehört. Zurück kommen der Wert, ob er dem Aufrufer gehört, und sein Typ im Verzeichnis.
+    fn wb_schluessel_wert(&mut self, schluessel: &Ausdruck, typ: Typ) -> (String, bool, Typ) {
+        let (k, k_eigen) = self.geliehen(schluessel);
+        if matches!(typ, Typ::Zoi | Typ::Kettn) {
+            return (k, k_eigen, typ);
+        }
+        let it = ir_typ(typ);
+        let platz = self.versteckter_platz(&it);
+        let beschreibung = self.modul.json_typ(typ);
+        let t = self.temp();
+        self.zeile(&format!("store {it} {k}, ptr {platz}"));
+        self.zeile(&format!("{t} = call ptr @oida_json_schreiben(ptr {platz}, ptr {beschreibung}, i1 zeroext false, i64 0)"));
+        self.lass_wenn_eigen(&k, typ, k_eigen);
+        (t, true, Typ::Kettn)
+    }
+
     /// Der Schlüssel, wie ihn die Laufzeit haben will: 8 Bytes, bei Texten der Zeiger als Zahl.
     fn wb_schluessel(&mut self, wert: &str, typ: Typ) -> String {
         if typ != Typ::Kettn {
@@ -2463,7 +2508,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
     fn wb_lesen(&mut self, verzeichnis: &Ausdruck, schluessel: &Ausdruck, ergebnis: Typ) -> String {
         let (k_typ, w_typ) = self.modul.typen.verzeichnis(verzeichnis.typ).expect("von der Typprüfung geprüft");
         let (v, v_eigen) = self.geliehen(verzeichnis);
-        let (k, k_eigen) = self.geliehen(schluessel);
+        let (k, k_eigen, k_typ) = self.wb_schluessel_wert(schluessel, k_typ);
         let roh = self.wb_schluessel(&k, k_typ);
         let (stelle, da) = (self.temp(), self.temp());
         let m_da = self.marke("wb_da");
@@ -2506,7 +2551,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
         // Erst den Wert ausrechnen (er gehört danach dem Verzeichnis), dann erst suchen.
         let w = self.ausdruck(wert);
         let (v, v_eigen) = self.geliehen(verzeichnis);
-        let (k, k_eigen) = self.geliehen(schluessel);
+        let (k, k_eigen, k_typ) = self.wb_schluessel_wert(schluessel, k_typ);
         let roh = self.wb_schluessel(&k, k_typ);
         let (stelle, da) = (self.temp(), self.temp());
         let m_da = self.marke("wb_ersetzen");
@@ -2781,7 +2826,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                 // Den Eintrag mit dem Schlüssel entfernen; gibt es ihn nicht, passiert nichts.
                 let (k_typ, w_typ) = self.modul.typen.verzeichnis(argumente[0].typ).expect("gerade geprüft");
                 let (v, v_eigen) = self.geliehen(&argumente[0]);
-                let (k, k_eigen) = self.geliehen(&argumente[1]);
+                let (k, k_eigen, k_typ) = self.wb_schluessel_wert(&argumente[1], k_typ);
                 let roh = self.wb_schluessel(&k, k_typ);
                 let (stelle, da) = (self.temp(), self.temp());
                 let m_da = self.marke("wb_raus");
@@ -3926,5 +3971,25 @@ ois_na").expect("der Block für: es ist keines");
         assert!(a < c, "{ir}");
         assert_eq!(ir.matches("call void @\"oida.m.A.\\23baun\"").count(), 1);
         assert!(!ir.contains("oida.m.B.\\23baun"));
+    }
+
+    #[test]
+    fn schluessel_die_weder_zahl_noch_text_sind() {
+        let ir = ir("STRUKTUR P\n x ZOI\nPASST SCHO\nSOG AU v = VAZEICHNIS VON P UND ZOI() OIDA\nv[P(1)] = 2 OIDA\n\
+             SCHREIB(v[P(1)] ODA HOID 0) OIDA\nHAU AUSSE(v, P(1)) OIDA\nFIA JEDE p IN v TUA\n SCHREIB(p) OIDA\nPASST SCHO\nSCHREIB(v) OIDA\n\
+             SOG AU z = VAZEICHNIS VON ZOI UND ZOI() OIDA\nz[1] = 2 OIDA");
+        let anfang = ir.find("define i32 @main").expect("das Hauptprogramm");
+        let haupt = &ir[anfang..];
+        // Im Verzeichnis liegt der Schlüssel als Text (wie bei KETTN); bei ZOI bleibt es die Zahl.
+        assert!(haupt.contains("call ptr @oida_wb_neu(i64 1)") && haupt.contains("call ptr @oida_wb_neu(i64 0)"), "{haupt}");
+        // Schreiben, lesen, herausnehmen: jedes Mal wird aus dem Schlüssel sein eindeutiger Text.
+        assert_eq!(haupt.matches("call ptr @oida_json_schreiben(").count(), 3, "{haupt}");
+        // Durchgehen: Die Laufzeit liest aus den Texten wieder die Schlüssel.
+        assert_eq!(haupt.matches("call void @oida_wb_schluessel_lesen(").count(), 1, "{haupt}");
+        assert!(!haupt.contains("call ptr @oida_wb_schluessel("), "{haupt}");
+        // Ausgeben: Auch dort wird jeder Schlüssel erst wieder gelesen.
+        let ausgabe = &ir[ir.find("define internal void @oida.schreib.w0(ptr %v)").expect("die Ausgabe")..];
+        let ausgabe = &ausgabe[..ausgabe.find("\n}").unwrap()];
+        assert!(ausgabe.contains("%kz = alloca %s0") && ausgabe.contains("call ptr @oida_json_lesen(ptr %kroh"), "{ausgabe}");
     }
 }

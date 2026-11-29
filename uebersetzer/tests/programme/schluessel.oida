@@ -1,0 +1,99 @@
+# Verzeichnisse mit Schlüsseln, die weder Zahl noch Text sind, und Mengen.
+BRAUCH mengen OIDA
+BRAUCH nebnbei OIDA
+
+STRUKTUR Punkt
+    x ZOI
+    y ZOI
+PASST SCHO
+
+AUFZÖHLUNG Foab
+    ROT
+    GRÜN
+    BLAU
+PASST SCHO
+
+FUNKTIAUN zöh_punkte(wo VAZEICHNIS VON Punkt UND ZOI) GIBT ZRUCK ZOI
+    SOG AU summe = 0 OIDA
+    FIA JEDE p IN wo TUA
+        summe += (wo[p] ODA HOID 0) * (p.x + p.y) OIDA
+    PASST SCHO
+    GIB ZRUCK summe OIDA
+PASST SCHO
+
+# Strukturen als Schlüssel: gleich ist, was gleich aussieht.
+SOG AU am_ort = VAZEICHNIS VON Punkt UND KETTN() OIDA
+am_ort[Punkt(1, 2)] = "Brunnen" OIDA
+am_ort[Punkt(3, 4)] = "Wirt" OIDA
+am_ort[Punkt(1, 2)] = "Brunn" OIDA
+SOG AU wo = Punkt(3, 4) OIDA
+SCHREIB(am_ort[wo] ODA HOID "nix", am_ort[Punkt(9, 9)] ODA HOID "nix", LÄNGN(am_ort)) OIDA
+SCHREIB(am_ort) OIDA
+FIA JEDE p IN am_ort TUA
+    SCHREIB(p, p.x + p.y, am_ort[p] ODA HOID "?") OIDA
+PASST SCHO
+HAU AUSSE(am_ort, Punkt(1, 2)) OIDA
+HAU AUSSE(am_ort, Punkt(7, 7)) OIDA
+SCHREIB(am_ort, LÄNGN(am_ort)) OIDA
+
+# Tupel als Schlüssel: ein Spielfeld.
+SOG AU föd = VAZEICHNIS VON (ZOI, ZOI) UND KETTN() OIDA
+föd[(0, 0)] = "X" OIDA
+föd[(1, 1)] = "O" OIDA
+föd[(0, 0)] = "O" OIDA
+FIA zeiln VON 0 BIS 1 TUA
+    SOG AU text = "" OIDA
+    FIA spoitn VON 0 BIS 1 TUA
+        text = text + (föd[(zeiln, spoitn)] ODA HOID ".") OIDA
+    PASST SCHO
+    SCHREIB(text) OIDA
+PASST SCHO
+SCHREIB(föd) OIDA
+
+# Aufzählungen, JONA, Kommazahlen und Listen als Schlüssel.
+SOG AU wia_oft = VAZEICHNIS VON Foab UND ZOI() OIDA
+FIA JEDE f IN [Foab.ROT, Foab.BLAU, Foab.ROT, Foab.ROT] TUA
+    wia_oft[f] = (wia_oft[f] ODA HOID 0) + 1 OIDA
+PASST SCHO
+SCHREIB(wia_oft, wia_oft[Foab.GRÜN] ODA HOID 0) OIDA
+SOG AU jo_na = VAZEICHNIS VON JONA UND KETTN() OIDA
+jo_na[WOAHR] = "jo" OIDA
+jo_na[1 > 2] = "na" OIDA
+SCHREIB(jo_na[FOISCH] ODA HOID "?", jo_na) OIDA
+SOG AU wege = VAZEICHNIS VON LISTN VON KETTN UND KOMMAZOI() OIDA
+wege[["Wean", "Graz"]] = 200.5 OIDA
+wege[["Wean", "Linz"]] = 185 OIDA
+SCHREIB(wege[["Wean", "Graz"]] ODA HOID 0.0, wege[["Graz", "Wean"]] ODA HOID 0.0, wege) OIDA
+SOG AU hoibe = VAZEICHNIS VON KOMMAZOI UND KETTN() OIDA
+hoibe[0.5] = "a hoibe" OIDA
+SCHREIB(hoibe[1 / 2.0] ODA HOID "?") OIDA
+
+# Als Parameter, verglichen, in einem anderen Thread.
+SOG AU punkte = VAZEICHNIS VON Punkt UND ZOI() OIDA
+punkte[Punkt(1, 1)] = 10 OIDA
+punkte[Punkt(2, 0)] = 5 OIDA
+SCHREIB(zöh_punkte(punkte)) OIDA
+SOG AU aundare = VAZEICHNIS VON Punkt UND ZOI() OIDA
+aundare[Punkt(1, 1)] = 10 OIDA
+SCHREIB(punkte == aundare) OIDA
+aundare[Punkt(2, 0)] = 5 OIDA
+SCHREIB(punkte == aundare) OIDA
+SOG AU aufgab = NEBNBEI zöh_punkte(punkte) OIDA
+SCHREIB(WOAT AUF aufgab) OIDA
+
+# Mengen.
+SOG AU gsehn = Menge VON KETTN() OIDA
+SCHREIB(gsehn.eine("Mitzi"), gsehn.eine("Sepp"), gsehn.eine("Mitzi"), gsehn.wia_vü()) OIDA
+SCHREIB(gsehn.hot("Sepp"), gsehn.hot("Resi"), gsehn.olle()) OIDA
+SCHREIB(gsehn.ausse("Sepp"), gsehn.ausse("Sepp"), gsehn.olle()) OIDA
+SCHREIB(menge_aus([3, 1, 3, 2, 1]).olle()) OIDA
+SOG AU a = menge_aus([1, 2, 3, 4]) OIDA
+SOG AU b = menge_aus([3, 4, 5]) OIDA
+SCHREIB(vereint(a, b).olle(), beides(a, b).olle(), ohne(a, b).olle()) OIDA
+SOG AU besucht = Menge VON (ZOI, ZOI)() OIDA
+besucht.eine((0, 0)) OIDA
+besucht.eine((0, 1)) OIDA
+besucht.eine((0, 0)) OIDA
+SCHREIB(besucht.wia_vü(), besucht.hot((0, 1)), besucht.hot((1, 0)), besucht.olle()) OIDA
+SOG AU foabn = menge_aus([Foab.ROT, Foab.ROT, Foab.BLAU]) OIDA
+SCHREIB(foabn.olle(), foabn.hot(Foab.GRÜN)) OIDA

@@ -1767,13 +1767,20 @@ impl Pruefer<'_> {
                 let w = self.typ_aus(wert);
                 if k == Typ::Fehler || w == Typ::Fehler {
                     Typ::Fehler
-                } else if !matches!(k, Typ::Zoi | Typ::Kettn) {
+                } else if matches!(k, Typ::Verzeichnis(_) | Typ::Nix) || self.json_hindernis(k, &mut Vec::new()).is_some() {
+                    // Ein Schlüssel muss ein Wert sein, der sich eindeutig hinschreiben lässt: keine Objekte,
+                    // keine Funktionen, nichts, worin so etwas steckt.
                     let meldung = format!(
-                        "Ois Schlissl in an {} geht nur {} oda {}, ned {}.",
+                        "Ois Schlissl in an {} geht a Wert, der fia si söwa steht: {}, {}, {}, {}, a {}, a Tupel, a {} ohne Daten oda a {} davon. {} geht ned.",
                         self.wort(Schluessel::Map),
-                        self.typ_name(Typ::Zoi),
-                        self.typ_name(Typ::Kettn),
-                        self.typ_name(k)
+                        self.wort(Schluessel::Int),
+                        self.wort(Schluessel::Text),
+                        self.wort(Schluessel::Float),
+                        self.wort(Schluessel::Boolean),
+                        self.wort(Schluessel::Struct),
+                        self.wort(Schluessel::Enum),
+                        self.wort(Schluessel::List),
+                        self.typ_name(k).replacen("a ", "A ", 1)
                     );
                     self.melde(*pos, meldung);
                     Typ::Fehler
@@ -6621,8 +6628,18 @@ mod tests {
         assert_eq!(programm.typen.innen(wert.typ), Some(Typ::Zoi));
         let f = fehler("SOG AU v = VAZEICHNIS VON KETTN UND ZOI() OIDA\nSCHREIB(v[\"a\"] + 1) OIDA");
         assert!(f.meldung.starts_with("A VIELLEICHT ZOI + a ZOI?"), "{}", f.meldung);
-        let f = fehler("SOG AU v = VAZEICHNIS VON JONA UND ZOI() OIDA");
-        assert_eq!(f.meldung, "Ois Schlissl in an VAZEICHNIS geht nur a ZOI oda a KETTN, ned a JONA.");
+        // Als Schlüssel geht, was für sich selbst steht: auch JONA, Strukturen, Tupel, Aufzählungen, Listen davon.
+        ok("STRUKTUR P\n x ZOI\nPASST SCHO\nAUFZÖHLUNG F\n A\n B\nPASST SCHO\n\
+            SOG AU a = VAZEICHNIS VON JONA UND ZOI() OIDA\nSOG AU b = VAZEICHNIS VON P UND ZOI() OIDA\n\
+            SOG AU c = VAZEICHNIS VON (ZOI, KETTN) UND ZOI() OIDA\nSOG AU d = VAZEICHNIS VON F UND LISTN VON P() OIDA\n\
+            SOG AU e = VAZEICHNIS VON LISTN VON KOMMAZOI UND ZOI() OIDA\nb[P(1)] = 2 OIDA\nSOG AU x = (b[P(1)] ODA HOID 0) + (c[(1, \"a\")] ODA HOID 0) OIDA");
+        // Ein Objekt, eine Funktion, ein Verzeichnis oder etwas, worin eines steckt, nicht.
+        for schluessel in ["K", "FUNKTIAUN(ZOI)", "VAZEICHNIS VON ZOI UND ZOI", "(ZOI, K)", "Form"] {
+            let f = fehler(&format!("KLASSE K\n n ZOI\nPASST SCHO\nAUFZÖHLUNG Form\n KREIS(r ZOI)\n PUNKT\nPASST SCHO\nSOG AU v = VAZEICHNIS VON {schluessel} UND ZOI() OIDA"));
+            assert!(f.meldung.starts_with("Ois Schlissl in an VAZEICHNIS geht a Wert, der fia si söwa steht") && f.meldung.ends_with(" geht ned."), "{schluessel}: {}", f.meldung);
+        }
+        let f = fehler("STRUKTUR P\n x ZOI\nPASST SCHO\nSOG AU b = VAZEICHNIS VON P UND ZOI() OIDA\nb[1] = 2 OIDA");
+        assert!(f.meldung.contains("a P") && f.meldung.contains("a ZOI"), "{}", f.meldung);
     }
 
     #[test]

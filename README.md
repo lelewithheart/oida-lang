@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.36)
+## Die Sprache (v0.37)
 
 ### Typen
 
@@ -1361,8 +1361,8 @@ SOG AU olle LISTN VON Paar VON KETTN UND ZOI = [p] OIDA
 
 ### Verzeichnis
 
-Ein `VAZEICHNIS` merkt sich zu einem Schlüssel einen Wert. Der Schlüssel ist eine `ZOI` oder eine
-`KETTN`, der Wert kann alles sein.
+Ein `VAZEICHNIS` merkt sich zu einem Schlüssel einen Wert. Der Schlüssel ist meistens eine `ZOI`
+oder eine `KETTN`, der Wert kann alles sein.
 
 ```
 SOG AU oida_von = VAZEICHNIS VON KETTN UND ZOI() OIDA      # Schlüssel KETTN, Wert ZOI; am Anfang leer
@@ -1387,6 +1387,48 @@ SCHREIB(oida_von, LÄNGN(oida_von)) OIDA                     # {"Hansi": 18} 1
 - `FIA JEDE` geht über die Schlüssel, wie sie am Anfang der Schleife waren; man darf in der
   Schleife also Einträge herausnehmen.
 - `HAU AUSSE` bei einem Schlüssel, den es nicht gibt, tut nichts.
+- **Als Schlüssel** geht jeder Wert, der für sich selbst steht: `ZOI`, `KETTN`, `KOMMAZOI`, `JONA`,
+  eine `STRUKTUR`, ein [Tupel](#tupel), eine [Aufzählung](#aufzählungen) ohne Daten und Listen
+  davon. Gleich ist, was gleich aussieht: `Punkt(1, 2)` findet, was unter `Punkt(1, 2)` abgelegt
+  wurde.
+
+  ```
+  SOG AU föd = VAZEICHNIS VON (ZOI, ZOI) UND KETTN() OIDA    # ein Spielfeld: (Zeile, Spalte) -> Stein
+  föd[(0, 0)] = "X" OIDA
+  föd[(1, 1)] = "O" OIDA
+  SCHREIB(föd[(1, 1)] ODA HOID ".", föd[(2, 2)] ODA HOID ".") OIDA    # O .
+  SCHREIB(föd) OIDA                                           # {(0, 0): "X", (1, 1): "O"}
+  ```
+
+  Ein Objekt einer Klasse, eine Funktion oder ein Verzeichnis geht nicht als Schlüssel. Schlüssel,
+  die weder Zahl noch Text sind, kosten bei jedem Zugriff etwas mehr: Sie werden dafür in einen
+  Text umgerechnet.
+
+**Mengen: `BRAUCH mengen OIDA`.** Eine `Menge` merkt sich Werte, jeden nur einmal:
+
+```
+BRAUCH mengen OIDA
+
+SOG AU gsehn = Menge VON KETTN() OIDA
+gsehn.eine("Mitzi") OIDA
+gsehn.eine("Sepp") OIDA
+gsehn.eine("Mitzi") OIDA                                # ist schon drin
+SCHREIB(gsehn.hot("Mitzi"), gsehn.wia_vü(), gsehn.olle()) OIDA    # WOAHR 2 ["Mitzi", "Sepp"]
+
+SOG AU ohne_doppelte = menge_aus([3, 1, 3, 2, 1]).olle() OIDA     # [3, 1, 2]
+```
+
+| Methode oder Funktion | Was sie tut |
+|---|---|
+| `m.eine(wert)` | tut den Wert hinein; sagt, ob er neu war |
+| `m.hot(wert)` | ist er dabei? |
+| `m.ausse(wert)` | nimmt ihn heraus; sagt, ob er dabei war |
+| `m.wia_vü()`, `m.olle()`, `m.kopie()` | Anzahl, alle Werte als Liste (in der Reihenfolge, in der sie kamen), eine neue Menge mit denselben Werten |
+| `menge_aus(liste)` | eine Menge mit den Werten der Liste |
+| `vereint(a, b)`, `beides(a, b)`, `ohne(a, b)` | was in einer von beiden ist, was in beiden ist, was nur in `a` ist |
+
+In eine Menge geht, was auch Schlüssel sein kann. Sie ist eine Klasse aus der Bibliothek, gebaut
+auf einem Verzeichnis.
 
 Ein Beispiel mit allem aus diesem und den zwei Abschnitten davor: [`beispiele/woatzöhla.oida`](beispiele/woatzöhla.oida).
 
@@ -1864,8 +1906,9 @@ Und **`BRAUCH json OIDA`** für [JSON](#json), dessen Aufbau man nicht vorher ke
 **`BRAUCH netz OIDA`** für das [Netzwerk](#netzwerk), **`BRAUCH nebnbei OIDA`** für
 [Threads und Kanäle](#nebenbei-mehrere-dinge-gleichzeitig), **`BRAUCH zeit OIDA`** für
 [Datum und Uhrzeit](#datum-und-uhrzeit), **`BRAUCH musta OIDA`** für
-[Muster in Texten](#muster-in-texten-reguläre-ausdrücke) und **`BRAUCH speicha OIDA`** für
-Speicher, den [C-Bibliotheken](#c-bibliotheken-aufrufen-von-draussn) brauchen.
+[Muster in Texten](#muster-in-texten-reguläre-ausdrücke), **`BRAUCH speicha OIDA`** für
+Speicher, den [C-Bibliotheken](#c-bibliotheken-aufrufen-von-draussn) brauchen, und
+**`BRAUCH mengen OIDA`** für [Mengen](#verzeichnis).
 
 Weil alles im ganzen Programm gilt, kann eine eigene Funktion nicht so heißen wie eine aus einem
 Teil der Bibliothek, den man dazuholt. Eine Variable schon (`SOG AU summe = 0 OIDA` geht).
@@ -3281,7 +3324,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Eine Funktion ohne Namen kann Parameter und die Variable einer Schleife von außen nicht ändern
   (nur Variablen mit `SOG AU`). Im Debugger sieht eine Variable, die sich eine solche Funktion
   mit ihrer Umgebung teilt, wie ein Objekt mit dem Feld `#wert` aus.
-- Bei einem Verzeichnis geht als Schlüssel nur `ZOI` oder `KETTN`.
+- Bei einem Verzeichnis geht ein Objekt einer Klasse nicht als Schlüssel. Schlüssel, die weder
+  `ZOI` noch `KETTN` sind, sind langsamer (sie werden bei jedem Zugriff zu einem Text). Eine Menge
+  ist eine Klasse aus der Bibliothek: `SCHREIB(menge)` zeigt sie nicht schön, dafür gibt es `menge.olle()`.
 - Eine Stelle, die es in der Liste nicht gibt, Teilen durch 0 und `ZOI("abc")` brechen das
   Programm mit einer Meldung ab, wenn man keine der [sicheren Formen](#fehlermeldungen) nimmt.
   Dass man sie nimmt, verlangt der Compiler nicht.
@@ -3357,7 +3402,7 @@ größeres Programm neben RogueWave.
 | 30 | [Tupel](#tupel): mehrere Werte als einer (`(ZOI, KETTN)`), zurückgeben und zerlegen (`SOG AU (a, b) = f()`), tauschen (`(a, b) = (b, a)`) | fertig |
 | 31 | [Klassen](#klassen): eigener Code beim Anlegen (`BEIM BAUN`); Funktionen und feste Werte, die zur Klasse gehören (`GMEINSAM FUNKTIAUN`, `FIX`, aufgerufen als `Gegner.boss()`). Ein veränderliches Feld für alle Objekte gibt es absichtlich nicht | fertig |
 | 32 | [Funktionen ohne Namen](#funktionen-als-werte) ändern Variablen von außen: Was drinnen geändert wird, ist dieselbe Variable wie draußen (Zähler, Summen, Rückrufe) | fertig |
-| 33 | Verzeichnis mit beliebigen Schlüsseln (bisher nur `ZOI` und `KETTN`) und eine Menge | offen |
+| 33 | [Verzeichnis](#verzeichnis) mit Strukturen, Tupeln, Aufzählungen, `JONA`, Kommazahlen und Listen als Schlüssel; Mengen mit `BRAUCH mengen` | fertig |
 | 34 | Überladen (mehrere Funktionen mit demselben Namen) und Operatoren für eigene Typen (`a + b` bei Vektoren) | offen |
 | 35 | Vorlagen: Bedingungen wie "ist eine Zahl" und "lässt sich vergleichen"; Vorlagen, die eine Schnittstelle können | offen |
 | 36 | Werkzeuge: ein Formatierer (`oida format`) und Doku aus dem Quelltext | offen |

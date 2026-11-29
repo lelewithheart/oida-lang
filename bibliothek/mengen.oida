@@ -1,0 +1,104 @@
+# OIDA-Bibliothek: Mengen.          Dazuholen mit:  BRAUCH mengen OIDA
+#
+# Eine Menge merkt sich Werte, jeden nur einmal, und findet schnell heraus, ob einer dabei ist:
+#
+#     SOG AU gsehn = Menge VON KETTN() OIDA
+#     gsehn.eine("Mitzi") OIDA
+#     gsehn.eine("Mitzi") OIDA                 # ist schon drin: ändert nichts
+#     SCHREIB(gsehn.hot("Mitzi"), gsehn.wia_vü()) OIDA      # WOAHR 1
+#     SOG AU ohne_doppelte = menge_aus([3, 1, 3, 2, 1]).olle() OIDA   # [3, 1, 2]
+#
+# In eine Menge geht alles, was auch Schlüssel in einem VAZEICHNIS sein kann: Zahlen, Texte,
+# JONA, Strukturen, Tupel, Aufzählungen ohne Daten, Listen davon. Die Werte bleiben in der
+# Reihenfolge, in der sie dazugekommen sind. Wie eine Liste ist eine Menge ein Verweis:
+# Zwei Variablen können dieselbe meinen.
+
+KLASSE Menge VON T
+    GHEIM drin VAZEICHNIS VON T UND JONA = VAZEICHNIS VON T UND JONA()
+
+    # Tut den Wert hinein. Sagt, ob er neu war.
+    FUNKTIAUN eine(wert T) GIBT ZRUCK JONA
+        WENN SÖWA.drin[wert] != NIX DAUN
+            GIB ZRUCK FOISCH OIDA
+        PASST SCHO
+        SÖWA.drin[wert] = WOAHR OIDA
+        GIB ZRUCK WOAHR OIDA
+    PASST SCHO
+
+    # Ist der Wert dabei?
+    FUNKTIAUN hot(wert T) GIBT ZRUCK JONA
+        GIB ZRUCK SÖWA.drin[wert] != NIX OIDA
+    PASST SCHO
+
+    # Nimmt den Wert heraus. Sagt, ob er dabei war.
+    FUNKTIAUN ausse(wert T) GIBT ZRUCK JONA
+        WENN SÖWA.drin[wert] == NIX DAUN
+            GIB ZRUCK FOISCH OIDA
+        PASST SCHO
+        HAU AUSSE(SÖWA.drin, wert) OIDA
+        GIB ZRUCK WOAHR OIDA
+    PASST SCHO
+
+    # Wie viele Werte drin sind.
+    FUNKTIAUN wia_vü() GIBT ZRUCK ZOI
+        GIB ZRUCK LÄNGN(SÖWA.drin) OIDA
+    PASST SCHO
+
+    # Alle Werte als Liste, in der Reihenfolge, in der sie dazugekommen sind.
+    FUNKTIAUN olle() GIBT ZRUCK LISTN VON T
+        SOG AU liste LISTN VON T = [] OIDA
+        FIA JEDE wert IN SÖWA.drin TUA
+            HAU EINE(liste, wert) OIDA
+        PASST SCHO
+        GIB ZRUCK liste OIDA
+    PASST SCHO
+
+    # Eine neue Menge mit denselben Werten.
+    FUNKTIAUN kopie() GIBT ZRUCK Menge VON T
+        SOG AU neiche = Menge VON T() OIDA
+        FIA JEDE wert IN SÖWA.drin TUA
+            neiche.eine(wert) OIDA
+        PASST SCHO
+        GIB ZRUCK neiche OIDA
+    PASST SCHO
+PASST SCHO
+
+# Eine Menge mit den Werten der Liste (doppelte fallen weg).
+FUNKTIAUN menge_aus VON T(liste LISTN VON T) GIBT ZRUCK Menge VON T
+    SOG AU m = Menge VON T() OIDA
+    FIA JEDE wert IN liste TUA
+        m.eine(wert) OIDA
+    PASST SCHO
+    GIB ZRUCK m OIDA
+PASST SCHO
+
+# Alles, was in a oder in b ist.
+FUNKTIAUN vereint VON T(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
+    SOG AU m = a.kopie() OIDA
+    FIA JEDE wert IN b.olle() TUA
+        m.eine(wert) OIDA
+    PASST SCHO
+    GIB ZRUCK m OIDA
+PASST SCHO
+
+# Nur, was in a und in b ist.
+FUNKTIAUN beides VON T(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
+    SOG AU m = Menge VON T() OIDA
+    FIA JEDE wert IN a.olle() TUA
+        WENN b.hot(wert) DAUN
+            m.eine(wert) OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK m OIDA
+PASST SCHO
+
+# Was in a ist, aber nicht in b.
+FUNKTIAUN ohne VON T(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
+    SOG AU m = Menge VON T() OIDA
+    FIA JEDE wert IN a.olle() TUA
+        WENN NED b.hot(wert) DAUN
+            m.eine(wert) OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK m OIDA
+PASST SCHO
