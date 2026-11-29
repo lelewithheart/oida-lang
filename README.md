@@ -411,7 +411,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.53)
+## Die Sprache (v0.54)
 
 ### Typen
 
@@ -3316,9 +3316,10 @@ PASST SCHO
 **Werte gehören nicht in den Text vom SQL.** Für jeden Wert steht im SQL ein `?`, und die Werte
 kommen als Liste dahinter, der Reihe nach. So kann ein Name wie `O'Brien` oder
 `x'; DROP TABLE bestn; --` nichts anstellen: Er ist für die Datenbank immer nur ein Text.
-`dbwert(...)` macht aus einer `ZOI`, einer `KOMMAZOI`, einer `KETTN` oder einem `JONA` (wird 1
-oder 0) einen Wert für die Datenbank; "nichts" (in SQL: `NULL`) ist `DbWert.LAAR`. Stimmt die Zahl
-der Werte nicht mit der Zahl der `?` überein, ist das ein `FEHLA`.
+`dbwert(...)` macht aus einer `ZOI`, einer `KOMMAZOI`, einer `KETTN`, einem `JONA` (wird 1
+oder 0) oder einer `LISTN VON ZOI` (rohe Bytes, in SQL: `BLOB`) einen Wert für die Datenbank;
+"nichts" (in SQL: `NULL`) ist `DbWert.LAAR`. Stimmt die Zahl der Werte nicht mit der Zahl der `?`
+überein, ist das ein `FEHLA`.
 
 | Die Datenbank | |
 |---|---|
@@ -3327,6 +3328,9 @@ der Werte nicht mit der Zahl der `?` überein, ist das ein `FEHLA`.
 | `db.fiahr_aus(sql, werte)` | führt SQL aus, das nichts zurückgibt (`CREATE`, `INSERT`, `UPDATE`, `DELETE` ...), auch mehrere Anweisungen mit `;` dazwischen; gibt zurück, wie viele Zeilen die letzte geändert hat |
 | `db.frog(sql, werte)` | stellt eine Frage (`SELECT`) und gibt die Zeilen der Antwort als Liste zurück |
 | `db.frog_zoi(sql, werte)` | für Fragen mit genau einer Zahl als Antwort: `SELECT COUNT(*) FROM bestn` |
+| `db.fia_jede(sql, werte, funktion)` | stellt eine Frage und ruft die Funktion für jede Zeile auf, eine nach der anderen; gibt zurück, wie viele es waren |
+| `db.fia_jede_solong(sql, werte, funktion)` | genauso, aber die Funktion sagt nach jeder Zeile, ob sie noch eine will (`FOISCH`: Schluss) |
+| `frog_ois VON Typ(db, sql, werte)` | stellt eine Frage und gibt jede Zeile als `STRUKTUR` zurück: `LISTN VON Typ ODA FEHLA` |
 | `db.letzte_numma()` | die Nummer (`rowid`) der Zeile, die zuletzt mit `INSERT` dazugekommen ist |
 | `db.is_offn()`, `db.zua()` | ist sie offen; zumachen (ein zweites Mal schadet nicht) |
 | `sqlite_fassung()` | welche Fassung von SQLite da ist, zum Beispiel `"3.46.1"` |
@@ -3340,14 +3344,50 @@ SQL, eine Tabelle, die es nicht gibt, eine Datei, die sich nicht anlegen lässt)
 | `zeiln.text("nam")` | der Text in der Spalte; eine Zahl kommt als Text, bei `NULL` kommt `""` |
 | `zeiln.ganze("punkte")` | die ganze Zahl; bei `NULL` kommt 0 |
 | `zeiln.komma("schnitt")` | die Kommazahl (auch, wenn dort eine ganze Zahl steht); bei `NULL` kommt 0.0 |
+| `zeiln.bytes("büd")` | die rohen Bytes (`BLOB`) als `LISTN VON ZOI`; bei `NULL` kommt eine leere Liste |
 | `zeiln.is_laar("notiz")` | steht in der Spalte nichts (`NULL`)? |
-| `zeiln.wert("nam")` | der Wert, wie er dasteht: ein `DbWert` (`LAAR`, `GANZ(zoi)`, `KOMMA(zoi)` oder `TEXT(inhalt)`) für [`JE NOCHDEM`](#nach-fällen-je-nochdem) |
+| `zeiln.wert("nam")` | der Wert, wie er dasteht: ein `DbWert` (`LAAR`, `GANZ(zoi)`, `KOMMA(zoi)`, `TEXT(inhalt)` oder `BYTES(liste)`) für [`JE NOCHDEM`](#nach-fällen-je-nochdem) |
 | `zeiln.spoitn()` | die Namen der Spalten |
+| `zeiln_ois VON Typ(zeiln)` | die Zeile als `STRUKTUR`: `Typ ODA FEHLA` |
+| `zeiln.ois_json()` | die Zeile als JSON: `{"nam":"Mitzi","punkte":17}` |
 
 Die Spalte heißt so wie im SQL; mit `AS` gibt man ihr einen Namen (`SELECT COUNT(*) AS wia_vü`).
 Eine Spalte, die es nicht gibt, oder `ganze()` bei einer Spalte, in der ein Text steht, ist ein
 Fehler im Programm: Es hört mit einer Meldung auf (`De Spoitn 'punkt' gibt's in dera Zeiln ned.
 Es gibt: nam, punkte.`).
+
+**Eine Zeile als STRUKTUR.** Statt jede Spalte einzeln zu holen, sagt man, was eine Zeile ist:
+
+```
+STRUKTUR Bestn
+    nam KETTN
+    punkte ZOI
+    notiz VIELLEICHT KETTN          # darf in der Datenbank leer sein
+    dabei JONA                      # in der Datenbank 1 oder 0
+PASST SCHO
+
+SOG AU beste = PROBIER frog_ois VON Bestn(db, "SELECT * FROM bestn ORDER BY punkte DESC") OIDA
+FIA JEDE ana IN beste TUA
+    SCHREIB(ana.nam, ana.punkte) OIDA
+PASST SCHO
+```
+
+Jedes Feld bekommt den Wert aus der Spalte, die so heißt wie es. Spalten ohne Feld bleiben weg.
+Fehlt zu einem Feld die Spalte, ist eine Spalte leer, deren Feld kein `VIELLEICHT` hat, oder
+passt die Art nicht (ein Text, wo eine Zahl hingehört), ist das ein `FEHLA`: `In da Zeiln fehlt
+'punkte'.` Rohe Bytes kommen in ein Feld `LISTN VON ZOI`.
+
+**Stück für Stück.** `db.frog` holt die ganze Antwort auf einmal. Für eine Antwort mit sehr vielen
+Zeilen nimmt man `fia_jede`: Da liegt immer nur die eine Zeile im Speicher, die gerade dran ist.
+
+```
+SOG AU summe = 0 OIDA
+PROBIER db.fia_jede("SELECT punkte FROM bestn", [], FUNKTIAUN(z DbZeiln) => summe += z.ganze("punkte")) OIDA
+```
+
+Die Liste der Werte steht hier immer da (auch leer: `[]`), weil die Funktion danach kommt. Mit
+`fia_jede_solong` gibt die Funktion `WOAHR` zurück, solange sie noch eine Zeile will; nach `FOISCH`
+wird der Rest der Antwort gar nicht erst geholt.
 
 **Alles oder nichts.** Mehrere Änderungen, die zusammengehören, kommen zwischen `BEGIN` und
 `COMMIT`; mit `ROLLBACK` ist alles seit `BEGIN` wieder weg. Viele `INSERT` hintereinander sind so
@@ -3368,8 +3408,9 @@ Was man wissen muss:
 - Diese Bibliothek ist ganz in OIDA geschrieben ([`bibliothek/datnbank.oida`](bibliothek/datnbank.oida)):
   Sie ruft die Funktionen von SQLite über [`VON DRAUSSN`](#c-bibliotheken-aufrufen-von-draussn)
   auf. Für eine andere C-Bibliothek kann man es genauso machen.
-- Ein Text mit einem 0-Byte darin endet für die Datenbank dort. Für rohe Bytes (`BLOB`) gibt es
-  noch nichts Eigenes; was in so einer Spalte steht, kommt als Text, soweit es einer ist.
+- Ein Text mit einem 0-Byte darin endet für die Datenbank dort: Für so etwas sind rohe Bytes da
+  (`dbwert(liste)` hinein, `zeiln.bytes(...)` heraus). Sie gehen Byte für Byte durch OIDA, das
+  ist für Bilder gut und für hunderte Megabyte nicht.
 - Eine `Datnbank` gehört dem Thread, der sie aufgemacht hat.
 
 Ein Beispiel: [`beispiele/kassabuach.oida`](beispiele/kassabuach.oida).
@@ -4194,7 +4235,7 @@ größeres Programm neben RogueWave.
 | 46 | Eine [Bedienoberfläche](#knöpfe-textfelder-und-listen-brauch-knepf) im Fenster (`BRAUCH knepf`): Knöpfe, Textfelder, Häkchen, Schieber und Listen zum Auswählen, ganz in OIDA geschrieben | fertig |
 | 47 | Ein [HTTP-Server](#ein-http-server-brauch-wirt) als Bibliothek (`BRAUCH wirt`): Wege mit benannten Stücken, Formulare, JSON, Dateien aus einem Ordner; in OIDA geschrieben, mit Threads zum Lesen und Schicken | fertig |
 | 48 | [HTTPS-Server und WebSockets](#ein-http-server-brauch-wirt): `w.sockn` für Sockn, `w.sicha` für HTTPS und `wss` (unter Windows SChannel, unter Linux OpenSSL); der Gast traut mit `netz_trau` einem eigenen Zertifikat | fertig |
-| 49 | Datenbank: Zeilen Stück für Stück, rohe Bytes, eine Zeile direkt in eine `STRUKTUR` | offen |
+| 49 | [Datenbank](#eine-datenbank-sqlite): Zeilen Stück für Stück (`db.fia_jede`), rohe Bytes (`BLOB` als `LISTN VON ZOI`), eine Zeile direkt in eine `STRUKTUR` (`frog_ois VON Typ`, `zeiln_ois VON Typ`) | fertig |
 | 50 | Schnelleres Übersetzen großer Programme | offen |
 | 51 | Editor-Hilfe außerhalb von VS Code (Language Server) | offen |
 | 52 | Pakete mit Versionsnummern und einem Verzeichnis zum Suchen | offen |

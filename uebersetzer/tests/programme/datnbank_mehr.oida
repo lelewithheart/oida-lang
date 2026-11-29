@@ -1,0 +1,119 @@
+# Die Bibliothek datnbank, zweiter Teil: Zeilen Stück für Stück, rohe Bytes, und eine Zeile
+# direkt in eine STRUKTUR.
+BRAUCH datnbank OIDA
+
+STRUKTUR Bestn
+    nam KETTN
+    punkte ZOI
+    schnitt KOMMAZOI
+    notiz VIELLEICHT KETTN
+    dabei JONA
+PASST SCHO
+
+STRUKTUR Kurz
+    nam KETTN
+    punkte ZOI
+PASST SCHO
+
+STRUKTUR MitBüd
+    nam KETTN
+    büd LISTN VON ZOI
+PASST SCHO
+
+FUNKTIAUN haupt() GIBT ZRUCK NIX ODA FEHLA
+    SOG AU db = PROBIER Datnbank.im_speicha() OIDA
+    PROBIER db.fiahr_aus("CREATE TABLE bestn (nam TEXT, punkte INTEGER, schnitt REAL, notiz TEXT, dabei INTEGER, büd BLOB)") OIDA
+    SOG AU eine = "INSERT INTO bestn VALUES (?, ?, ?, ?, ?, ?)" OIDA
+    PROBIER db.fiahr_aus(eine, [dbwert("Mitzi"), dbwert(17), dbwert(2.5), DbWert.LAAR, dbwert(WOAHR), dbwert([0, 255, 79, 73, 68, 65])]) OIDA
+    PROBIER db.fiahr_aus(eine, [dbwert("Franz"), dbwert(40), dbwert(1), dbwert("Grüß di"), dbwert(FOISCH), dbwert([7])]) OIDA
+    SOG AU laar LISTN VON ZOI = [] OIDA
+    PROBIER db.fiahr_aus(eine, [dbwert("Resi"), dbwert(25), dbwert(1.75), dbwert("jo"), dbwert(WOAHR), dbwert(laar)]) OIDA
+    PROBIER db.fiahr_aus(eine, [dbwert("Sepp"), dbwert(3), dbwert(4), DbWert.LAAR, dbwert(FOISCH), DbWert.LAAR]) OIDA
+
+    # ---- rohe Bytes
+    SOG AU mit_büd = PROBIER db.frog("SELECT nam, büd, length(büd) AS wia_vü FROM bestn ORDER BY nam") OIDA
+    FIA JEDE z IN mit_büd TUA
+        SCHREIB(z.text("nam"), z.bytes("büd"), z.ganze("wia_vü"), z.is_laar("büd"), z.wert("büd")) OIDA
+    PASST SCHO
+    # Ein Byte geht von 0 bis 255.
+    PROBIER db.fiahr_aus("UPDATE bestn SET büd = ? WHERE nam = ?", [dbwert([1, 256]), dbwert("Sepp")])
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 1:", f.meldung) OIDA
+    PASST SCHO
+    # Viele Bytes hin und zurück.
+    SOG AU vü LISTN VON ZOI = [] OIDA
+    FIA i VON 0 BIS 4999 TUA
+        HAU EINE(vü, (i * 7) % 256) OIDA
+    PASST SCHO
+    PROBIER db.fiahr_aus("UPDATE bestn SET büd = ? WHERE nam = ?", [dbwert(vü), dbwert("Sepp")]) OIDA
+    SOG AU vom_sepp = PROBIER db.frog("SELECT büd FROM bestn WHERE nam = 'Sepp'") OIDA
+    SOG AU zruck = vom_sepp[0].bytes("büd") OIDA
+    SCHREIB(LÄNGN(zruck), zruck == vü, zruck[4999]) OIDA
+
+    # ---- Stück für Stück
+    SOG AU summe = 0 OIDA
+    SOG AU wia_vü = PROBIER db.fia_jede("SELECT punkte FROM bestn WHERE punkte > ?", [dbwert(10)], FUNKTIAUN(z DbZeiln) => summe += z.ganze("punkte")) OIDA
+    SCHREIB("fia jede:", wia_vü, summe) OIDA
+    # Viele Zeilen: Es liegt immer nur eine im Speicher.
+    PROBIER db.fiahr_aus("CREATE TABLE zoin (n INTEGER, wos TEXT); BEGIN") OIDA
+    FIA i VON 1 BIS 20000 TUA
+        PROBIER db.fiahr_aus("INSERT INTO zoin VALUES (?, ?)", [dbwert(i), dbwert("Zeiln " + KETTN(i))]) OIDA
+    PASST SCHO
+    PROBIER db.fiahr_aus("COMMIT") OIDA
+    SOG AU zeichn = 0 OIDA
+    wia_vü = PROBIER db.fia_jede("SELECT n, wos FROM zoin", [], FUNKTIAUN(z DbZeiln) => zeichn += LÄNGN(z.text("wos"))) OIDA
+    SCHREIB("vü:", wia_vü, zeichn) OIDA
+    # Aufhören, sobald es genug ist: Der Rest wird gar nicht erst geholt.
+    SOG AU erste LISTN VON ZOI = [] OIDA
+    SOG AU bis_drei = FUNKTIAUN(z DbZeiln) GIBT ZRUCK JONA
+        HAU EINE(erste, z.ganze("n")) OIDA
+        GIB ZRUCK LÄNGN(erste) < 3 OIDA
+    PASST SCHO OIDA
+    wia_vü = PROBIER db.fia_jede_solong("SELECT n FROM zoin ORDER BY n DESC", [], bis_drei) OIDA
+    SCHREIB("solong:", wia_vü, erste) OIDA
+    # Ein Fehler im SQL kommt auch hier als FEHLA.
+    PROBIER db.fia_jede("SELECT gibts_ned FROM zoin", [], FUNKTIAUN(z DbZeiln) => SCHREIB("?"))
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 2:", f.meldung) OIDA
+    PASST SCHO
+
+    # ---- eine Zeile in eine STRUKTUR
+    SOG AU olle = PROBIER frog_ois VON Bestn(db, "SELECT nam, punkte, schnitt, notiz, dabei FROM bestn ORDER BY nam") OIDA
+    FIA JEDE ana IN olle TUA
+        SCHREIB(ana) OIDA
+    PASST SCHO
+    # Spalten ohne Feld bleiben weg (hier alle außer nam und punkte).
+    SOG AU guade = PROBIER frog_ois VON Kurz(db, "SELECT * FROM bestn WHERE punkte > ? ORDER BY punkte DESC", [dbwert(20)]) OIDA
+    SCHREIB(guade) OIDA
+    # Rohe Bytes kommen in eine LISTN VON ZOI.
+    SOG AU büda = PROBIER frog_ois VON MitBüd(db, "SELECT nam, büd FROM bestn WHERE nam IN ('Franz', 'Mitzi') ORDER BY nam") OIDA
+    SCHREIB(büda) OIDA
+    # Eine einzelne Zeile, und als JSON.
+    SOG AU zeilna = PROBIER db.frog("SELECT nam, punkte, notiz, schnitt FROM bestn WHERE nam = ?", [dbwert("Mitzi")]) OIDA
+    SOG AU mitzi = PROBIER zeiln_ois VON Kurz(zeilna[0]) OIDA
+    SCHREIB(mitzi) OIDA
+    SCHREIB(zeilna[0].ois_json()) OIDA
+    # Was nicht passt, ist ein FEHLA: Eine Spalte fehlt, ein Wert ist von der falschen Art, etwas ist leer.
+    PROBIER frog_ois VON Kurz(db, "SELECT nam FROM bestn")
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 3:", f.meldung) OIDA
+    PASST SCHO
+    PROBIER frog_ois VON Kurz(db, "SELECT nam, schnitt AS punkte FROM bestn WHERE nam = 'Mitzi'")
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 4:", f.meldung) OIDA
+    PASST SCHO
+    PROBIER frog_ois VON Kurz(db, "SELECT notiz AS nam, punkte FROM bestn WHERE nam = 'Sepp'")
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 5:", f.meldung) OIDA
+    PASST SCHO
+    PROBIER frog_ois VON Bestn(db, "SELECT nam, punkte, schnitt, notiz, nam AS dabei FROM bestn WHERE nam = 'Sepp'")
+    WONNS SCHIEFGEHT f
+        SCHREIB("Fehla 6:", f.meldung) OIDA
+    PASST SCHO
+    db.zua() OIDA
+PASST SCHO
+
+PROBIER haupt()
+WONNS SCHIEFGEHT f
+    SCHREIB("Des woa nix:", f.meldung) OIDA
+PASST SCHO

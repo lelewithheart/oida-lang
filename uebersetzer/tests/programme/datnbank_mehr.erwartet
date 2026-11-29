@@ -1,0 +1,22 @@
+Franz [7] 1 FOISCH BYTES([7])
+Mitzi [0, 255, 79, 73, 68, 65] 6 FOISCH BYTES([0, 255, 79, 73, 68, 65])
+Resi [] 0 FOISCH BYTES([])
+Sepp [] 0 WOAHR LAAR
+Fehla 1: Beim 1. Wert steht an da Stö 1 de Zoi 256, a Byte geht oba nur vo 0 bis 255.
+5000 WOAHR 177
+fia jede: 3 82
+vü: 20000 208894
+solong: 3 [20000, 19999, 19998]
+Fehla 2: no such column: gibts_ned
+Bestn("Franz", 40, 1.0, "Grüß di", FOISCH)
+Bestn("Mitzi", 17, 2.5, NIX, WOAHR)
+Bestn("Resi", 25, 1.75, "jo", WOAHR)
+Bestn("Sepp", 3, 4.0, NIX, FOISCH)
+[Kurz("Franz", 40), Kurz("Resi", 25)]
+[MitBüd("Franz", [7]), MitBüd("Mitzi", [0, 255, 79, 73, 68, 65])]
+Kurz("Mitzi", 17)
+{"nam":"Mitzi","punkte":17,"notiz":null,"schnitt":2.5}
+Fehla 3: In da Zeiln fehlt 'punkte'.
+Fehla 4: Bei 'punkte': Do ghört a gaunze Zoi her, in da Zeiln steht oba a Kommazoi.
+Fehla 5: Bei 'nam': Do ghört a Text her, in da Zeiln steht oba nix (NULL).
+Fehla 6: Bei 'dabei': Do ghört WOAHR oda FOISCH (1 oda 0) her, in da Zeiln steht oba a Text.

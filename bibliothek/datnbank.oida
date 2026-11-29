@@ -16,6 +16,10 @@
 # einer, der Reihe nach. So kann ein Name wie "O'Brien" oder "x'; DROP TABLE bestn; --" nichts
 # anstellen.
 #
+# Für große Antworten gibt es db.fia_jede(...): eine Zeile nach der anderen, ohne alle auf
+# einmal im Speicher zu haben. Und aus einer Zeile wird mit zeiln_ois VON Typ(zeiln) eine
+# STRUKTUR, deren Felder so heißen wie die Spalten.
+#
 # Diese Bibliothek ist ganz in OIDA geschrieben: Sie ruft die Funktionen von SQLite über
 # VON DRAUSSN auf (in der README: "C-Bibliotheken aufrufen").
 
@@ -42,17 +46,21 @@ GHEIM FUNKTIAUN db_roh_oat(aufgob ZEIGA, spoitn ZOI32) GIBT ZRUCK ZOI32 VON DRAU
 GHEIM FUNKTIAUN db_roh_ganze(aufgob ZEIGA, spoitn ZOI32) GIBT ZRUCK ZOI VON DRAUSSN "c:sqlite3_column_int64" OIDA
 GHEIM FUNKTIAUN db_roh_komma(aufgob ZEIGA, spoitn ZOI32) GIBT ZRUCK KOMMAZOI VON DRAUSSN "c:sqlite3_column_double" OIDA
 GHEIM FUNKTIAUN db_roh_text(aufgob ZEIGA, spoitn ZOI32) GIBT ZRUCK KETTN VON DRAUSSN "c:sqlite3_column_text" OIDA
+GHEIM FUNKTIAUN db_roh_setz_bytes(aufgob ZEIGA, plotz ZOI32, wert ZEIGA, wia_laung ZOI32, wos_dann ZEIGA) GIBT ZRUCK ZOI32 VON DRAUSSN "c:sqlite3_bind_blob" OIDA
+GHEIM FUNKTIAUN db_roh_bytes(aufgob ZEIGA, spoitn ZOI32) GIBT ZRUCK ZEIGA VON DRAUSSN "c:sqlite3_column_blob" OIDA
+GHEIM FUNKTIAUN db_roh_bytes_wia_vü(aufgob ZEIGA, spoitn ZOI32) GIBT ZRUCK ZOI32 VON DRAUSSN "c:sqlite3_column_bytes" OIDA
 GHEIM FUNKTIAUN db_roh_gändat(db ZEIGA) GIBT ZRUCK ZOI32 VON DRAUSSN "c:sqlite3_changes" OIDA
 GHEIM FUNKTIAUN db_roh_letzte(db ZEIGA) GIBT ZRUCK ZOI VON DRAUSSN "c:sqlite3_last_insert_rowid" OIDA
 GHEIM FUNKTIAUN db_roh_fassung() GIBT ZRUCK KETTN VON DRAUSSN "c:sqlite3_libversion" OIDA
 
-# Ein Wert, wie er in einer Datenbank stehen kann: eine ganze Zahl, eine Kommazahl, ein Text
-# oder gar nichts (in SQL: NULL).
+# Ein Wert, wie er in einer Datenbank stehen kann: eine ganze Zahl, eine Kommazahl, ein Text,
+# rohe Bytes (in SQL: BLOB) oder gar nichts (in SQL: NULL).
 AUFZÖHLUNG DbWert
     LAAR
     GANZ(wos ZOI)
     KOMMA(wos KOMMAZOI)
     TEXT(wos KETTN)
+    BYTES(wos LISTN VON ZOI)
 PASST SCHO
 
 # Macht aus einem Wert von OIDA einen für die Datenbank: dbwert(17), dbwert(2.5), dbwert("Mitzi").
@@ -74,6 +82,11 @@ FUNKTIAUN dbwert(wos JONA) GIBT ZRUCK DbWert
         GIB ZRUCK DbWert.GANZ(1) OIDA
     PASST SCHO
     GIB ZRUCK DbWert.GANZ(0) OIDA
+PASST SCHO
+
+# Rohe Bytes (jede Zahl von 0 bis 255), zum Beispiel der Inhalt einer Datei: dbwert(PROBIER lies_bytes("büd.png"))
+FUNKTIAUN dbwert(wos LISTN VON ZOI) GIBT ZRUCK DbWert
+    GIB ZRUCK DbWert.BYTES(wos) OIDA
 PASST SCHO
 
 # Ein Programmfehler beim Lesen einer Zeile (eine Spalte, die es nicht gibt; eine Zahl, wo ein
@@ -122,6 +135,8 @@ KLASSE DbZeiln
                 db_roh_aus("In da Spoitn '" + spoitn + "' steht a Kommazoi, ka gaunze Zoi. Nimm komma().") OIDA
             BEI DbWert.TEXT(_) DAUN
                 db_roh_aus("In da Spoitn '" + spoitn + "' steht a Text, ka Zoi. Nimm text().") OIDA
+            BEI DbWert.BYTES(_) DAUN
+                db_roh_aus("In da Spoitn '" + spoitn + "' stengan Bytes, ka Zoi. Nimm bytes().") OIDA
         PASST SCHO
         GIB ZRUCK 0 OIDA
     PASST SCHO
@@ -137,6 +152,8 @@ KLASSE DbZeiln
                 GIB ZRUCK 0.0 OIDA
             BEI DbWert.TEXT(_) DAUN
                 db_roh_aus("In da Spoitn '" + spoitn + "' steht a Text, ka Zoi. Nimm text().") OIDA
+            BEI DbWert.BYTES(_) DAUN
+                db_roh_aus("In da Spoitn '" + spoitn + "' stengan Bytes, ka Zoi. Nimm bytes().") OIDA
         PASST SCHO
         GIB ZRUCK 0.0 OIDA
     PASST SCHO
@@ -152,7 +169,65 @@ KLASSE DbZeiln
                 GIB ZRUCK KETTN(zoi_do) OIDA
             BEI DbWert.LAAR DAUN
                 GIB ZRUCK "" OIDA
+            BEI DbWert.BYTES(_) DAUN
+                db_roh_aus("In da Spoitn '" + spoitn + "' stengan Bytes, ka Text. Nimm bytes().") OIDA
         PASST SCHO
+        GIB ZRUCK "" OIDA
+    PASST SCHO
+
+    # Die rohen Bytes in der Spalte (jede Zahl von 0 bis 255). Steht dort nichts, kommt eine leere Liste.
+    FUNKTIAUN bytes(spoitn KETTN) GIBT ZRUCK LISTN VON ZOI
+        JE NOCHDEM MEI.wert(spoitn)
+            BEI DbWert.BYTES(inhalt) DAUN
+                GIB ZRUCK inhalt OIDA
+            BEI DbWert.LAAR DAUN
+                GIB ZRUCK [] OIDA
+            BEI DbWert.TEXT(_) DAUN
+                db_roh_aus("In da Spoitn '" + spoitn + "' steht a Text, kane Bytes. Nimm text().") OIDA
+            BEI DbWert.GANZ(_) DAUN
+                db_roh_aus("In da Spoitn '" + spoitn + "' steht a Zoi, kane Bytes. Nimm ganze().") OIDA
+            BEI DbWert.KOMMA(_) DAUN
+                db_roh_aus("In da Spoitn '" + spoitn + "' steht a Kommazoi, kane Bytes. Nimm komma().") OIDA
+        PASST SCHO
+        GIB ZRUCK [] OIDA
+    PASST SCHO
+
+    # Die Zeile als JSON, die Spalten als Namen: {"nam":"Mitzi","punkte":17}. Was leer ist, wird
+    # null; rohe Bytes werden eine Liste von Zahlen. Mit `als_jona` (Namen von Spalten) wird dort aus
+    # der Zahl 0 ein false und aus jeder anderen ein true.
+    FUNKTIAUN ois_json(als_jona LISTN VON KETTN = []) GIBT ZRUCK KETTN
+        SOG AU json = "{" OIDA
+        SOG AU wo = 0 OIDA
+        FIA JEDE nam IN MEI.nama TUA
+            WENN wo > 0 DAUN
+                json += "," OIDA
+            PASST SCHO
+            json += OIS JSON(nam) + ":" OIDA
+            SOG AU ois_jona = FOISCH OIDA
+            FIA JEDE j IN als_jona TUA
+                WENN j == nam DAUN
+                    ois_jona = WOAHR OIDA
+                PASST SCHO
+            PASST SCHO
+            JE NOCHDEM MEI.wertln[wo]
+                BEI DbWert.LAAR DAUN
+                    json += "null" OIDA
+                BEI DbWert.GANZ(zoi_do) DAUN
+                    WENN ois_jona DAUN
+                        json += OIS JSON(zoi_do != 0) OIDA
+                    SUNST
+                        json += OIS JSON(zoi_do) OIDA
+                    PASST SCHO
+                BEI DbWert.KOMMA(zoi_do) DAUN
+                    json += OIS JSON(zoi_do) OIDA
+                BEI DbWert.TEXT(inhalt) DAUN
+                    json += OIS JSON(inhalt) OIDA
+                BEI DbWert.BYTES(inhalt) DAUN
+                    json += OIS JSON(inhalt) OIDA
+            PASST SCHO
+            wo += 1 OIDA
+        PASST SCHO
+        GIB ZRUCK json + "}" OIDA
     PASST SCHO
 
     # Nur für die Bibliothek selbst: eine Zeile zusammenstellen.
@@ -175,9 +250,10 @@ GHEIM FUNKTIAUN db_roh_aufzöhln(nama LISTN VON KETTN) GIBT ZRUCK KETTN
     GIB ZRUCK olle OIDA
 PASST SCHO
 
-# Führt eine vorbereitete Anweisung aus: Werte einsetzen, Zeilen einsammeln, wegräumen.
+# Führt eine vorbereitete Anweisung aus: Werte einsetzen, jede Zeile der Antwort der Funktion
+# `wos` geben (sagt sie FOISCH, ist Schluss), wegräumen.
 # Gibt zurück, was schiefgegangen ist ("" heißt: nichts).
-GHEIM FUNKTIAUN db_roh_ane(db ZOI, aufgob ZOI, werte LISTN VON DbWert, zeilna LISTN VON DbZeiln) GIBT ZRUCK KETTN
+GHEIM FUNKTIAUN db_roh_ane(db ZOI, aufgob ZOI, werte LISTN VON DbWert, wos FUNKTIAUN(DbZeiln) GIBT ZRUCK JONA) GIBT ZRUCK KETTN
     SOG AU plätz = db_roh_plätz(aufgob) OIDA
     WENN plätz > 0 UND plätz != LÄNGN(werte) DAUN
         db_roh_fertig(aufgob) OIDA
@@ -196,6 +272,22 @@ GHEIM FUNKTIAUN db_roh_ane(db ZOI, aufgob ZOI, werte LISTN VON DbWert, zeilna LI
                 BEI DbWert.TEXT(inhalt) DAUN
                     # -1 als Länge: bis zur 0 am Ende; -1 als letzte Angabe: SQLite macht sich eine Kopie.
                     db_roh_setz_text(aufgob, plotz, inhalt, -1, -1) OIDA
+                BEI DbWert.BYTES(inhalt) DAUN
+                    # Die Bytes kommen in eigenen Speicher; SQLite macht sich davon eine Kopie.
+                    SOG AU wia_vü = LÄNGN(inhalt) OIDA
+                    SOG AU do = hol_speicha(GRÖSSTA(wia_vü, 1)) OIDA
+                    SOG AU i = 0 OIDA
+                    SOLONG i < wia_vü TUA
+                        WENN inhalt[i] < 0 ODA inhalt[i] > 255 DAUN
+                            gib_frei(do) OIDA
+                            db_roh_fertig(aufgob) OIDA
+                            GIB ZRUCK $"Beim {plotz}. Wert steht an da Stö {i} de Zoi {inhalt[i]}, a Byte geht oba nur vo 0 bis 255." OIDA
+                        PASST SCHO
+                        schreib_byte(do + i, inhalt[i]) OIDA
+                        i += 1 OIDA
+                    PASST SCHO
+                    db_roh_setz_bytes(aufgob, plotz, do, wia_vü, -1) OIDA
+                    gib_frei(do) OIDA
             PASST SCHO
             plotz += 1 OIDA
         PASST SCHO
@@ -225,18 +317,31 @@ GHEIM FUNKTIAUN db_roh_ane(db ZOI, aufgob ZOI, werte LISTN VON DbWert, zeilna LI
                 HAU EINE(wertln, DbWert.KOMMA(db_roh_komma(aufgob, wo))) OIDA
             SUNST WENN oat == 5 DAUN
                 HAU EINE(wertln, DbWert.LAAR) OIDA
+            SUNST WENN oat == 4 DAUN
+                # Rohe Bytes: erst, wo sie liegen, dann, wie viele es sind.
+                SOG AU do = db_roh_bytes(aufgob, wo) OIDA
+                SOG AU wia_vü = db_roh_bytes_wia_vü(aufgob, wo) OIDA
+                SOG AU inhalt LISTN VON ZOI = [] OIDA
+                SOG AU i = 0 OIDA
+                SOLONG i < wia_vü TUA
+                    HAU EINE(inhalt, lies_byte(do + i)) OIDA
+                    i += 1 OIDA
+                PASST SCHO
+                HAU EINE(wertln, DbWert.BYTES(inhalt)) OIDA
             SUNST
                 HAU EINE(wertln, DbWert.TEXT(db_roh_text(aufgob, wo))) OIDA
             PASST SCHO
         PASST SCHO
-        HAU EINE(zeilna, DbZeiln.roh_aus(nama, wertln)) OIDA
+        WENN NED wos(DbZeiln.roh_aus(nama, wertln)) DAUN
+            HAU OB OIDA
+        PASST SCHO
     PASST SCHO
     db_roh_fertig(aufgob) OIDA
     GIB ZRUCK meldung OIDA
 PASST SCHO
 
 # Führt alles aus, was im SQL steht (auch mehrere Anweisungen, mit ; getrennt).
-GHEIM FUNKTIAUN db_roh_laf(db ZOI, sql KETTN, werte LISTN VON DbWert, zeilna LISTN VON DbZeiln) GIBT ZRUCK KETTN
+GHEIM FUNKTIAUN db_roh_laf(db ZOI, sql KETTN, werte LISTN VON DbWert, wos FUNKTIAUN(DbZeiln) GIBT ZRUCK JONA) GIBT ZRUCK KETTN
     WENN db == 0 DAUN
         GIB ZRUCK "De Datnbank is scho zua." OIDA
     PASST SCHO
@@ -257,7 +362,7 @@ GHEIM FUNKTIAUN db_roh_laf(db ZOI, sql KETTN, werte LISTN VON DbWert, zeilna LIS
             WENN db_roh_plätz(aufgob) > 0 DAUN
                 eigsetzt = WOAHR OIDA
             PASST SCHO
-            meldung = db_roh_ane(db, aufgob, werte, zeilna) OIDA
+            meldung = db_roh_ane(db, aufgob, werte, wos) OIDA
         PASST SCHO
     PASST SCHO
     gib_frei(plotz) OIDA
@@ -299,8 +404,7 @@ KLASSE Datnbank
     # Anweisungen hintereinander, mit ; getrennt. Für jedes ? im SQL steht ein Wert in der Liste.
     # Gibt zurück, wie viele Zeilen die letzte Anweisung geändert hat.
     FUNKTIAUN fiahr_aus(sql KETTN, werte LISTN VON DbWert = []) GIBT ZRUCK ZOI ODA FEHLA
-        SOG AU zeilna LISTN VON DbZeiln = [] OIDA
-        SOG AU meldung = db_roh_laf(MEI.adress, sql, werte, zeilna) OIDA
+        SOG AU meldung = db_roh_laf(MEI.adress, sql, werte, FUNKTIAUN(zeiln DbZeiln) => WOAHR) OIDA
         WENN meldung != "" DAUN
             GIB ZRUCK FEHLA(meldung) OIDA
         PASST SCHO
@@ -310,11 +414,55 @@ KLASSE Datnbank
     # Stellt eine Frage (SELECT) und gibt alle Zeilen der Antwort zurück.
     FUNKTIAUN frog(sql KETTN, werte LISTN VON DbWert = []) GIBT ZRUCK LISTN VON DbZeiln ODA FEHLA
         SOG AU zeilna LISTN VON DbZeiln = [] OIDA
-        SOG AU meldung = db_roh_laf(MEI.adress, sql, werte, zeilna) OIDA
+        SOG AU sammln = FUNKTIAUN(zeiln DbZeiln) GIBT ZRUCK JONA
+            HAU EINE(zeilna, zeiln) OIDA
+            GIB ZRUCK WOAHR OIDA
+        PASST SCHO OIDA
+        SOG AU meldung = db_roh_laf(MEI.adress, sql, werte, sammln) OIDA
         WENN meldung != "" DAUN
             GIB ZRUCK FEHLA(meldung) OIDA
         PASST SCHO
         GIB ZRUCK zeilna OIDA
+    PASST SCHO
+
+    # Stellt eine Frage und ruft die Funktion für jede Zeile der Antwort auf, eine nach der
+    # anderen: Es liegt immer nur diese eine Zeile im Speicher, auch wenn die Antwort Millionen
+    # hat. Gibt zurück, wie viele Zeilen es waren.
+    #     PROBIER db.fia_jede("SELECT nam, punkte FROM bestn", [], FUNKTIAUN(z DbZeiln) => SCHREIB(z.text("nam"))) OIDA
+    FUNKTIAUN fia_jede(sql KETTN, werte LISTN VON DbWert, wos FUNKTIAUN(DbZeiln)) GIBT ZRUCK ZOI ODA FEHLA
+        SOG AU wia_vü = 0 OIDA
+        SOG AU ane = FUNKTIAUN(zeiln DbZeiln) GIBT ZRUCK JONA
+            wia_vü += 1 OIDA
+            wos(zeiln) OIDA
+            GIB ZRUCK WOAHR OIDA
+        PASST SCHO OIDA
+        SOG AU meldung = db_roh_laf(MEI.adress, sql, werte, ane) OIDA
+        WENN meldung != "" DAUN
+            GIB ZRUCK FEHLA(meldung) OIDA
+        PASST SCHO
+        GIB ZRUCK wia_vü OIDA
+    PASST SCHO
+
+    # Wie fia_jede, aber die Funktion sagt nach jeder Zeile, ob sie noch eine will: Mit FOISCH ist
+    # Schluss, und der Rest der Antwort wird gar nicht erst geholt.
+    FUNKTIAUN fia_jede_solong(sql KETTN, werte LISTN VON DbWert, wos FUNKTIAUN(DbZeiln) GIBT ZRUCK JONA) GIBT ZRUCK ZOI ODA FEHLA
+        SOG AU wia_vü = 0 OIDA
+        SOG AU gnua = FOISCH OIDA
+        SOG AU ane = FUNKTIAUN(zeiln DbZeiln) GIBT ZRUCK JONA
+            WENN gnua DAUN
+                GIB ZRUCK FOISCH OIDA
+            PASST SCHO
+            wia_vü += 1 OIDA
+            WENN NED wos(zeiln) DAUN
+                gnua = WOAHR OIDA
+            PASST SCHO
+            GIB ZRUCK NED gnua OIDA
+        PASST SCHO OIDA
+        SOG AU meldung = db_roh_laf(MEI.adress, sql, werte, ane) OIDA
+        WENN meldung != "" DAUN
+            GIB ZRUCK FEHLA(meldung) OIDA
+        PASST SCHO
+        GIB ZRUCK wia_vü OIDA
     PASST SCHO
 
     # Für Fragen mit genau einer Zahl als Antwort: SELECT COUNT(*) ..., SELECT MAX(punkte) ...
@@ -346,6 +494,49 @@ KLASSE Datnbank
             MEI.adress = 0 OIDA
         PASST SCHO
     PASST SCHO
+PASST SCHO
+
+# Macht aus einer Zeile eine STRUKTUR: Jedes Feld bekommt den Wert aus der Spalte, die so heißt
+# wie es.
+#     STRUKTUR Bestn
+#         nam KETTN
+#         punkte ZOI
+#     PASST SCHO
+#     SOG AU ana = PROBIER zeiln_ois VON Bestn(zeiln) OIDA
+# Eine Spalte, die leer sein kann, braucht ein Feld mit VIELLEICHT. Für ein Feld mit JONA wird
+# aus der Zahl 0 ein FOISCH und aus jeder anderen ein WOAHR. Spalten ohne Feld bleiben weg; fehlt
+# zu einem Feld die Spalte oder passt ihr Wert nicht, ist das ein FEHLA.
+FUNKTIAUN zeiln_ois VON T(zeiln DbZeiln) GIBT ZRUCK T ODA FEHLA
+    # Welche Spalten als JONA gemeint sind, zeigt sich erst beim Versuch: Die Meldung nennt das Feld.
+    SOG AU als_jona LISTN VON KETTN = [] OIDA
+    SOLONG WOAHR TUA
+        PROBIER wert = AUS JSON VON T(zeiln.ois_json(als_jona))
+            GIB ZRUCK wert OIDA
+        WONNS SCHIEFGEHT f
+            SOG AU meldung = ERSETZ(ERSETZ(ERSETZ(f.meldung, "JSON: ", ""), "Im JSON", "In da Zeiln"), "im JSON", "in da Zeiln") OIDA
+            SOG AU vuan = SUACH(meldung, "Bei '") OIDA
+            SOG AU hintn = SUACH(meldung, "': Do ghört true oda false her") OIDA
+            WENN vuan != 0 ODA hintn < 0 ODA SUACH(meldung, "a gaunze Zoi") < 0 ODA LÄNGN(als_jona) > LÄNGN(zeiln.spoitn()) DAUN
+                # Die Meldung kommt vom Lesen von JSON; hier ist von einer Datenbank die Rede.
+                meldung = ERSETZ(ERSETZ(meldung, "true oda false", "WOAHR oda FOISCH (1 oda 0)"), "steht oba null", "steht oba nix (NULL)") OIDA
+                GIB ZRUCK FEHLA(meldung) OIDA
+            PASST SCHO
+            HAU EINE(als_jona, STICKL(meldung, 5, hintn - 5)) OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK FEHLA("Des geht ned.") OIDA
+PASST SCHO
+
+# Stellt eine Frage und gibt jede Zeile der Antwort als STRUKTUR zurück (siehe zeiln_ois):
+#     SOG AU beste = PROBIER frog_ois VON Bestn(db, "SELECT nam, punkte FROM bestn ORDER BY punkte DESC") OIDA
+FUNKTIAUN frog_ois VON T(db Datnbank, sql KETTN, werte LISTN VON DbWert = []) GIBT ZRUCK LISTN VON T ODA FEHLA
+    SOG AU olle LISTN VON T = [] OIDA
+    SOG AU zeilna = PROBIER db.frog(sql, werte) OIDA
+    FIA JEDE zeiln IN zeilna TUA
+        SOG AU ana = PROBIER zeiln_ois VON T(zeiln) OIDA
+        HAU EINE(olle, ana) OIDA
+    PASST SCHO
+    GIB ZRUCK olle OIDA
 PASST SCHO
 
 # Welche Fassung von SQLite da ist, zum Beispiel "3.46.1".
