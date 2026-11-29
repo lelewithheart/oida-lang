@@ -31,6 +31,7 @@
 //! Elemente macht der erzeugte Code selbst.
 
 mod dateien;
+mod draussen;
 mod fehlerart;
 // Fenster und Ton reden direkt mit Windows (Direct2D, DirectWrite, waveOut);
 // für andere Systeme gibt es sie noch nicht.

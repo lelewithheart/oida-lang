@@ -1,0 +1,115 @@
+# OIDA-Bibliothek: Speicher für C-Bibliotheken.          Dazuholen mit:  BRAUCH speicha OIDA
+#
+# Wer Funktionen aus einer C-Bibliothek aufruft (FUNKTIAUN ... VON DRAUSSN "name" OIDA), muss
+# ihr manchmal eine Adresse geben, an die sie etwas schreibt, oder bekommt eine Adresse zurück,
+# an der etwas steht. Eine Adresse ist in OIDA eine ZOI; diese Funktionen holen Speicher und
+# lesen und schreiben darin.
+#
+#     SOG AU plotz = hol_speicha(8) OIDA          # 8 Bytes, alle 0
+#     sqlite3_open("daten.db", plotz) OIDA        # C schreibt eine Adresse hinein
+#     SOG AU db = lies_adress(plotz) OIDA
+#     gib_frei(plotz) OIDA
+#
+# Achtung: Hier passt niemand auf. Wer an einer falschen Adresse liest oder schreibt oder
+# Speicher zweimal freigibt, bringt das Programm zum Absturz, ohne Meldung von OIDA.
+
+FUNKTIAUN sp_roh_hol(bytes ZOI) GIBT ZRUCK ZOI VON DRAUSSN "oida_sp_hol" OIDA
+FUNKTIAUN sp_roh_frei(adress ZOI) VON DRAUSSN "oida_sp_frei" OIDA
+FUNKTIAUN sp_roh_lies(adress ZOI, bytes ZOI, vuazeichn JONA) GIBT ZRUCK ZOI VON DRAUSSN "oida_sp_lies" OIDA
+FUNKTIAUN sp_roh_schreib(adress ZOI, bytes ZOI, wert ZOI) VON DRAUSSN "oida_sp_schreib" OIDA
+FUNKTIAUN sp_roh_lies_komma(adress ZOI, bytes ZOI) GIBT ZRUCK KOMMAZOI VON DRAUSSN "oida_sp_lies_komma" OIDA
+FUNKTIAUN sp_roh_schreib_komma(adress ZOI, bytes ZOI, wert KOMMAZOI) VON DRAUSSN "oida_sp_schreib_komma" OIDA
+FUNKTIAUN sp_roh_text(adress ZOI) GIBT ZRUCK KETTN VON DRAUSSN "oida_sp_text" OIDA
+FUNKTIAUN sp_roh_text_bytes(adress ZOI, wia_vü ZOI) GIBT ZRUCK KETTN VON DRAUSSN "oida_sp_text_bytes" OIDA
+FUNKTIAUN sp_roh_text_neu(text KETTN) GIBT ZRUCK ZOI VON DRAUSSN "oida_sp_text_neu" OIDA
+
+# So viele Bytes Speicher, alle 0. Die Adresse davon. Wieder hergeben mit gib_frei.
+FUNKTIAUN hol_speicha(bytes ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK sp_roh_hol(bytes) OIDA
+PASST SCHO
+
+# Gibt Speicher wieder her, den hol_speicha, c_text oder eine C-Bibliothek mit malloc geholt hat.
+# Bei der Adresse 0 passiert nichts.
+FUNKTIAUN gib_frei(adress ZOI)
+    sp_roh_frei(adress) OIDA
+PASST SCHO
+
+# Eine ganze Zahl mit 8 Bytes lesen (in C: long long, int64_t, size_t).
+FUNKTIAUN lies_zoi(adress ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK sp_roh_lies(adress, 8, WOAHR) OIDA
+PASST SCHO
+
+# Eine ganze Zahl mit 4 Bytes lesen (in C: int, int32_t). Mit vuazeichn: FOISCH als uint32_t.
+FUNKTIAUN lies_zoi32(adress ZOI, vuazeichn JONA = WOAHR) GIBT ZRUCK ZOI
+    GIB ZRUCK sp_roh_lies(adress, 4, vuazeichn) OIDA
+PASST SCHO
+
+# Eine ganze Zahl mit 2 Bytes lesen (in C: short, int16_t; ohne Vorzeichen uint16_t).
+FUNKTIAUN lies_zoi16(adress ZOI, vuazeichn JONA = WOAHR) GIBT ZRUCK ZOI
+    GIB ZRUCK sp_roh_lies(adress, 2, vuazeichn) OIDA
+PASST SCHO
+
+# Ein einzelnes Byte lesen, als Zahl von 0 bis 255 (in C: unsigned char, uint8_t).
+FUNKTIAUN lies_byte(adress ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK sp_roh_lies(adress, 1, FOISCH) OIDA
+PASST SCHO
+
+# Eine Adresse lesen, die an dieser Adresse steht (in C: ein Zeiger auf einen Zeiger).
+FUNKTIAUN lies_adress(adress ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK sp_roh_lies(adress, 8, WOAHR) OIDA
+PASST SCHO
+
+# Eine Kommazahl mit 8 Bytes lesen (in C: double).
+FUNKTIAUN lies_kommazoi(adress ZOI) GIBT ZRUCK KOMMAZOI
+    GIB ZRUCK sp_roh_lies_komma(adress, 8) OIDA
+PASST SCHO
+
+# Eine Kommazahl mit 4 Bytes lesen (in C: float).
+FUNKTIAUN lies_kommazoi32(adress ZOI) GIBT ZRUCK KOMMAZOI
+    GIB ZRUCK sp_roh_lies_komma(adress, 4) OIDA
+PASST SCHO
+
+# Der Text, der an der Adresse steht, bis zur ersten 0 (in C: char*). Bei der Adresse 0 der leere Text.
+FUNKTIAUN lies_text(adress ZOI) GIBT ZRUCK KETTN
+    GIB ZRUCK sp_roh_text(adress) OIDA
+PASST SCHO
+
+# Genau so viele Bytes ab der Adresse als Text.
+FUNKTIAUN lies_text_bytes(adress ZOI, wia_vü ZOI) GIBT ZRUCK KETTN
+    GIB ZRUCK sp_roh_text_bytes(adress, wia_vü) OIDA
+PASST SCHO
+
+FUNKTIAUN schreib_zoi(adress ZOI, wert ZOI)
+    sp_roh_schreib(adress, 8, wert) OIDA
+PASST SCHO
+
+FUNKTIAUN schreib_zoi32(adress ZOI, wert ZOI)
+    sp_roh_schreib(adress, 4, wert) OIDA
+PASST SCHO
+
+FUNKTIAUN schreib_zoi16(adress ZOI, wert ZOI)
+    sp_roh_schreib(adress, 2, wert) OIDA
+PASST SCHO
+
+FUNKTIAUN schreib_byte(adress ZOI, wert ZOI)
+    sp_roh_schreib(adress, 1, wert) OIDA
+PASST SCHO
+
+FUNKTIAUN schreib_adress(adress ZOI, wert ZOI)
+    sp_roh_schreib(adress, 8, wert) OIDA
+PASST SCHO
+
+FUNKTIAUN schreib_kommazoi(adress ZOI, wert KOMMAZOI)
+    sp_roh_schreib_komma(adress, 8, wert) OIDA
+PASST SCHO
+
+FUNKTIAUN schreib_kommazoi32(adress ZOI, wert KOMMAZOI)
+    sp_roh_schreib_komma(adress, 4, wert) OIDA
+PASST SCHO
+
+# Der Text als neuer Speicher für C, mit einer 0 am Ende; die Adresse davon. Wieder hergeben
+# mit gib_frei. (Für einen Text, den eine C-Funktion nur während des Aufrufs braucht, ist das
+# nicht nötig: Dort schreibt man beim Parameter einfach KETTN.)
+FUNKTIAUN c_text(text KETTN) GIBT ZRUCK ZOI
+    GIB ZRUCK sp_roh_text_neu(text) OIDA
+PASST SCHO

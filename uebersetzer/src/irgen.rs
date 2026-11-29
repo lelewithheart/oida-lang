@@ -3199,8 +3199,100 @@ fn baue_aussen(modul: &mut Modul, f: &Funktion, symbol: &str) -> String {
     format!("define internal {rt} {}({}) {{\nstart:\n{code}  {ende}\n}}\n\n", funktions_name(&f.name), kopf.join(", "))
 }
 
+/// `FUNKTIAUN f(...) VON DRAUSSN "name"` im eigenen Programm: Die OIDA-Funktion ruft die
+/// C-Funktion auf und wandelt davor und danach um, was in C anders aussieht: Texte werden zu
+/// Bytes mit einer 0 am Ende (eine Kopie, die danach wieder freigegeben wird), ganze Zahlen
+/// und Kommazahlen bekommen die Breite, die in C dasteht, eine Adresse ist in OIDA eine ZOI.
+fn baue_c(modul: &mut Modul, f: &Funktion, symbol: &str, c_typen: &[CTyp]) -> String {
+    let typen = modul.typen;
+    let rt = ir_typ(f.rueckgabe);
+    let c_ir = |c: CTyp, rueckgabe: bool| match (c, rueckgabe) {
+        (CTyp::I64, _) => "i64",
+        (CTyp::I32, _) => "i32",
+        (CTyp::F64, _) => "double",
+        (CTyp::F32, _) => "float",
+        (CTyp::Bool, true) => "zeroext i1",
+        (CTyp::Bool, false) => "i1 zeroext",
+        (CTyp::Text | CTyp::TextVielleicht | CTyp::Zeiger, _) => "ptr",
+        (CTyp::Nix, _) => "void",
+    };
+    let (c_parameter, c_rueckgabe) = c_typen.split_at(f.parameter.len());
+    let c_rueckgabe = c_rueckgabe.first().copied().unwrap_or(CTyp::Nix);
+    // `atan2` braucht OIDA selbst und hat es schon angesagt.
+    if symbol != "atan2" && modul.werte_gebaut.insert(format!("draussen:{symbol}")) {
+        let parameter: Vec<&str> = c_parameter.iter().map(|c| c_ir(*c, false)).collect();
+        let _ = writeln!(modul.zusatz, "declare {} @{symbol}({})\n", c_ir(c_rueckgabe, true), parameter.join(", "));
+    }
+    if modul.werte_gebaut.insert("draussen:c-helfer".to_string()) {
+        modul.zusatz.push_str(
+            "declare ptr @oida_c_text(ptr)\ndeclare void @oida_c_frei(ptr)\ndeclare ptr @oida_c_text_lesen(ptr)\ndeclare ptr @oida_c_text_lesen_leer(ptr)\n\n",
+        );
+    }
+    let kopf: Vec<String> = f.parameter.iter().enumerate().map(|(i, p)| format!("{} %p{i}", ir_typ(p.typ))).collect();
+    let mut code = String::new();
+    let mut werte: Vec<String> = Vec::new();
+    for (i, c) in c_parameter.iter().enumerate() {
+        match c {
+            CTyp::I64 | CTyp::F64 | CTyp::Bool => werte.push(format!("{} %p{i}", c_ir(*c, false))),
+            CTyp::I32 => {
+                let _ = writeln!(code, "  %c{i} = trunc i64 %p{i} to i32");
+                werte.push(format!("i32 %c{i}"));
+            }
+            CTyp::F32 => {
+                let _ = writeln!(code, "  %c{i} = fptrunc double %p{i} to float");
+                werte.push(format!("float %c{i}"));
+            }
+            CTyp::Zeiger => {
+                let _ = writeln!(code, "  %c{i} = inttoptr i64 %p{i} to ptr");
+                werte.push(format!("ptr %c{i}"));
+            }
+            CTyp::Text | CTyp::TextVielleicht | CTyp::Nix => {
+                let _ = writeln!(code, "  %c{i} = call ptr @oida_c_text(ptr %p{i})");
+                werte.push(format!("ptr %c{i}"));
+            }
+        }
+    }
+    let aufruf = format!("call {} @{symbol}({})", c_ir(c_rueckgabe, true), werte.join(", "));
+    match c_rueckgabe {
+        CTyp::Nix => {
+            let _ = writeln!(code, "  {aufruf}");
+        }
+        CTyp::I64 | CTyp::F64 | CTyp::Bool => {
+            let _ = writeln!(code, "  %r = {aufruf}");
+        }
+        CTyp::I32 => {
+            let _ = writeln!(code, "  %roh = {aufruf}\n  %r = sext i32 %roh to i64");
+        }
+        CTyp::F32 => {
+            let _ = writeln!(code, "  %roh = {aufruf}\n  %r = fpext float %roh to double");
+        }
+        CTyp::Zeiger => {
+            let _ = writeln!(code, "  %roh = {aufruf}\n  %r = ptrtoint ptr %roh to i64");
+        }
+        CTyp::Text => {
+            let _ = writeln!(code, "  %roh = {aufruf}\n  %r = call ptr @oida_c_text_lesen_leer(ptr %roh)");
+        }
+        CTyp::TextVielleicht => {
+            let _ = writeln!(code, "  %roh = {aufruf}\n  %r = call ptr @oida_c_text_lesen(ptr %roh)");
+        }
+    }
+    for (i, (p, c)) in f.parameter.iter().zip(c_parameter).enumerate() {
+        if *c == CTyp::Text {
+            let _ = writeln!(code, "  call void @oida_c_frei(ptr %c{i})");
+        }
+        if let Some(befehl) = lass_befehl(typen, p.typ, &format!("%p{i}")) {
+            let _ = writeln!(code, "  {befehl}");
+        }
+    }
+    let ende = if f.rueckgabe == Typ::Nix { "ret void".to_string() } else { format!("ret {rt} %r") };
+    format!("define internal {rt} {}({}) {{\nstart:\n{code}  {ende}\n}}\n\n", funktions_name(&f.name), kopf.join(", "))
+}
+
 /// Erzeugt den Code einer Funktion.
 fn baue_funktion(modul: &mut Modul, f: &Funktion, art: FunktionsArt) -> String {
+    if let (Some(symbol), Some(c_typen)) = (&f.aussen, &f.c_typen) {
+        return baue_c(modul, f, symbol, c_typen);
+    }
     if let Some(symbol) = &f.aussen {
         return baue_aussen(modul, f, symbol);
     }

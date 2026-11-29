@@ -31,7 +31,7 @@ const NUR_WINDOWS: [&str; 2] = ["fensta", "ton"];
 
 /// Die mitgelieferte Bibliothek: in OIDA geschrieben und in den Compiler
 /// eingebaut. `BRAUCH listen OIDA` holt den Teil mit diesem Namen dazu.
-pub const BIBLIOTHEK: [(&str, &str); 12] = [
+pub const BIBLIOTHEK: [(&str, &str); 13] = [
     ("listen", include_str!("../../bibliothek/listen.oida")),
     ("texte", include_str!("../../bibliothek/texte.oida")),
     ("mathe", include_str!("../../bibliothek/mathe.oida")),
@@ -44,22 +44,109 @@ pub const BIBLIOTHEK: [(&str, &str); 12] = [
     ("musta", include_str!("../../bibliothek/musta.oida")),
     ("fensta", include_str!("../../bibliothek/fensta.oida")),
     ("ton", include_str!("../../bibliothek/ton.oida")),
+    ("speicha", include_str!("../../bibliothek/speicha.oida")),
 ];
 
-/// Funktionen, die in der Laufzeit stecken (VON DRAUSSN), gibt es nur in
-/// der mitgelieferten Bibliothek: Zu einem eigenen Namen gäbe es dort nichts.
-fn ohne_draussen(programm: &Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehler>> {
-    let methoden = programm.klassen.iter().flat_map(|k| k.methoden.iter());
-    match programm.funktionen.iter().chain(methoden).find(|f| f.aussen.is_some()) {
+/// Funktionen `VON DRAUSSN`: In der mitgelieferten Bibliothek stecken sie in der Laufzeit und
+/// reden deren Sprache. Im eigenen Programm sind es Funktionen aus einer C-Bibliothek; dort
+/// werden die Werte beim Aufruf umgewandelt (siehe [`crate::ast::CTyp`]). In der Bibliothek
+/// heißt eine C-Funktion `"c:name"`.
+fn draussen_markieren(teil: &mut Programm, bibliothek: bool, wb: &Woerterbuch) -> Result<(), Vec<Fehler>> {
+    for f in &mut teil.funktionen {
+        let Some(symbol) = &mut f.aussen else { continue };
+        if !bibliothek {
+            f.c_typen = Some(Vec::new());
+        } else if let Some(name) = symbol.strip_prefix("c:") {
+            *symbol = name.to_string();
+            f.c_typen = Some(Vec::new());
+        }
+    }
+    if bibliothek {
+        return Ok(());
+    }
+    match teil.klassen.iter().flat_map(|k| k.methoden.iter()).find(|f| f.aussen.is_some()) {
         Some(f) => Err(vec![Fehler::neu(
             f.pos,
             format!(
-                "{} geht nur in da Bibliothek, de mit OIDA mitkummt.",
-                wb.wort(crate::woerterbuch::Schluessel::Extern)
+                "{} geht ned bei ana Methode. Schreib de {} gaunz noch außn und ruaf sie in da Methode auf.",
+                wb.wort(crate::woerterbuch::Schluessel::Extern),
+                wb.wort(crate::woerterbuch::Schluessel::Function)
             ),
         )]),
         None => Ok(()),
     }
+}
+
+/// Endungen von Dateien, die der Linker (oder bei `.c` der C-Compiler) direkt nimmt.
+const LINK_ENDUNGEN: [&str; 8] = [".c", ".o", ".obj", ".a", ".lib", ".dll", ".so", ".dylib"];
+
+/// `BRAUCH VON DRAUSSN "ziel"`: was `clang` dafür beim Zusammenbauen bekommt.
+///
+///  - `"hüf.c"`, `"lib/foo.a"`, `"foo.dll"`: eine Datei, gesucht neben der Datei, in der es steht;
+///  - `"sqlite3"`: eine Bibliothek, die der Linker selbst sucht (`-lsqlite3`);
+///  - `"windows:winmm"`, `"linux:m"`: nur auf diesem System, anderswo zählt die Zeile nicht.
+fn link_angabe(ordner: &Path, ziel: &str, pos: Position) -> Result<Option<String>, Vec<Fehler>> {
+    let hier = if cfg!(windows) { "windows" } else { "linux" };
+    let mut ziel = ziel;
+    for system in ["windows", "linux"] {
+        if let Some(rest) = ziel.strip_prefix(system).and_then(|r| r.strip_prefix(':')) {
+            if system != hier {
+                return Ok(None);
+            }
+            ziel = rest;
+        }
+    }
+    let klein = ziel.to_lowercase();
+    let datei = ziel.contains(['/', '\\']) || LINK_ENDUNGEN.iter().any(|e| klein.ends_with(e)) || klein.contains(".so.");
+    if datei {
+        let pfad = if Path::new(ziel).is_absolute() { PathBuf::from(ziel) } else { ordner.join(ziel) };
+        if !pfad.is_file() {
+            let anzeige = pfad.display().to_string().replace('\\', "/");
+            return Err(vec![Fehler::neu(pos, format!("De Datei {anzeige} find i ned."))]);
+        }
+        let ganz = std::path::absolute(&pfad).unwrap_or(pfad);
+        return Ok(Some(ganz.display().to_string()));
+    }
+    let gut = !ziel.is_empty() && ziel.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '+' | '.')) && !ziel.starts_with('-');
+    if !gut {
+        return Err(vec![Fehler::neu(
+            pos,
+            format!("'{ziel}' is ka Nom von ana Bibliothek. Do ghört a Nom her (zum Beispü \"sqlite3\") oda a Datei (\"hüf.c\", \"foo.dll\")."),
+        )]);
+    }
+    Ok(Some(format!("-l{ziel}")))
+}
+
+/// Trägt ein, was die Datei `VON DRAUSSN` dazubaut (jedes nur einmal).
+fn linken_sammeln(programm: &mut Programm, ordner: &Path, draussen: &[(String, Position)]) -> Result<(), Vec<Fehler>> {
+    for (ziel, pos) in draussen {
+        if let Some(angabe) = link_angabe(ordner, ziel, *pos)?
+            && !programm.linken.contains(&angabe)
+        {
+            programm.linken.push(angabe);
+        }
+    }
+    Ok(())
+}
+
+/// Was beim Zusammenbauen dazukommt, reist als Kommentar ganz oben im IR mit: So brauchen die
+/// Wege vom Programm zur `.exe` (übersetzen, testen, debuggen) dafür nichts Eigenes.
+const LINK_ZEILE: &str = "; oida-linken: ";
+
+fn mit_linken(programm: &Programm, ir: String) -> String {
+    let mut kopf = String::new();
+    for angabe in &programm.linken {
+        kopf.push_str(LINK_ZEILE);
+        kopf.push_str(angabe);
+        kopf.push('\n');
+    }
+    // Auch ohne eine solche Zeile: Ruft das Programm C-Funktionen auf, kann ein Fehler beim
+    // Zusammenbauen an ihm liegen (ein Name, den es in C nicht gibt). Eine leere Angabe sagt das.
+    if programm.linken.is_empty() && programm.funktionen.iter().any(|f| f.c_typen.is_some()) {
+        kopf.push_str(LINK_ZEILE);
+        kopf.push('\n');
+    }
+    kopf + &ir
 }
 
 /// Eine Datei, aus der das Programm besteht. Ihre Stelle in der Liste ist
@@ -162,9 +249,12 @@ fn lade_alles(
     quellen: &mut Vec<Quelle>,
 ) -> Result<Programm, Vec<Fehler>> {
     let tokens = lexer::zerlegen(quelltext, wb).map_err(|f| vec![f])?;
-    let teil = parser::parsen_mit_text(vorlaeufig(&tokens), wb, quelltext).map_err(|f| vec![f])?;
-    ohne_draussen(&teil, wb)?;
+    let mut teil = parser::parsen_mit_text(vorlaeufig(&tokens), wb, quelltext).map_err(|f| vec![f])?;
+    let haupt_ordner = pfad.and_then(Path::parent).map(Path::to_path_buf).unwrap_or_default();
     if teil.importe.is_empty() && !hat_gheimes(&teil) {
+        draussen_markieren(&mut teil, false, wb)?;
+        let draussen = std::mem::take(&mut teil.draussen);
+        linken_sammeln(&mut teil, &haupt_ordner, &draussen)?;
         return Ok(teil);
     }
 
@@ -174,8 +264,7 @@ fn lade_alles(
         geladen.insert(kennung(pfad), 0);
     }
     let ordner = pfad.and_then(Path::parent).map(Path::to_path_buf).unwrap_or_default();
-    // Neben dem Programm, das übersetzt wird, liegen die Pakete (pakete/...).
-    let haupt_ordner = ordner.clone();
+    // Neben dem Programm, das übersetzt wird, liegen die Pakete (pakete/...): in `haupt_ordner`.
     // Was noch zu holen ist: wer es holt, das BRAUCH, der Ordner der Datei, in der es steht,
     // und die Stelle in der ersten Datei, über die es hereinkommt.
     let mut offen: std::collections::VecDeque<(usize, Import, PathBuf, Position)> =
@@ -250,9 +339,6 @@ fn lade_alles(
                 }
                 let teil = parser::parsen(vorlaeufig(&tokens), woerter).map_err(hier)?;
                 // (Die Tests einer dazugeholten Datei laufen nur, wenn man sie selbst testet.)
-                if !import.bibliothek {
-                    ohne_draussen(&teil, wb)?;
-                }
                 if let Some(erste) = teil.haupt.first() {
                     use crate::woerterbuch::Schluessel as S;
                     return Err(vec![Fehler::neu(
@@ -396,11 +482,20 @@ fn lade_alles(
             let woerter = if bibliothek { &eingebaut } else { wb };
             parser::parsen_mit_text(neu, woerter, &quellen[nummer as usize].text).map_err(|f| vec![f])?
         };
+        let mut teil = teil;
+        draussen_markieren(&mut teil, bibliothek, wb)?;
         if stelle == 0 {
             programm.haupt = teil.haupt;
             // Nur die Tests der Datei, die übersetzt wird: Die aus dazugeholten Dateien fallen weg.
             programm.tests = teil.tests;
         }
+        // Eine Datei daneben wird neben der Datei gesucht, in der die Zeile steht.
+        let ordner = if stelle == 0 {
+            haupt_ordner.clone()
+        } else {
+            Path::new(&quellen[nummer as usize].name).parent().map(Path::to_path_buf).unwrap_or_default()
+        };
+        linken_sammeln(&mut programm, &ordner, &teil.draussen)?;
         programm.konstanten.extend(teil.konstanten);
         programm.strukturen.extend(teil.strukturen);
         programm.klassen.extend(teil.klassen);
@@ -458,7 +553,7 @@ pub fn uebersetze(pfad: Option<&Path>, quelltext: &str, wb: &Woerterbuch) -> (Ve
     let (quellen, programm) = lade(pfad, quelltext, wb);
     let ir = programm.and_then(|mut programm| {
         typen::pruefen(&mut programm, wb)?;
-        Ok(irgen::erzeugen(&programm, wb))
+        Ok(mit_linken(&programm, irgen::erzeugen(&programm, wb)))
     });
     (quellen, ir)
 }
@@ -470,7 +565,7 @@ pub fn uebersetze_debug(pfad: Option<&Path>, quelltext: &str, wb: &Woerterbuch) 
     let ablagen: Vec<crate::debug::Ablage> = quellen.iter().map(ablage).collect();
     let ir = programm.and_then(|mut programm| {
         typen::pruefen(&mut programm, wb)?;
-        Ok(irgen::erzeugen_debug(&programm, wb, &ablagen))
+        Ok(mit_linken(&programm, irgen::erzeugen_debug(&programm, wb, &ablagen)))
     });
     (quellen, ir)
 }
@@ -498,7 +593,7 @@ pub fn uebersetze_tests(
     let (quellen, programm) = lade(pfad, quelltext, wb);
     let ir = programm.and_then(|mut programm| {
         typen::pruefen(&mut programm, wb)?;
-        Ok((irgen::erzeugen_tests(&programm, wb), programm.test_laeufe.len()))
+        Ok((mit_linken(&programm, irgen::erzeugen_tests(&programm, wb)), programm.test_laeufe.len()))
     });
     (quellen, ir)
 }
@@ -700,6 +795,42 @@ fn eindeutig() -> String {
     format!("{}-{nanos}", std::process::id())
 }
 
+/// Eine Bibliothek, die der Linker unter ihrem Namen nicht findet, die aber am System liegt:
+///
+///  - unter Windows eine DLL von Windows selbst (zum Beispiel `winsqlite3`), zu der `clang`
+///    nichts zum Linken mitbringt: Dann nimmt der Linker die DLL selbst;
+///  - unter Linux eine Bibliothek, von der nur die Fassung mit Nummer installiert ist
+///    (`libsqlite3.so.0`, ohne das Paket für Entwickler): Dann die.
+fn system_dll(clang: &Path, angabe: &str) -> String {
+    let Some(name) = angabe.strip_prefix("-l") else { return angabe.to_string() };
+    if cfg!(windows) {
+        let bei_clang = clang.parent().and_then(Path::parent).map(|wurzel| wurzel.join("x86_64-w64-mingw32").join("lib"));
+        let hat_clang = bei_clang.is_some_and(|ordner| {
+            [format!("lib{name}.a"), format!("lib{name}.dll.a"), format!("{name}.lib")].iter().any(|datei| ordner.join(datei).is_file())
+        });
+        let dll = env::var_os("SystemRoot").map(|wurzel| PathBuf::from(wurzel).join("System32").join(format!("{name}.dll")));
+        return match dll {
+            Some(dll) if !hat_clang && dll.is_file() => dll.display().to_string(),
+            _ => angabe.to_string(),
+        };
+    }
+    let ordner = ["/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib", "/usr/local/lib"];
+    let da = |datei: &str| ordner.iter().any(|o| Path::new(o).join(datei).exists());
+    if da(&format!("lib{name}.so")) || da(&format!("lib{name}.a")) {
+        return angabe.to_string();
+    }
+    let vorn = format!("lib{name}.so.");
+    let mut mit_nummer: Vec<PathBuf> = ordner
+        .iter()
+        .filter_map(|o| fs::read_dir(o).ok())
+        .flat_map(|inhalt| inhalt.flatten().map(|eintrag| eintrag.path()))
+        .filter(|pfad| pfad.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&vorn)))
+        .collect();
+    // Die kürzeste zuerst: libsqlite3.so.0 vor libsqlite3.so.0.8.6.
+    mit_nummer.sort_by_key(|pfad| pfad.as_os_str().len());
+    mit_nummer.first().map_or_else(|| angabe.to_string(), |pfad| pfad.display().to_string())
+}
+
 /// Übersetzt LLVM-IR mit `clang` und linkt die Laufzeitbibliothek dazu.
 pub fn baue_exe(ir: &str, ausgabe: &Path, optimieren: bool) -> Result<(), String> {
     baue(ir, ausgabe, optimieren, false)
@@ -721,10 +852,16 @@ fn baue(ir: &str, ausgabe: &Path, optimieren: bool, debug: bool) -> Result<(), S
     let ir_datei = arbeits_ablage().join(format!("oida-{}.ll", eindeutig()));
     fs::write(&ir_datei, ir).map_err(|e| format!("I kaun {} ned schreibn: {e}", ir_datei.display()))?;
 
+    // Was das Programm VON DRAUSSN dazubaut: Dateien (auch .c) und Bibliotheken für den Linker.
+    let dazu: Vec<&str> = ir.lines().map_while(|zeile| zeile.strip_prefix(LINK_ZEILE)).collect();
+    let mit_c = !dazu.is_empty();
+    let dazu: Vec<String> = dazu.iter().filter(|angabe| !angabe.is_empty()).map(|angabe| system_dll(&clang, angabe)).collect();
+    let (dateien, bibliotheken): (Vec<&str>, Vec<&str>) = dazu.iter().map(String::as_str).partition(|angabe| !angabe.starts_with("-l"));
     let ergebnis = Command::new(&clang)
         .arg(format!("--target={}", irgen::ZIEL))
         .arg(if optimieren { "-O2" } else { "-O0" })
         .arg(&ir_datei)
+        .args(&dateien)
         .arg(&laufzeit)
         .arg("-o")
         .arg(ausgabe)
@@ -733,11 +870,23 @@ fn baue(ir: &str, ausgabe: &Path, optimieren: bool, debug: bool) -> Result<(), S
         .args(if cfg!(windows) { &["-static"][..] } else { &[][..] })
         // Was vom Programm nicht gebraucht wird, fliegt raus (für den Debugger bleiben die Namen drin).
         .args(if debug { &["-g", "-Wl,--gc-sections"][..] } else { &["-Wl,--gc-sections", "-Wl,-s"][..] })
+        // Eine Bibliothek von draußen darf auch unter Windows eine DLL sein.
+        .args(if cfg!(windows) && !bibliotheken.is_empty() { &["-Wl,-Bdynamic"][..] } else { &[][..] })
+        .args(&bibliotheken)
+        .args(if cfg!(windows) && !bibliotheken.is_empty() { &["-Wl,-Bstatic"][..] } else { &[][..] })
         .args(SYSTEM_BIBLIOTHEKEN)
         .output();
     let _ = fs::remove_file(&ir_datei);
 
     let ergebnis = ergebnis.map_err(|e| format!("I kaun {} ned startn: {e}", clang.display()))?;
+    if !ergebnis.status.success() && mit_c {
+        // Mit etwas von draußen kann es am Programm liegen: ein Name, den es dort nicht gibt,
+        // eine Bibliothek, die fehlt, ein Fehler in der .c-Datei.
+        return Err(format!(
+            "Beim Zammbaun mit dem, wos VON DRAUSSN kummt, is wos schiefgaunga (a Nom, den's durt ned gibt, a Bibliothek, de föht, a Fehler in da .c-Datei?). Des sogt clang dazua:\n{}",
+            String::from_utf8_lossy(&ergebnis.stderr)
+        ));
+    }
     if !ergebnis.status.success() {
         return Err(format!(
             "clang hot si aufgregt. Des is a Fehler im OIDA-Compiler, ned in deim Programm:\n{}",
@@ -792,5 +941,94 @@ mod tests {
         let programm = programm.unwrap();
         assert!(programm.funktionen.iter().any(|f| f.name == "summe" && f.pos.datei == 1));
         assert!(programm.funktionen.iter().any(|f| f.name == "verbind" && f.pos.datei == 2));
+    }
+
+    #[test]
+    fn c_funktionen_im_eigenen_programm() {
+        let wb = Woerterbuch::eingebaut();
+        let ir = zu_ir(
+            "BRAUCH VON DRAUSSN \"sqlite3\" OIDA\nBRAUCH VON DRAUSSN \"sqlite3\" OIDA\n\
+             FUNKTIAUN c_abs(x ZOI32) GIBT ZRUCK ZOI32 VON DRAUSSN \"abs\" OIDA\n\
+             FUNKTIAUN laung(t KETTN, wo ZEIGA, f KOMMAZOI32, j JONA) GIBT ZRUCK ZEIGA VON DRAUSSN \"c_laung\" OIDA\n\
+             FUNKTIAUN umgebung(nam KETTN) GIBT ZRUCK VIELLEICHT KETTN VON DRAUSSN \"getenv\" OIDA\n\
+             FUNKTIAUN nam() GIBT ZRUCK KETTN VON DRAUSSN \"c_nam\" OIDA\n\
+             FUNKTIAUN winkl2(y KOMMAZOI, x KOMMAZOI) GIBT ZRUCK KOMMAZOI VON DRAUSSN \"atan2\" OIDA\n\
+             SCHREIB(c_abs(-1), laung(\"a\", 0, 1.5, WOAHR), umgebung(\"X\") ODA HOID \"\", nam(), winkl2(1, 2)) OIDA",
+            &wb,
+        )
+        .unwrap_or_else(|f| panic!("{f:?}"));
+        // Was dazugebaut wird, steht ganz oben, jedes einmal.
+        assert!(ir.starts_with("; oida-linken: -lsqlite3\n") && ir.matches("; oida-linken: ").count() == 1, "{}", &ir[..200]);
+        // Die C-Funktionen mit den Typen von C; atan2 hat OIDA schon selbst angesagt.
+        assert!(ir.contains("declare i32 @abs(i32)"), "{ir}");
+        assert!(ir.contains("declare ptr @c_laung(ptr, ptr, float, i1 zeroext)"), "{ir}");
+        assert!(ir.contains("declare ptr @getenv(ptr)") && ir.contains("declare ptr @c_nam()"), "{ir}");
+        assert_eq!(ir.matches("declare double @atan2(double, double)").count(), 1, "{ir}");
+        // Davor und danach wird umgewandelt; die Kopie eines Texts wird wieder freigegeben.
+        let funktion = |name: &str| {
+            // Die Stelle, an der die Funktion steht (nicht eine, an der sie aufgerufen wird).
+            let anfang = ir
+                .match_indices(&format!("@\"oida.f.{name}\"("))
+                .map(|(stelle, _)| stelle)
+                .find(|stelle| ir[..*stelle].rsplit('\n').next().is_some_and(|zeile| zeile.starts_with("define")))
+                .unwrap_or_else(|| panic!("{name} fehlt:\n{ir}"));
+            ir[anfang..anfang + ir[anfang..].find("\n}").unwrap()].to_string()
+        };
+        let c_abs = funktion("c_abs");
+        assert!(c_abs.contains("%c0 = trunc i64 %p0 to i32") && c_abs.contains("%roh = call i32 @abs(i32 %c0)"), "{c_abs}");
+        assert!(c_abs.contains("%r = sext i32 %roh to i64"), "{c_abs}");
+        let laung = funktion("laung");
+        assert!(laung.contains("%c0 = call ptr @oida_c_text(ptr %p0)") && laung.contains("%c1 = inttoptr i64 %p1 to ptr"), "{laung}");
+        assert!(laung.contains("%c2 = fptrunc double %p2 to float") && laung.contains("i1 zeroext %p3"), "{laung}");
+        assert!(laung.contains("%r = ptrtoint ptr %roh to i64") && laung.contains("call void @oida_c_frei(ptr %c0)"), "{laung}");
+        assert!(funktion("umgebung").contains("%r = call ptr @oida_c_text_lesen(ptr %roh)"));
+        assert!(funktion("nam").contains("%r = call ptr @oida_c_text_lesen_leer(ptr %roh)"));
+
+        // Ohne eine Zeile BRAUCH VON DRAUSSN: Die leere Angabe sagt, dass C im Spiel ist.
+        let ir = zu_ir("FUNKTIAUN c_abs(x ZOI32) GIBT ZRUCK ZOI32 VON DRAUSSN \"abs\" OIDA\nSCHREIB(c_abs(1)) OIDA", &wb).unwrap();
+        assert!(ir.starts_with("; oida-linken: \n"), "{}", &ir[..60]);
+        // Ein Programm ohne C hat oben nichts stehen.
+        assert!(!zu_ir("SCHREIB(1) OIDA", &wb).unwrap().contains("oida-linken"));
+
+        // Was nicht geht.
+        let meldung = |quelle: &str| zu_ir(quelle, &wb).expect_err(quelle)[0].meldung.clone();
+        for quelle in [
+            "FUNKTIAUN a(l LISTN VON ZOI) VON DRAUSSN \"x\" OIDA",
+            "FUNKTIAUN a(v VIELLEICHT KETTN) VON DRAUSSN \"x\" OIDA",
+            "FUNKTIAUN a() GIBT ZRUCK VIELLEICHT ZOI VON DRAUSSN \"x\" OIDA",
+            "STRUKTUR P\n x ZOI\nPASST SCHO\nFUNKTIAUN a(p P) VON DRAUSSN \"x\" OIDA",
+        ] {
+            assert!(meldung(quelle).starts_with("Zu ana C-Funktion (VON DRAUSSN) gehn nur ZOI, ZOI32, KOMMAZOI, KOMMAZOI32, JONA, KETTN und ZEIGA"), "{quelle}");
+        }
+        assert!(meldung("FUNKTIAUN a VON T(x ZOI) VON DRAUSSN \"x\" OIDA").contains("kaun ka Vurlog sei"));
+        assert!(meldung("FUNKTIAUN a() VON DRAUSSN \"a-b\" OIDA").contains("kaun ka Nom von ana C-Funktion sei"));
+        assert!(meldung("FUNKTIAUN a() VON DRAUSSN \"oida_text_frei\" OIDA").contains("ghörn da Laufzeit"));
+        assert!(meldung("KLASSE K\n FUNKTIAUN m() VON DRAUSSN \"x\" OIDA\nPASST SCHO").starts_with("VON DRAUSSN geht ned bei ana Methode."));
+        assert_eq!(meldung("BRAUCH VON DRAUSSN \"gibts_ned.c\" OIDA"), "De Datei gibts_ned.c find i ned.");
+        assert!(meldung("BRAUCH VON DRAUSSN \"-Wl,x\" OIDA").contains("is ka Nom von ana Bibliothek"));
+        // ZOI32 und ZEIGA gibt es nur im Kopf einer C-Funktion.
+        assert!(meldung("SOG AU x ZOI32 = 1 OIDA").contains("'ZOI32' kenn i ned"));
+    }
+
+    #[test]
+    fn was_dazugebaut_wird() {
+        let nirgends = Position::default();
+        let hier = if cfg!(windows) { "windows" } else { "linux" };
+        let dort = if cfg!(windows) { "linux" } else { "windows" };
+        assert_eq!(link_angabe(Path::new(""), "sqlite3", nirgends).unwrap(), Some("-lsqlite3".to_string()));
+        assert_eq!(link_angabe(Path::new(""), &format!("{hier}:m"), nirgends).unwrap(), Some("-lm".to_string()));
+        assert_eq!(link_angabe(Path::new(""), &format!("{dort}:m"), nirgends).unwrap(), None);
+        assert_eq!(link_angabe(Path::new(""), &format!("{dort}:gibts/ned.dll"), nirgends).unwrap(), None);
+        // Eine Datei wird neben der Datei gesucht, in der die Zeile steht, und ganz ausgeschrieben.
+        let ordner = env::temp_dir().join(format!("oida-link-{}", eindeutig()));
+        fs::create_dir_all(&ordner).unwrap();
+        fs::write(ordner.join("hüf.c"), "int x;").unwrap();
+        let datei = link_angabe(&ordner, "hüf.c", nirgends).unwrap().unwrap();
+        assert!(Path::new(&datei).is_absolute() && datei.ends_with("hüf.c"), "{datei}");
+        assert!(link_angabe(&ordner, "aundas.so.3", nirgends).is_err());
+        let _ = fs::remove_dir_all(&ordner);
+        // Was der Linker unter dem Namen findet, bleibt ein Name.
+        assert_eq!(system_dll(Path::new("clang"), "-lm"), "-lm");
+        assert_eq!(system_dll(Path::new("clang"), "eine/datei.c"), "eine/datei.c");
     }
 }

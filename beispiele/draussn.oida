@@ -1,0 +1,48 @@
+# Funktionen aus C aufrufen: aus der C-Bibliothek, die jedes Programm dabei hat, und aus einer
+# eigenen .c-Datei, die daneben liegt und mit übersetzt wird.
+BRAUCH speicha OIDA
+BRAUCH VON DRAUSSN "draussn.c" OIDA
+
+# ------------------------------------------------ aus der C-Bibliothek des Systems
+
+# size_t strlen(const char *text): wie viele Bytes der Text hat.
+FUNKTIAUN c_bytes(text KETTN) GIBT ZRUCK ZOI VON DRAUSSN "strlen" OIDA
+
+# long long strtoll(const char *text, char **end, int basis): eine Zahl aus einem Text lesen.
+# Die Adresse für `end` brauchen wir nicht: 0.
+FUNKTIAUN c_zoi(text KETTN, end ZEIGA, basis ZOI32) GIBT ZRUCK ZOI VON DRAUSSN "strtoll" OIDA
+
+SCHREIB(c_bytes("Grüß di"), "Bytes,", LÄNGN("Grüß di"), "Zeichen") OIDA
+SCHREIB(c_zoi("ff", 0, 16), c_zoi("1010", 0, 2), c_zoi("zz", 0, 36)) OIDA
+
+# ------------------------------------------------ aus draussn.c
+
+FUNKTIAUN würfl_neich(seitn ZOI32, somen ZOI32) GIBT ZRUCK ZEIGA VON DRAUSSN "wuerfel_neu" OIDA
+FUNKTIAUN würfl_wurf(würfl ZEIGA) GIBT ZRUCK ZOI32 VON DRAUSSN "wuerfel_wurf" OIDA
+FUNKTIAUN würfl_weg(würfl ZEIGA) VON DRAUSSN "wuerfel_weg" OIDA
+FUNKTIAUN auswertung(würf ZEIGA, wia_vü ZOI32, schnitt ZEIGA) GIBT ZRUCK ZOI32 VON DRAUSSN "auswertung" OIDA
+
+FIX WÜRF = 10 OIDA
+
+# Der Würfel lebt in C; hier gibt es nur seine Adresse (eine ZOI).
+SOG AU würfl = würfl_neich(6, 2026) OIDA
+
+# Speicher für zehn Würfe zu je 4 Bytes (in C: int[10]) und für den Durchschnitt (ein double).
+SOG AU würf = hol_speicha(WÜRF * 4) OIDA
+SOG AU schnitt = hol_speicha(8) OIDA
+
+SOG AU zeiln = "" OIDA
+FIA i VON 0 BIS WÜRF - 1 TUA
+    SOG AU augn = würfl_wurf(würfl) OIDA
+    schreib_zoi32(würf + i * 4, augn) OIDA
+    zeiln = zeiln + KETTN(augn) + " " OIDA
+PASST SCHO
+SCHREIB("Gwürflt:", zeiln) OIDA
+
+SOG AU hechsta = auswertung(würf, WÜRF, schnitt) OIDA
+SCHREIB($"Da hechste Wurf woa {hechsta}, im Schnitt {lies_kommazoi(schnitt):1}.") OIDA
+
+# Was man in C holt, gibt man auch wieder her.
+gib_frei(würf) OIDA
+gib_frei(schnitt) OIDA
+würfl_weg(würfl) OIDA

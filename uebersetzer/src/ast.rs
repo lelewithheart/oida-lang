@@ -652,6 +652,30 @@ pub enum AnweisungArt {
     },
 }
 
+/// Wie ein Wert zu einer C-Funktion reist (`FUNKTIAUN ... VON DRAUSSN` im eigenen Programm).
+/// In OIDA ist er dabei eine `ZOI`, eine `KOMMAZOI`, ein `JONA` oder eine `KETTN`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CTyp {
+    /// `ZOI`: 64 Bit (`long long`, `int64_t`, `size_t`)
+    I64,
+    /// `ZOI32`: 32 Bit (`int`, `int32_t`)
+    I32,
+    /// `KOMMAZOI`: `double`
+    F64,
+    /// `KOMMAZOI32`: `float`
+    F32,
+    /// `JONA`: `bool`
+    Bool,
+    /// `KETTN`: `char*`, Bytes mit einer 0 am Ende. Als Rückgabe wird aus null der leere Text.
+    Text,
+    /// `VIELLEICHT KETTN` als Rückgabe: Aus null wird `NIX`.
+    TextVielleicht,
+    /// `ZEIGA`: irgendeine Adresse (`void*`); in OIDA eine `ZOI`.
+    Zeiger,
+    /// Keine Rückgabe (`void`).
+    Nix,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Parameter {
     pub name: String,
@@ -694,6 +718,10 @@ pub struct Funktion {
     /// zusammen mit der Beschreibung seines Typs, weil die Laufzeit ihn sonst nicht verstünde.
     /// Die Typprüfung trägt das ein; sonst ist die Liste leer.
     pub per_zeiger: Vec<bool>,
+    /// Bei einer Funktion aus einer C-Bibliothek (`VON DRAUSSN` im eigenen Programm): wie jeder
+    /// Parameter und zuletzt die Rückgabe dorthin reisen. Der Treiber setzt eine leere Liste,
+    /// die Typprüfung füllt sie. `None`: keine C-Funktion.
+    pub c_typen: Option<Vec<CTyp>>,
 }
 
 /// Ein Feld in `STRUKTUR ... PASST SCHO`.
@@ -822,6 +850,10 @@ pub struct Programm {
     /// Was mit BRAUCH dazugeholt wird. Der Treiber lädt die Dateien und hängt
     /// ihren Inhalt hier an, bevor die Typprüfung beginnt.
     pub importe: Vec<Import>,
+    /// `BRAUCH VON DRAUSSN "sqlite3" OIDA`: was beim Zusammenbauen dazukommt, wie es dasteht.
+    pub draussen: Vec<(String, Position)>,
+    /// Dasselbe für das ganze Programm, fertig für den Linker (der Treiber füllt das).
+    pub linken: Vec<String>,
     pub konstanten: Vec<Konstante>,
     pub strukturen: Vec<StrukturDef>,
     /// Die Klassen. Ihre Stelle hier ist ihre Nummer in [`Typen::klassen`].

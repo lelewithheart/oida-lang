@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.32)
+## Die Sprache (v0.33)
 
 ### Typen
 
@@ -1509,6 +1509,113 @@ kleines Beispiel zum Ausprobieren und zum Abschauen, wie ein Paket aufgebaut ist
 **Vorsicht:** Ein Paket ist fremder Code, der Teil des eigenen Programms wird und alles darf,
 was das Programm darf. Hol nur Pakete von Leuten, denen du traust, und schau hinein.
 
+### C-Bibliotheken aufrufen: VON DRAUSSN
+
+Was es für C schon gibt (und das ist fast alles: SQLite, SDL, die Funktionen von Windows und
+Linux selbst), lässt sich aus OIDA aufrufen. Man sagt die Funktion an, wie sie in C heißt und
+was sie nimmt, und woher sie kommt:
+
+```
+# Diese Bibliothek kommt beim Zusammenbauen dazu. SQLite heißt bei Windows anders als bei Linux:
+BRAUCH VON DRAUSSN "windows:winsqlite3" OIDA
+BRAUCH VON DRAUSSN "linux:sqlite3" OIDA
+
+# in C: const char *sqlite3_libversion(void);
+FUNKTIAUN sqlite_fassung() GIBT ZRUCK KETTN VON DRAUSSN "sqlite3_libversion" OIDA
+
+SCHREIB(sqlite_fassung()) OIDA           # 3.46.1
+```
+
+Die Funktion hat keinen Rumpf: Hinter `VON DRAUSSN` steht ihr Name in C. In OIDA heißt sie, wie
+man will, und wird aufgerufen wie jede andere (auch mit [Vorgaben und Namen](#vorgaben-und-werte-mit-namen)).
+
+**Die Typen.** Im Kopf so einer Funktion stehen die Typen so, wie C sie haben will:
+
+| Im Kopf | In C | In OIDA ist der Wert |
+|---|---|---|
+| `ZOI` | `long long`, `int64_t`, `size_t` (64 Bit) | eine `ZOI` |
+| `ZOI32` | `int`, `int32_t`, `unsigned` (32 Bit) | eine `ZOI`; was nicht hineinpasst, fällt oben weg |
+| `KOMMAZOI` | `double` | eine `KOMMAZOI` |
+| `KOMMAZOI32` | `float` | eine `KOMMAZOI` |
+| `JONA` | `bool` | ein `JONA` |
+| `KETTN` | `const char *` (Bytes mit einer 0 am Ende) | eine `KETTN` |
+| `ZEIGA` | jede Adresse: `void *`, `sqlite3 *`, `int *` ... | eine `ZOI` (0 ist "keine") |
+| nichts hinter `GIBT ZRUCK` | `void` | |
+
+`ZOI32`, `KOMMAZOI32` und `ZEIGA` gibt es nur im Kopf einer Funktion `VON DRAUSSN`; eine Variable
+davon ist eine `ZOI` oder `KOMMAZOI`.
+
+- Ein Text als Parameter wird für den Aufruf kopiert (mit einer 0 am Ende) und danach wieder
+  freigegeben. Braucht C ihn länger, holt man ihm eigenen Speicher: `c_text(text)` (siehe unten).
+- Ein Text als Rückgabe wird in einen neuen Text von OIDA kopiert; das Original gehört weiter
+  der Bibliothek. Gibt C keine Adresse zurück (null), kommt bei `GIBT ZRUCK KETTN` der leere Text
+  heraus und bei `GIBT ZRUCK VIELLEICHT KETTN` `NIX`.
+- `long` ist unter Windows 32 Bit breit (`ZOI32`) und unter Linux 64 (`ZOI`).
+
+**Woher die Funktion kommt.** `BRAUCH VON DRAUSSN "..." OIDA` steht ganz außen, am besten oben:
+
+| Angabe | Was dazukommt |
+|---|---|
+| `"user32"`, `"sqlite3"`, `"m"` | eine Bibliothek, die der Linker unter diesem Namen sucht |
+| `"hüf.c"` | eine C-Datei neben dem Programm: Sie wird mit übersetzt |
+| `"lib/foo.dll"`, `"foo.so"`, `"foo.a"`, `"foo.lib"`, `"foo.o"` | genau diese Datei, gesucht neben der Datei, in der die Zeile steht |
+| `"windows:winmm"`, `"linux:asound"` | nur auf diesem System; auf dem anderen zählt die Zeile nicht |
+
+Was in der C-Bibliothek des Systems steckt (`strlen`, `getenv`, `pow` ...), braucht keine solche
+Zeile. Unter Windows findet OIDA auch die DLLs von Windows selbst (`"winsqlite3"`), unter Linux
+auch eine Bibliothek, von der nur die Fassung mit Nummer installiert ist (`libsqlite3.so.0`).
+Eine DLL, die nicht zum System gehört, muss beim Laufen neben der `.exe` liegen.
+
+**Speicher für C: `BRAUCH speicha OIDA`.** Viele C-Funktionen wollen eine Adresse, an die sie
+etwas schreiben, oder geben eine zurück, an der etwas steht:
+
+```
+BRAUCH speicha OIDA
+BRAUCH VON DRAUSSN "windows:winsqlite3" OIDA
+BRAUCH VON DRAUSSN "linux:sqlite3" OIDA
+
+# in C: int sqlite3_open(const char *datei, sqlite3 **wohin);  int sqlite3_close(sqlite3 *db);
+FUNKTIAUN sqlite_auf(datei KETTN, wohin ZEIGA) GIBT ZRUCK ZOI32 VON DRAUSSN "sqlite3_open" OIDA
+FUNKTIAUN sqlite_zua(db ZEIGA) GIBT ZRUCK ZOI32 VON DRAUSSN "sqlite3_close" OIDA
+
+SOG AU plotz = hol_speicha(8) OIDA          # 8 Bytes: Platz für eine Adresse
+WENN sqlite_auf("daten.db", plotz) == 0 DAUN
+    SOG AU db = lies_adress(plotz) OIDA     # die Adresse, die C hineingeschrieben hat
+    SCHREIB("offn") OIDA
+    sqlite_zua(db) OIDA
+PASST SCHO
+gib_frei(plotz) OIDA
+```
+
+| Funktion | Was sie tut |
+|---|---|
+| `hol_speicha(bytes)` | so viele Bytes, alle 0; die Adresse davon |
+| `gib_frei(adress)` | gibt Speicher wieder her (auch solchen, den C mit `malloc` geholt hat) |
+| `lies_zoi(adress)`, `schreib_zoi(adress, wert)` | 8 Bytes (`long long`) |
+| `lies_zoi32`, `lies_zoi16`, `lies_byte` und `schreib_...` | 4, 2 und 1 Byte; `lies_zoi32(a, vuazeichn: FOISCH)` liest ohne Vorzeichen |
+| `lies_kommazoi`, `lies_kommazoi32` und `schreib_...` | `double` und `float` |
+| `lies_adress(adress)`, `schreib_adress(adress, wert)` | eine Adresse, die an einer Adresse steht |
+| `lies_text(adress)` | der Text bis zur ersten 0 |
+| `lies_text_bytes(adress, wia_vü)` | genau so viele Bytes als Text |
+| `c_text(text)` | der Text als eigener Speicher für C; wieder hergeben mit `gib_frei` |
+
+Mit einer Adresse rechnet man wie mit jeder `ZOI`: Das dritte `int` in einem Speicher steht bei
+`adress + 2 * 4`.
+
+**Worauf man aufpassen muss.** Hier prüft niemand mehr mit. Stimmt der Kopf nicht mit der
+C-Funktion überein, liest man an einer falschen Adresse oder gibt Speicher zweimal frei, stürzt
+das Programm ab oder rechnet falsch, ohne Meldung von OIDA. Die Sicherheiten der Sprache (`NIX`,
+`FEHLA`, geprüfte Stellen in Listen) gelten bis zur Grenze zu C und nicht dahinter. Am besten
+packt man die C-Funktionen in eine eigene Datei und gibt nach außen nur gewöhnliche
+OIDA-Funktionen weiter (die angesagten C-Funktionen mit [`GHEIM`](#ordnung-halten-gheim-und-namensräume)).
+
+Noch nicht: Funktionen, die C zurückruft (Callbacks), Strukturen als Wert (nur über ihre
+Adresse), Funktionen mit beliebig vielen Werten wie `printf`, und Zahlen mit 8 oder 16 Bit als
+Parameter.
+
+Ein Beispiel mit einer eigenen C-Datei: [`beispiele/draussn.oida`](beispiele/draussn.oida) und
+[`beispiele/draussn.c`](beispiele/draussn.c).
+
 ### Tests: prüfen, ob das Programm tut, was es soll
 
 Ein Test ist ein Block mit einem Namen, in dem steht, was herauskommen muss:
@@ -1643,8 +1750,9 @@ Dazu kommen vier Teile, die mit Windows reden; sie haben unten eigene Abschnitte
 Und **`BRAUCH json OIDA`** für [JSON](#json), dessen Aufbau man nicht vorher kennt,
 **`BRAUCH netz OIDA`** für das [Netzwerk](#netzwerk), **`BRAUCH nebnbei OIDA`** für
 [Threads und Kanäle](#nebenbei-mehrere-dinge-gleichzeitig), **`BRAUCH zeit OIDA`** für
-[Datum und Uhrzeit](#datum-und-uhrzeit) und **`BRAUCH musta OIDA`** für
-[Muster in Texten](#muster-in-texten-reguläre-ausdrücke).
+[Datum und Uhrzeit](#datum-und-uhrzeit), **`BRAUCH musta OIDA`** für
+[Muster in Texten](#muster-in-texten-reguläre-ausdrücke) und **`BRAUCH speicha OIDA`** für
+Speicher, den [C-Bibliotheken](#c-bibliotheken-aufrufen-von-draussn) brauchen.
 
 Weil alles im ganzen Programm gilt, kann eine eigene Funktion nicht so heißen wie eine aus einem
 Teil der Bibliothek, den man dazuholt. Eine Variable schon (`SOG AU summe = 0 OIDA` geht).
@@ -2989,8 +3097,8 @@ Maschinencode, Linken). Mit `--ir` kann man sich das IR anschauen.
 
 Fenster, Ton und Dateien stehen in der Bibliothek als Funktionen `VON DRAUSSN`:
 `FUNKTIAUN foab(rot ZOI, grün ZOI, blau ZOI) VON DRAUSSN "oida_g_farbe" OIDA` sagt, dass diese
-Funktion in der Laufzeit steckt. Das geht nur in der mitgelieferten Bibliothek, nicht im eigenen
-Programm. Die Teile von Windows dafür (Direct2D, DirectWrite, Ton) lädt ein Programm erst, wenn
+Funktion in der Laufzeit steckt. (Im eigenen Programm heißt dieselbe Schreibweise: eine Funktion
+aus einer [C-Bibliothek](#c-bibliotheken-aufrufen-von-draussn).) Die Teile von Windows dafür (Direct2D, DirectWrite, Ton) lädt ein Programm erst, wenn
 es sie braucht; eines ohne Fenster merkt nichts davon.
 
 
@@ -3021,6 +3129,10 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   (`bis ZOI = LÄNGN(liste)` geht nicht). Felder einer Klasse, die schon einen eigenen Wert haben,
   lassen sich beim Bauen nicht mit Namen setzen. Eine Funktion als Wert kennt weder Vorgaben
   noch Namen.
+- C-Bibliotheken: keine Funktionen, die C zurückruft (Callbacks), keine Strukturen als Wert,
+  kein `printf` mit beliebig vielen Werten, keine Parameter mit 8 oder 16 Bit. Eine Adresse ist
+  eine gewöhnliche `ZOI`: Der Compiler merkt nicht, wenn man eine Zahl gibt, wo eine Adresse
+  hingehört. Ein Paket, das C-Code mitbringt, wird beim Übersetzen mitgebaut wie eigener.
 - Im Netz: kein Server für `https`, kein UDP, keine WebSockets, kein gzip; unter Linux kein Proxy.
 - Tests: `ERWOAT` geht nur direkt im `TESTFOI`, nicht in einer Funktion, die er aufruft. Es
   gibt nichts, das vor oder nach jedem Test läuft, und keine Zeitgrenze: Ein Test, der nie
@@ -3120,7 +3232,7 @@ größeres Programm neben RogueWave.
 | 26 | Der [Leistungsvergleich](#wie-schnell-ist-das) neu gemessen: mit v0.25 und nach Schritt 25 noch einmal mit v0.30 (davor war er von v0.4). Offen: Programme mit Threads | zum Teil |
 | 27 | Aufzählungen, deren [Werte Daten tragen](#werte-mit-daten) (`KREIS(radius KOMMAZOI)`), und `JE NOCHDEM`, das sie herausholt (`BEI Form.KREIS(r) DAUN`) | fertig |
 | 28 | [Parameter mit Vorgabe](#vorgaben-und-werte-mit-namen) (`foab KETTN = "rot"`) und Werte mit Namen beim Aufruf und beim Bauen (`zeichn(1, 2, dick: 3)`) | fertig |
-| 29 | C-Bibliotheken aus eigenen Programmen aufrufen (bisher kann das nur die mitgelieferte Bibliothek, mit `VON DRAUSSN`) | offen |
+| 29 | [C-Bibliotheken aufrufen](#c-bibliotheken-aufrufen-von-draussn): `FUNKTIAUN ... VON DRAUSSN "name"` im eigenen Programm, `BRAUCH VON DRAUSSN "sqlite3"` oder eine `.c`-Datei, Speicher für C mit `BRAUCH speicha` | fertig |
 | 30 | Tupel: mehrere Werte auf einmal zurückgeben und zerlegen | offen |
 | 31 | Klassen: eigener Code beim Anlegen eines Objekts; Felder und Methoden, die zur Klasse gehören statt zu einem Objekt | offen |
 | 32 | Funktionen ohne Namen, die Variablen von außen ändern können (bisher bekommen sie eine Kopie) | offen |

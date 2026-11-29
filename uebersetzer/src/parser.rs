@@ -399,6 +399,7 @@ impl Parser<'_> {
             aussen: None,
             gheim: false,
             per_zeiger: Vec::new(),
+            c_typen: None,
         };
         if self.aktuell().art == TokenArt::Pfeil {
             let pfeil = self.weiter().pos;
@@ -501,6 +502,17 @@ impl Parser<'_> {
                 TokenArt::Schluessel(Schluessel::Import) => {
                     // BRAUCH listen OIDA (mitgeliefert) oder BRAUCH "datei.oida" OIDA
                     let pos = self.weiter().pos;
+                    // BRAUCH VON DRAUSSN "sqlite3" OIDA: eine C-Bibliothek (oder eine .c-Datei), die dazugebaut wird.
+                    if self.nimm(Schluessel::Extern) {
+                        let token = self.aktuell().clone();
+                        let TokenArt::Text(ziel) = token.art else {
+                            return Err(self.unerwartet("da Nom von ana C-Bibliothek oda a Datei, in Anführungszeichn"));
+                        };
+                        self.weiter();
+                        self.erwarte_oida()?;
+                        programm.draussen.push((ziel, pos));
+                        continue;
+                    }
                     let token = self.aktuell().clone();
                     let (ziel, bibliothek) = match token.art {
                         TokenArt::Text(pfad) => (pfad, false),
@@ -822,6 +834,7 @@ impl Parser<'_> {
                 aussen: None,
                 gheim: false,
                 per_zeiger: Vec::new(),
+                c_typen: None,
             });
         }
         self.erwarte_end(pos, Schluessel::Interface)?;
@@ -876,6 +889,7 @@ impl Parser<'_> {
             aussen,
             gheim: false,
             per_zeiger: Vec::new(),
+            c_typen: None,
         })
     }
 

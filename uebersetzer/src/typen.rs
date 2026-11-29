@@ -332,13 +332,17 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
             aussen: None,
             gheim: false,
             per_zeiger: Vec::new(),
+            c_typen: None,
         });
     }
 
     // Alle Funktionen kennenlernen, damit die Reihenfolge egal ist.
     for f in &mut programm.funktionen {
+        if f.c_typen.is_some() {
+            p.c_kopf(f);
+        }
         let vorlage = !f.typ_parameter.is_empty();
-        if !vorlage {
+        if !vorlage && f.c_typen.is_none() {
             for parameter in &mut f.parameter {
                 parameter.typ = p.typ_aus(&parameter.angabe);
             }
@@ -2694,6 +2698,10 @@ impl Pruefer<'_> {
 
     fn funktion(&mut self, f: &mut Funktion) {
         self.vorgaben_pruefen(f);
+        if f.c_typen.is_some() {
+            // Eine Funktion aus einer C-Bibliothek: Ihr Kopf ist schon geprüft (`c_kopf`).
+            return;
+        }
         if f.aussen.is_some() {
             // Kein Rumpf zu prüfen. Nur die Typen müssen welche sein, die die Laufzeit versteht.
             let einfach = |t: Typ| matches!(t, Typ::Zoi | Typ::Kommazoi | Typ::Jona | Typ::Kettn);
@@ -4605,6 +4613,80 @@ impl Pruefer<'_> {
             }
         }
         rueckgabe
+    }
+}
+
+impl Pruefer<'_> {
+    /// Der Kopf einer Funktion aus einer C-Bibliothek: Welche Typen dastehen dürfen und wie die
+    /// Werte dorthin reisen. Trägt die Typen der Parameter, die Rückgabe und `c_typen` ein.
+    fn c_kopf(&mut self, f: &mut Funktion) {
+        let zoi32 = format!("{}32", self.wort(Schluessel::Int));
+        let kommazoi32 = format!("{}32", self.wort(Schluessel::Float));
+        let mut gut = true;
+        let mut c_typen = Vec::new();
+        let mut einer = |angabe: &TypAngabe, rueckgabe: bool| -> Option<(Typ, CTyp)> {
+            match angabe {
+                TypAngabe::Einfach(Typ::Zoi) => Some((Typ::Zoi, CTyp::I64)),
+                TypAngabe::Einfach(Typ::Kommazoi) => Some((Typ::Kommazoi, CTyp::F64)),
+                TypAngabe::Einfach(Typ::Jona) => Some((Typ::Jona, CTyp::Bool)),
+                TypAngabe::Einfach(Typ::Kettn) => Some((Typ::Kettn, CTyp::Text)),
+                TypAngabe::Name { name, .. } if *name == zoi32 => Some((Typ::Zoi, CTyp::I32)),
+                TypAngabe::Name { name, .. } if *name == kommazoi32 => Some((Typ::Kommazoi, CTyp::F32)),
+                TypAngabe::Name { name, .. } if name == "ZEIGA" => Some((Typ::Zoi, CTyp::Zeiger)),
+                TypAngabe::Vielleicht { innen, .. } if rueckgabe && **innen == TypAngabe::Einfach(Typ::Kettn) => None,
+                _ => {
+                    gut = false;
+                    Some((Typ::Fehler, CTyp::I64))
+                }
+            }
+        };
+        for parameter in &mut f.parameter {
+            let (typ, c) = einer(&parameter.angabe, false).unwrap_or((Typ::Fehler, CTyp::I64));
+            parameter.typ = typ;
+            c_typen.push(c);
+        }
+        let rueckgabe = match &f.rueckgabe_angabe {
+            None => Some((Typ::Nix, CTyp::Nix)),
+            Some(angabe) => einer(angabe, true),
+        };
+        match rueckgabe {
+            Some((typ, c)) => {
+                f.rueckgabe = typ;
+                c_typen.push(c);
+            }
+            // VIELLEICHT KETTN: Den Typ gibt es schon, er muss nur nachgeschlagen werden.
+            None => {
+                f.rueckgabe = f.rueckgabe_angabe.as_ref().map_or(Typ::Nix, |angabe| self.typ_aus(angabe));
+                c_typen.push(CTyp::TextVielleicht);
+            }
+        }
+        f.c_typen = Some(c_typen);
+        let extern_wort = self.wort(Schluessel::Extern).to_string();
+        if !gut {
+            let meldung = format!(
+                "Zu ana C-Funktion ({extern_wort}) gehn nur {zoi}, {zoi32}, {komma}, {kommazoi32}, {jona}, {kettn} und ZEIGA (a Adress, in OIDA a {zoi}); zruck a no {vielleicht} {kettn}.",
+                zoi = self.wort(Schluessel::Int),
+                komma = self.wort(Schluessel::Float),
+                jona = self.wort(Schluessel::Boolean),
+                kettn = self.wort(Schluessel::Text),
+                vielleicht = self.wort(Schluessel::Maybe),
+            );
+            self.melde(f.pos, meldung);
+        }
+        if !f.typ_parameter.is_empty() {
+            let meldung = format!("A C-Funktion ({extern_wort}) kaun ka Vurlog sei: In C steht da Typ fest.");
+            self.melde(f.pos, meldung);
+            f.typ_parameter.clear();
+        }
+        let symbol = f.aussen.as_deref().unwrap_or_default();
+        let name_gut = symbol.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && symbol.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !name_gut {
+            self.melde(f.pos, format!("\"{symbol}\" kaun ka Nom von ana C-Funktion sei: Do gehn nur Buchstobn, Ziffern und _."));
+            f.aussen = Some("oida_kaputt".to_string());
+        } else if symbol.starts_with("oida_") {
+            self.melde(f.pos, format!("\"{symbol}\": Nomen, de mit oida_ aufaungan, ghörn da Laufzeit von OIDA."));
+        }
     }
 }
 

@@ -1,0 +1,77 @@
+# Funktionen aus C aufrufen: aus einer eigenen .c-Datei und aus der C-Bibliothek des Systems.
+BRAUCH speicha OIDA
+BRAUCH VON DRAUSSN "draussen_c.c" OIDA
+# Nur auf dem einen System; auf dem anderen zählt die Zeile nicht.
+BRAUCH VON DRAUSSN "windows:kernel32" OIDA
+BRAUCH VON DRAUSSN "linux:m" OIDA
+
+FUNKTIAUN plus(a ZOI, b ZOI = 1) GIBT ZRUCK ZOI VON DRAUSSN "c_plus" OIDA
+FUNKTIAUN plus32(a ZOI32, b ZOI32) GIBT ZRUCK ZOI32 VON DRAUSSN "c_plus32" OIDA
+FUNKTIAUN hoibe(x KOMMAZOI) GIBT ZRUCK KOMMAZOI VON DRAUSSN "c_hoibe" OIDA
+FUNKTIAUN hoibe32(x KOMMAZOI32) GIBT ZRUCK KOMMAZOI32 VON DRAUSSN "c_hoibe32" OIDA
+FUNKTIAUN grod(x ZOI) GIBT ZRUCK JONA VON DRAUSSN "c_grod" OIDA
+FUNKTIAUN ois_zoi(b JONA) GIBT ZRUCK ZOI VON DRAUSSN "c_ois_zoi" OIDA
+FUNKTIAUN laung(text KETTN) GIBT ZRUCK ZOI VON DRAUSSN "c_laung" OIDA
+FUNKTIAUN gruass(nam KETTN) GIBT ZRUCK KETTN VON DRAUSSN "c_gruass" OIDA
+FUNKTIAUN gibts(gebn ZOI32) GIBT ZRUCK VIELLEICHT KETTN VON DRAUSSN "c_vielleicht" OIDA
+FUNKTIAUN gibts_laa(gebn ZOI32) GIBT ZRUCK KETTN VON DRAUSSN "c_vielleicht" OIDA
+FUNKTIAUN zöhla_neich(weitn ZOI32) GIBT ZRUCK ZEIGA VON DRAUSSN "c_zaehler_neu" OIDA
+FUNKTIAUN zöhla_weida(zöhla ZEIGA) GIBT ZRUCK ZOI VON DRAUSSN "c_zaehler_weiter" OIDA
+FUNKTIAUN zöhla_weg(zöhla ZEIGA) VON DRAUSSN "c_zaehler_weg" OIDA
+FUNKTIAUN teil(a ZOI32, b ZOI32, rest ZEIGA) GIBT ZRUCK ZOI32 VON DRAUSSN "c_teile" OIDA
+FUNKTIAUN füll(wohin ZEIGA, wia_vü ZOI32) VON DRAUSSN "c_fuell" OIDA
+FUNKTIAUN c_summe(werte ZEIGA, wia_vü ZOI32) GIBT ZRUCK KOMMAZOI VON DRAUSSN "c_summe" OIDA
+FUNKTIAUN leg_au(wohin ZEIGA, weitn ZOI32) GIBT ZRUCK ZOI32 VON DRAUSSN "c_mach" OIDA
+
+# Direkt aus der C-Bibliothek, die jedes Programm ohnehin dabei hat.
+FUNKTIAUN strlen(text KETTN) GIBT ZRUCK ZOI VON DRAUSSN "strlen" OIDA
+FUNKTIAUN c_betrog(x ZOI32) GIBT ZRUCK ZOI32 VON DRAUSSN "abs" OIDA
+FUNKTIAUN c_hoch(a KOMMAZOI, b KOMMAZOI) GIBT ZRUCK KOMMAZOI VON DRAUSSN "pow" OIDA
+FUNKTIAUN c_winkl(y KOMMAZOI, x KOMMAZOI) GIBT ZRUCK KOMMAZOI VON DRAUSSN "atan2" OIDA
+FUNKTIAUN umgebung(nam KETTN) GIBT ZRUCK VIELLEICHT KETTN VON DRAUSSN "getenv" OIDA
+FUNKTIAUN ois_zoi_lesn(text KETTN) GIBT ZRUCK ZOI VON DRAUSSN "atoll" OIDA
+
+# Zahlen in beiden Breiten.
+SCHREIB(plus(40, 2), plus(41), plus(b: 5, a: -6)) OIDA
+SCHREIB(plus32(2147483647, 1), plus32(-5, 3)) OIDA
+SCHREIB(hoibe(5), hoibe32(0.5), hoibe32(3)) OIDA
+SCHREIB(grod(4), grod(7), ois_zoi(WOAHR), ois_zoi(FOISCH)) OIDA
+
+# Texte hin und zurück; ein Text, den es nicht gibt, ist NIX oder leer.
+SOG AU nam = "Mitzi" OIDA
+SCHREIB(laung("Grüß di"), LÄNGN("Grüß di"), laung(nam + nam)) OIDA
+SCHREIB(gruass(nam), gruass("Jörg")) OIDA
+SCHREIB(gibts(1) ODA HOID "nix", gibts(0) ODA HOID "nix", "[" + gibts_laa(0) + "]") OIDA
+
+# Ein Ding aus C: OIDA hat nur die Adresse.
+SOG AU zöhla = zöhla_neich(5) OIDA
+zöhla_weida(zöhla) OIDA
+SCHREIB(zöhla_weida(zöhla), zöhla != 0) OIDA
+zöhla_weg(zöhla) OIDA
+
+# Speicher, in den C etwas schreibt.
+SOG AU plotz = hol_speicha(64) OIDA
+SCHREIB(teil(17, 5, plotz), lies_zoi32(plotz)) OIDA
+füll(plotz, 5) OIDA
+SCHREIB(lies_text(plotz), lies_byte(plotz), lies_text_bytes(plotz + 1, 3)) OIDA
+schreib_kommazoi(plotz, 1.5) OIDA
+schreib_kommazoi(plotz + 8, 2.25) OIDA
+schreib_kommazoi(plotz + 16, -0.75) OIDA
+SCHREIB(c_summe(plotz, 3), lies_kommazoi(plotz + 8)) OIDA
+SCHREIB(leg_au(plotz, 7), zöhla_weida(lies_adress(plotz)), zöhla_weida(lies_adress(plotz))) OIDA
+zöhla_weg(lies_adress(plotz)) OIDA
+schreib_zoi32(plotz, -1) OIDA
+schreib_zoi16(plotz + 4, 513) OIDA
+SCHREIB(lies_zoi32(plotz), lies_zoi32(plotz, vuazeichn: FOISCH), lies_zoi16(plotz + 4), lies_byte(plotz + 4), lies_byte(plotz + 5)) OIDA
+gib_frei(plotz) OIDA
+
+# Ein Text als eigener Speicher für C.
+SOG AU c = c_text("Servas") OIDA
+schreib_byte(c, 72) OIDA
+SCHREIB(lies_text(c), strlen("ollas guat")) OIDA
+gib_frei(c) OIDA
+
+# Die C-Bibliothek des Systems.
+SCHREIB(c_betrog(-7), c_hoch(2, 10), ois_zoi_lesn("1234567890123")) OIDA
+SCHREIB(c_winkl(0, 1), WINKL(0, 1)) OIDA
+SCHREIB(umgebung("OIDA_DE_GIBTS_SICHA_NED") ODA HOID "ned gsetzt") OIDA
