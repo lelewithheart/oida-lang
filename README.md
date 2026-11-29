@@ -243,6 +243,8 @@ target/release/oida beispiele/fizzbuzz.oida -o fizzbuzz
 | `--renn`                | das Programm nach dem Übersetzen gleich starten              |
 | `--ir`                  | das LLVM-IR als `.ll`-Datei daneben speichern (zum Anschauen)|
 | `--ohne-optimierung`    | schneller übersetzen, dafür ein langsameres Programm         |
+| `--zeit`                | anzeigen, [wie lang das Übersetzen gedauert hat](#wie-lang-dauert-das-übersetzen) |
+| `--frisch`              | alles neu übersetzen, nichts aus dem Zwischenspeicher nehmen |
 | `--debug`               | für den [Debugger](#fehler-suchen-mit-dem-debugger) übersetzen |
 | `--woerterbuch <datei>` | dieses Wörterbuch verwenden                                  |
 | `--woerter`             | die Wörter der Sprache anzeigen                              |
@@ -411,7 +413,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.54)
+## Die Sprache (v0.55)
 
 ### Typen
 
@@ -3988,6 +3990,45 @@ gegen ohne Prüfung, bester von sieben Läufen, mit OIDA 0.19):
 
 Darum ist die Prüfung nicht die Vorgabe. Die Grafik oben ist ohne sie gemessen.
 
+### Wie lang dauert das Übersetzen?
+
+Ein kleines Programm ist in einer halben Sekunde fertig. Bei einem großen vergeht fast die ganze
+Zeit beim Optimieren in LLVM; dafür nimmt OIDA alle Kerne des Rechners und merkt sich, was schon
+übersetzt ist. Gemessen an [RogueWave](#ein-ganzes-spiel-roguewave) (elf Dateien, 54 000 Zeilen
+LLVM-IR) unter Windows auf einem Rechner mit 12 Kernen, mit OIDA 0.55:
+
+| | vorher (0.54) | jetzt |
+|---|---|---|
+| zum ersten Mal übersetzen | 3,7 s | 1,3 s |
+| noch einmal, ohne Änderung | 3,7 s | 0,2 s |
+| nach einer geänderten Zahl | 3,7 s | 0,8 s |
+| nach einer neuen Zeile oben in einer Datei | 3,7 s | 0,8 s |
+| nach einer neuen Funktion | 3,7 s | 1,3 s |
+
+Das Programm, das herauskommt, ist dasselbe: Im Test gibt RogueWave dasselbe aus, zeichnet Bild
+für Bild dasselbe und braucht pro Bild gleich lang wie in einem Stück übersetzt.
+
+- **In Teilen.** Ein großes Programm (ab rund 10 000 Zeilen IR) zerlegt der Compiler in Teile, und
+  für jeden läuft ein eigener `clang`, alle zugleich. Kleine Funktionen bekommt jeder Teil, der
+  sie aufruft, als Kopie: So kann LLVM sie weiter an Ort und Stelle einsetzen.
+- **Zwischenspeicher.** Jeder übersetzte Teil und jedes fertige Programm wird aufgehoben, unter
+  einem Namen, der aus allem errechnet ist, wovon das Ergebnis abhängt (dem Programm, den
+  Schaltern, dem `clang`, der Laufzeit). Ein Programm, an dem sich nichts geändert hat, ist so
+  sofort wieder da, auch ein kleines; hat sich etwas geändert, werden nur die Teile neu übersetzt,
+  in denen es steht. Der Zwischenspeicher liegt im Temp-Ordner (unter Linux in `~/.cache/oida`)
+  und räumt sich selbst auf, wenn er über 256 MB wächst. `--frisch` übersetzt alles neu.
+- `--zeit` zeigt, wohin die Zeit gegangen ist:
+
+  ```
+  Zeit: lesn, prüfn und IR schreibn: 149 ms, clang: 907 ms (12 Teile auf amoi, 0 davo aus'm Zwischnspeicha), linkn: 274 ms, zamm: 1337 ms
+  ```
+
+Was noch nicht so gut ist, wie es sein könnte: Der Compiler nummeriert Zwischenwerte durch das
+ganze Programm. Kommt irgendwo eine Funktion oder eine Variable dazu, verschieben sich die
+Nummern in allem, was danach kommt, und diese Teile werden neu übersetzt, obwohl sich an ihnen
+nichts geändert hat. Mit `--ohne-optimierung` und `--debug` wird nicht geteilt (dort ist `clang`
+ohnehin gleich fertig), und ein Programm mit eigenen C-Dateien wird jedes Mal neu gelinkt.
+
 
 ## Aufbau
 
@@ -4004,7 +4045,8 @@ uebersetzer/           der Compiler (Rust), ergibt oida.exe (unter Linux: oida)
   src/typen.rs           Typprüfung mit Typerkennung
   src/irgen.rs           Syntaxbaum -> LLVM-IR als Text
   src/debug.rs           was der Debugger braucht (oida --debug): Zeilen, Namen, Aufbau der Werte
-  src/treiber.rs         ruft clang auf, linkt die Laufzeit dazu
+  src/treiber.rs         ruft clang auf, linkt die Laufzeit dazu, hebt Übersetztes auf
+  src/teilen.rs          zerlegt ein großes Programm in Teile für mehrere Kerne
   src/fehler.rs          Fehlermeldungen mit Zeile und Spalte
   src/editor.rs          Schnittstelle für Editoren (oida --editor)
   src/testlauf.rs        der Befehl oida test
@@ -4236,7 +4278,7 @@ größeres Programm neben RogueWave.
 | 47 | Ein [HTTP-Server](#ein-http-server-brauch-wirt) als Bibliothek (`BRAUCH wirt`): Wege mit benannten Stücken, Formulare, JSON, Dateien aus einem Ordner; in OIDA geschrieben, mit Threads zum Lesen und Schicken | fertig |
 | 48 | [HTTPS-Server und WebSockets](#ein-http-server-brauch-wirt): `w.sockn` für Sockn, `w.sicha` für HTTPS und `wss` (unter Windows SChannel, unter Linux OpenSSL); der Gast traut mit `netz_trau` einem eigenen Zertifikat | fertig |
 | 49 | [Datenbank](#eine-datenbank-sqlite): Zeilen Stück für Stück (`db.fia_jede`), rohe Bytes (`BLOB` als `LISTN VON ZOI`), eine Zeile direkt in eine `STRUKTUR` (`frog_ois VON Typ`, `zeiln_ois VON Typ`) | fertig |
-| 50 | Schnelleres Übersetzen großer Programme | offen |
+| 50 | [Schnelleres Übersetzen](#wie-lang-dauert-das-übersetzen): große Programme in Teilen auf allen Kernen (RogueWave 3,7 s -> 1,3 s), ein Zwischenspeicher für Teile und fertige Programme (ohne Änderung 0,2 s), `--zeit` und `--frisch` | fertig |
 | 51 | Editor-Hilfe außerhalb von VS Code (Language Server) | offen |
 | 52 | Pakete mit Versionsnummern und einem Verzeichnis zum Suchen | offen |
 | 53 | Den Compiler mit zufälligen Programmen beschießen | offen |

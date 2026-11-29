@@ -21,6 +21,7 @@ pub mod lexer;
 pub mod pakete;
 pub mod parser;
 pub mod sha256;
+pub mod teilen;
 pub mod testlauf;
 pub mod treiber;
 pub mod typen;

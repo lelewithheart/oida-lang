@@ -23,7 +23,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 fn oida() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_oida"))
+    let mut oida = Command::new(env!("CARGO_BIN_EXE_oida"));
+    // Die Tests sollen wirklich übersetzen: nichts aus dem Zwischenspeicher. (Wie der arbeitet,
+    // prüft ein eigener Test.)
+    oida.env("OIDA_ZWISCHENSPEICHER", "aus");
+    oida
 }
 
 /// Der Projektordner (dort liegen `beispiele/` und `woerterbuch.txt`).
@@ -145,6 +149,93 @@ fn beispiele_fuers_netz_lassen_sich_uebersetzen() {
 #[test]
 fn testprogramme_geben_das_richtige_aus() {
     pruefe_programme(&tests().join("programme"), "programme");
+}
+
+/// Große Programme zerlegt der Compiler in Teile, die clang gleichzeitig übersetzt. Hier werden
+/// alle Programme so gebaut, auch die kleinen (`OIDA_TEILE`): Sie müssen dasselbe ausgeben wie
+/// in einem Stück, und es darf nichts übrig bleiben.
+#[test]
+fn in_teilen_uebersetzt_laeuft_alles_gleich() {
+    let arbeit = arbeitsordner("in-teilen");
+    let mut quellen = oida_dateien(&wurzel().join("beispiele"));
+    quellen.extend(oida_dateien(&tests().join("programme")));
+    for quelle in quellen {
+        let exe = arbeit.join(format!("{}.exe", name(&quelle)));
+        let ergebnis = oida().env("OIDA_TEILE", "4").arg(&quelle).arg("-o").arg(&exe).arg("--zeit").output().unwrap();
+        assert!(ergebnis.status.success(), "{} lässt sich in Teilen nicht übersetzen:\n{}", quelle.display(), text(&ergebnis.stderr));
+        let lauf = befehl(&exe, Some(&quelle)).env("OIDA_TEXTE_PRUEFEN", "1").output().unwrap();
+        assert!(lauf.status.success(), "{}:\n{}", quelle.display(), text(&lauf.stderr));
+        assert_eq!(text(&lauf.stdout), lies(&quelle.with_extension("erwartet")), "{}", quelle.display());
+        assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n", "{}", quelle.display());
+    }
+    // Und es waren wirklich Teile: Das Programm mit dem Wirt ist groß genug für mehrere.
+    let ergebnis = oida()
+        .env("OIDA_TEILE", "4")
+        .arg(tests().join("programme").join("wirt.oida"))
+        .arg("-o")
+        .arg(arbeit.join("wirt2.exe"))
+        .arg("--zeit")
+        .output()
+        .unwrap();
+    let zeit = text(&ergebnis.stderr);
+    let teile: usize = zeit.split(" Teile auf amoi").next().and_then(|vorn| vorn.rsplit('(').next()).and_then(|zahl| zahl.parse().ok()).unwrap_or(0);
+    assert!((3..=8).contains(&teile), "{zeit}");
+}
+
+/// Der Zwischenspeicher: Was schon einmal übersetzt wurde, wird nicht noch einmal übersetzt,
+/// und was sich geändert hat, schon.
+#[test]
+fn zwischenspeicher_merkt_sich_was_schon_uebersetzt_ist() {
+    let arbeit = arbeitsordner("zwischenspeicher");
+    let quelle = arbeit.join("probe.oida");
+    let exe = arbeit.join("probe.exe");
+    // Ein Programm, das groß genug ist, um in Teilen übersetzt zu werden.
+    let wirt = lies(&tests().join("programme").join("wirt.oida"));
+    fs::write(&quelle, &wirt).unwrap();
+    // Der Zwischenspeicher dieses Tests liegt in seinem eigenen Ordner.
+    let baue = |schalter: &[&str]| {
+        let mut befehl = Command::new(env!("CARGO_BIN_EXE_oida"));
+        for name in ["TEMP", "TMP", "TMPDIR", "XDG_CACHE_HOME"] {
+            befehl.env(name, &arbeit);
+        }
+        let ergebnis = befehl.env("OIDA_TEILE", "4").arg(&quelle).arg("-o").arg(&exe).arg("--zeit").args(schalter).output().unwrap();
+        assert!(ergebnis.status.success(), "{}", text(&ergebnis.stderr));
+        text(&ergebnis.stderr)
+    };
+    let aus_dem_speicher = |zeit: &str| -> usize {
+        zeit.split(" davo aus'm Zwischnspeicha").next().and_then(|vorn| vorn.rsplit(' ').next()).and_then(|zahl| zahl.parse().ok()).unwrap_or(usize::MAX)
+    };
+    let laeuft = || {
+        let lauf = befehl(&exe, None).env("OIDA_TEXTE_PRUEFEN", "1").output().unwrap();
+        assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+        text(&lauf.stdout)
+    };
+
+    // Das erste Mal: alles neu.
+    let erstes = baue(&[]);
+    assert_eq!(aus_dem_speicher(&erstes), 0, "{erstes}");
+    let ausgabe = laeuft();
+    assert_eq!(ausgabe, lies(&tests().join("programme").join("wirt.erwartet")));
+    // Noch einmal dasselbe: Das fertige Programm liegt schon da.
+    let zweites = baue(&[]);
+    assert!(zweites.contains("des fertige Programm aus'm Zwischnspeicha"), "{zweites}");
+    assert_eq!(laeuft(), ausgabe);
+    // Mit --frisch wird trotzdem alles neu übersetzt.
+    let frisch = baue(&["--frisch"]);
+    assert_eq!(aus_dem_speicher(&frisch), 0, "{frisch}");
+    // Ein Text im Programm ändert sich: Neu übersetzt wird nur, was ihn enthält, und das
+    // Programm sagt jetzt den neuen.
+    assert!(wirt.contains("\"Servas!\""));
+    fs::write(&quelle, wirt.replace("\"Servas!\"", "\"Griaß eich!\"")).unwrap();
+    let drittes = baue(&[]);
+    assert!(!drittes.contains("des fertige Programm"), "{drittes}");
+    let gefunden = aus_dem_speicher(&drittes);
+    assert!(gefunden >= 1 && gefunden != usize::MAX, "{drittes}");
+    assert_eq!(laeuft(), ausgabe.replace("Servas!", "Griaß eich!"));
+    // Im Ordner liegen die Stücke und die fertigen Programme.
+    let ordner = arbeit.join("oida").join("zwischenspeicher");
+    let dateien: Vec<String> = fs::read_dir(&ordner).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert!(dateien.iter().any(|n| n.ends_with(".o")) && dateien.iter().filter(|n| n.ends_with(".prog")).count() == 2, "{dateien:?}");
 }
 
 /// Im Prüfmodus der Laufzeit (`OIDA_TEXTE_PRUEFEN`) wird am Ende gemeldet,

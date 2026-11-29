@@ -4,14 +4,16 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::ast::{Import, Programm};
 use crate::fehler::{Fehler, Position};
 use crate::woerterbuch::Woerterbuch;
 use crate::lexer::{Token, TokenArt};
-use crate::{irgen, lexer, parser, typen};
+use crate::{irgen, lexer, parser, teilen, typen};
 
 /// Die Laufzeitbibliothek, beim Bauen des Compilers fertig übersetzt
 /// (siehe `build.rs`). Sie wird in jedes OIDA-Programm gelinkt.
@@ -845,36 +847,152 @@ fn baue(ir: &str, ausgabe: &Path, optimieren: bool, debug: bool) -> Result<(), S
     }
     let clang = finde_clang()?;
     let laufzeit = laufzeit_datei()?;
-    let ir_datei = arbeits_ablage().join(format!("oida-{}.ll", eindeutig()));
-    fs::write(&ir_datei, ir).map_err(|e| format!("I kaun {} ned schreibn: {e}", ir_datei.display()))?;
+    let uhr = Instant::now();
+    let mut zeit = Bauzeit { teile: 1, ..Bauzeit::default() };
 
     // Was das Programm VON DRAUSSN dazubaut: Dateien (auch .c) und Bibliotheken für den Linker.
     let dazu: Vec<&str> = ir.lines().map_while(|zeile| zeile.strip_prefix(LINK_ZEILE)).collect();
     let mit_c = !dazu.is_empty();
+    // Nur Bibliotheken (mit Namen angegeben), keine eigenen Dateien?
+    let nur_bibliotheken = dazu.iter().all(|angabe| angabe.is_empty() || angabe.starts_with("-l"));
     let dazu: Vec<String> = dazu.iter().filter(|angabe| !angabe.is_empty()).map(|angabe| system_dll(&clang, angabe)).collect();
     let (dateien, bibliotheken): (Vec<&str>, Vec<&str>) = dazu.iter().map(String::as_str).partition(|angabe| !angabe.starts_with("-l"));
-    let ergebnis = Command::new(&clang)
-        .arg(format!("--target={}", irgen::ZIEL))
-        .arg(if optimieren { "-O2" } else { "-O0" })
-        .arg(&ir_datei)
-        .args(&dateien)
-        .arg(&laufzeit)
-        .arg("-o")
-        .arg(ausgabe)
-        // Unter Windows alles in die .exe hinein, damit sie ohne zusätzliche DLLs läuft.
-        // Unter Linux bleibt die C-Bibliothek des Systems draußen, wie bei jedem anderen Programm.
-        .args(if cfg!(windows) { &["-static"][..] } else { &[][..] })
-        // Was vom Programm nicht gebraucht wird, fliegt raus (für den Debugger bleiben die Namen drin).
-        .args(if debug { &["-g", "-Wl,--gc-sections"][..] } else { &["-Wl,--gc-sections", "-Wl,-s"][..] })
-        // Eine Bibliothek von draußen darf auch unter Windows eine DLL sein.
-        .args(if cfg!(windows) && !bibliotheken.is_empty() { &["-Wl,-Bdynamic"][..] } else { &[][..] })
-        .args(&bibliotheken)
-        .args(if cfg!(windows) && !bibliotheken.is_empty() { &["-Wl,-Bstatic"][..] } else { &[][..] })
-        .args(SYSTEM_BIBLIOTHEKEN)
-        .output();
-    let _ = fs::remove_file(&ir_datei);
+    let stufe = if optimieren { "-O2" } else { "-O0" };
+    let kennung = clang_kennung(&clang);
+    let merken = speicher_an();
 
-    let ergebnis = ergebnis.map_err(|e| format!("I kaun {} ned startn: {e}", clang.display()))?;
+    // Dasselbe Programm, derselbe clang, dieselbe Laufzeit: Dann liegt das Ergebnis schon da.
+    // (Nicht, wenn Dateien von draußen dazukommen: Die können sich ändern, ohne dass man es am IR
+    // sieht. Bibliotheken des Systems schon: Welche es sind, gehört zum Namen.)
+    let fertiges = (merken && nur_bibliotheken).then(|| {
+        let art = if debug { "debug" } else { "gewöhnlich" };
+        let dazu = dazu.join(" ");
+        speicher_ordner().join(format!("{}.prog", schluessel(&["programm", ir, stufe, art, &dazu, &kennung, LAUFZEIT_KENNUNG, irgen::ZIEL])))
+    });
+    if let Some(datei) = &fertiges {
+        if datei.is_file() {
+            match hinlegen(datei, ausgabe) {
+                Ok(()) => {
+                    beruehren(datei);
+                    zeit.fertig_gefunden = true;
+                    zeit.uebersetzen = uhr.elapsed();
+                    *sperre_bauzeit() = Some(zeit);
+                    return Ok(());
+                }
+                Err(fehler) => zeit.hinweis = Some(format!("des fertige Programm woa im Zwischnspeicha, losst si oba ned hinlegn: {fehler}")),
+            }
+        }
+    }
+
+    let kerne = std::thread::available_parallelism().map_or(1, |kerne| kerne.get());
+    let gewuenscht = env::var("OIDA_TEILE").ok().and_then(|wert| wert.trim().parse::<usize>().ok());
+    // Geteilt wird nur, wo optimiert wird: Ohne Optimierung ist clang ohnehin gleich fertig, und
+    // der Debugger will das Programm in einem Stück.
+    let stueck = if optimieren && !debug { teilen::stueck_fuer(ir, kerne, gewuenscht) } else { 0 };
+    let zerlegt = teilen::zerlege(ir, stueck);
+    let teile = zerlegt.len();
+    zeit.teile = teile;
+    let ablage = arbeits_ablage();
+    let marke = eindeutig();
+    // Was nach dem Bauen wieder wegkommt.
+    let mut weg: Vec<PathBuf> = Vec::new();
+    let aufgeregt = |fehler: &[u8]| {
+        format!("clang hot si aufgregt. Des is a Fehler im OIDA-Compiler, ned in deim Programm:\n{}", String::from_utf8_lossy(fehler))
+    };
+
+    // Die Teile des Programms: als IR (ein Teil: clang übersetzt und linkt in einem Zug) oder als
+    // fertig übersetzte Stücke, jedes von einem eigenen clang, alle zugleich.
+    let mut stuecke: Vec<PathBuf> = Vec::new();
+    let ergebnis = if teile <= 1 {
+        let ir_datei = ablage.join(format!("oida-{marke}.ll"));
+        fs::write(&ir_datei, ir).map_err(|e| format!("I kaun {} ned schreibn: {e}", ir_datei.display()))?;
+        weg.push(ir_datei.clone());
+        stuecke.push(ir_datei);
+        Ok(())
+    } else {
+        let mut laufend = Vec::new();
+        let mut gestartet = Ok(());
+        for (nummer, text) in zerlegt.iter().enumerate() {
+            let gemerkt = speicher_ordner().join(format!("{}.o", schluessel(&["teil", text, stufe, &kennung, irgen::ZIEL])));
+            if merken && gemerkt.is_file() {
+                beruehren(&gemerkt);
+                zeit.teile_gefunden += 1;
+                stuecke.push(gemerkt);
+                continue;
+            }
+            let ir_datei = ablage.join(format!("oida-{marke}-{nummer}.ll"));
+            let stueck = ablage.join(format!("oida-{marke}-{nummer}.o"));
+            weg.push(ir_datei.clone());
+            if let Err(e) = fs::write(&ir_datei, text) {
+                gestartet = Err(format!("I kaun {} ned schreibn: {e}", ir_datei.display()));
+                break;
+            }
+            match Command::new(&clang).arg(format!("--target={}", irgen::ZIEL)).arg(stufe).arg("-c").arg(&ir_datei).arg("-o").arg(&stueck).output_spaeter() {
+                Ok(kind) => laufend.push((kind, stueck.clone(), gemerkt)),
+                Err(e) => {
+                    gestartet = Err(format!("I kaun {} ned startn: {e}", clang.display()));
+                    break;
+                }
+            }
+            stuecke.push(stueck);
+        }
+        // Auf alle warten, auch wenn einer scheitert: Sonst bleiben Prozesse und Dateien übrig.
+        let mut ergebnis = gestartet;
+        for (kind, stueck, gemerkt) in laufend {
+            match kind.wait_with_output() {
+                Ok(fertig) if fertig.status.success() => {
+                    // In den Zwischenspeicher: erst fertig schreiben, dann umbenennen. Gelingt das
+                    // nicht (ein zweiter Compiler war schneller), bleibt das Stück, wo es ist.
+                    if merken && fs::create_dir_all(speicher_ordner()).is_ok() && fs::rename(&stueck, &gemerkt).is_ok() {
+                        zeit.gemerkt = true;
+                        for platz in stuecke.iter_mut().filter(|platz| **platz == stueck) {
+                            *platz = gemerkt.clone();
+                        }
+                    } else {
+                        weg.push(stueck);
+                    }
+                }
+                Ok(fertig) => {
+                    weg.push(stueck);
+                    ergebnis = ergebnis.and(Err(aufgeregt(&fertig.stderr)));
+                }
+                Err(e) => {
+                    weg.push(stueck);
+                    ergebnis = ergebnis.and(Err(format!("I kaun {} ned startn: {e}", clang.display())));
+                }
+            }
+        }
+        ergebnis
+    };
+    zeit.uebersetzen = uhr.elapsed();
+    let uhr = Instant::now();
+
+    let ergebnis = ergebnis.and_then(|()| {
+        Command::new(&clang)
+            .arg(format!("--target={}", irgen::ZIEL))
+            .arg(stufe)
+            .args(&stuecke)
+            .args(&dateien)
+            .arg(&laufzeit)
+            .arg("-o")
+            .arg(ausgabe)
+            // Unter Windows alles in die .exe hinein, damit sie ohne zusätzliche DLLs läuft.
+            // Unter Linux bleibt die C-Bibliothek des Systems draußen, wie bei jedem anderen Programm.
+            .args(if cfg!(windows) { &["-static"][..] } else { &[][..] })
+            // Was vom Programm nicht gebraucht wird, fliegt raus (für den Debugger bleiben die Namen drin).
+            .args(if debug { &["-g", "-Wl,--gc-sections"][..] } else { &["-Wl,--gc-sections", "-Wl,-s"][..] })
+            // Eine Bibliothek von draußen darf auch unter Windows eine DLL sein.
+            .args(if cfg!(windows) && !bibliotheken.is_empty() { &["-Wl,-Bdynamic"][..] } else { &[][..] })
+            .args(&bibliotheken)
+            .args(if cfg!(windows) && !bibliotheken.is_empty() { &["-Wl,-Bstatic"][..] } else { &[][..] })
+            .args(SYSTEM_BIBLIOTHEKEN)
+            .output()
+            .map_err(|e| format!("I kaun {} ned startn: {e}", clang.display()))
+    });
+    for datei in &weg {
+        let _ = fs::remove_file(datei);
+    }
+    let ergebnis = ergebnis?;
     if !ergebnis.status.success() && mit_c {
         // Mit etwas von draußen kann es am Programm liegen: ein Name, den es dort nicht gibt,
         // eine Bibliothek, die fehlt, ein Fehler in der .c-Datei.
@@ -884,12 +1002,163 @@ fn baue(ir: &str, ausgabe: &Path, optimieren: bool, debug: bool) -> Result<(), S
         ));
     }
     if !ergebnis.status.success() {
-        return Err(format!(
-            "clang hot si aufgregt. Des is a Fehler im OIDA-Compiler, ned in deim Programm:\n{}",
-            String::from_utf8_lossy(&ergebnis.stderr)
-        ));
+        return Err(aufgeregt(&ergebnis.stderr));
     }
+    if teile <= 1 {
+        // Ein Teil: clang hat in einem Zug übersetzt und gelinkt.
+        zeit.uebersetzen += uhr.elapsed();
+    } else {
+        zeit.linken = uhr.elapsed();
+    }
+    // Das fertige Programm merken: Beim nächsten Mal ohne Änderung ist es gleich da.
+    if let Some(datei) = &fertiges {
+        let vorlaeufig = datei.with_extension(format!("{marke}.tmp"));
+        let gemerkt = fs::create_dir_all(speicher_ordner()).and_then(|()| fs::copy(ausgabe, &vorlaeufig)).and_then(|_| fs::rename(&vorlaeufig, datei));
+        match gemerkt {
+            Ok(()) => zeit.gemerkt = true,
+            Err(fehler) => {
+                let _ = fs::remove_file(&vorlaeufig);
+                zeit.hinweis = Some(format!("des fertige Programm losst si ned in Zwischnspeicha legn: {fehler}"));
+            }
+        }
+    }
+    if zeit.gemerkt {
+        speicher_aufraeumen();
+    }
+    *sperre_bauzeit() = Some(zeit);
     Ok(())
+}
+
+/// Ein gestarteter Prozess, dessen Ausgabe später abgeholt wird.
+trait Spaeter {
+    fn output_spaeter(&mut self) -> std::io::Result<std::process::Child>;
+}
+
+impl Spaeter for Command {
+    fn output_spaeter(&mut self) -> std::io::Result<std::process::Child> {
+        self.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+    }
+}
+
+// ------------------------------------------------------------- Zwischenspeicher
+//
+// Was clang einmal übersetzt hat, hebt der Compiler auf: jedes Stück eines geteilten Programms
+// und jedes fertige Programm, unter einem Namen, der aus allem errechnet ist, wovon das Ergebnis
+// abhängt (dem IR, der Stufe der Optimierung, dem clang, der Laufzeit). Ändert sich davon
+// irgendetwas, ist es ein anderer Name. Ein falscher Treffer ist so nicht möglich; im
+// schlimmsten Fall wird etwas noch einmal übersetzt.
+
+/// Wie lang das letzte Bauen gedauert hat und was dabei aus dem Zwischenspeicher kam (für `--zeit`).
+#[derive(Default, Clone, Debug)]
+pub struct Bauzeit {
+    /// In so viele Teile wurde das Programm zerlegt (1: gar nicht).
+    pub teile: usize,
+    /// So viele Teile davon lagen schon übersetzt da.
+    pub teile_gefunden: usize,
+    /// Das ganze Programm lag schon fertig da.
+    pub fertig_gefunden: bool,
+    /// Bei diesem Bauen ist etwas Neues in den Zwischenspeicher gekommen.
+    pub gemerkt: bool,
+    /// Was mit dem Zwischenspeicher nicht geklappt hat (das Programm ist trotzdem fertig).
+    pub hinweis: Option<String>,
+    pub uebersetzen: Duration,
+    pub linken: Duration,
+}
+
+static BAUZEIT: Mutex<Option<Bauzeit>> = Mutex::new(None);
+static OHNE_SPEICHER: AtomicBool = AtomicBool::new(false);
+
+fn sperre_bauzeit() -> std::sync::MutexGuard<'static, Option<Bauzeit>> {
+    BAUZEIT.lock().unwrap_or_else(|vergiftet| vergiftet.into_inner())
+}
+
+/// Was beim letzten [`baue_exe`] geschehen ist.
+pub fn bauzeit() -> Option<Bauzeit> {
+    sperre_bauzeit().clone()
+}
+
+/// `--frisch`: nichts aus dem Zwischenspeicher nehmen und nichts hineinlegen.
+pub fn ohne_zwischenspeicher() {
+    OHNE_SPEICHER.store(true, Ordering::Relaxed);
+}
+
+fn speicher_an() -> bool {
+    let aus = env::var("OIDA_ZWISCHENSPEICHER").is_ok_and(|wert| matches!(wert.trim().to_lowercase().as_str(), "aus" | "0" | "na"));
+    !aus && !OHNE_SPEICHER.load(Ordering::Relaxed)
+}
+
+fn speicher_ordner() -> PathBuf {
+    arbeits_ablage().join("zwischenspeicher")
+}
+
+/// Der Name für etwas, das von genau diesen Angaben abhängt.
+fn schluessel(angaben: &[&str]) -> String {
+    let mut summe = crate::sha256::Sha256::neu();
+    for angabe in angaben {
+        // Die Länge davor: So ergeben "ab" + "c" und "a" + "bc" nicht dasselbe.
+        summe.dazu(&(angabe.len() as u64).to_le_bytes());
+        summe.dazu(angabe.as_bytes());
+    }
+    summe.fertig()
+}
+
+/// Woran man einen clang wiedererkennt: wo er liegt, wie groß er ist, von wann er ist.
+fn clang_kennung(clang: &Path) -> String {
+    let angaben = fs::metadata(clang).ok();
+    let groesse = angaben.as_ref().map_or(0, |a| a.len());
+    let von = angaben.and_then(|a| a.modified().ok()).and_then(|zeit| zeit.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+    format!("{}|{groesse}|{von}|{}", clang.display(), env!("CARGO_PKG_VERSION"))
+}
+
+/// Legt eine Datei aus dem Zwischenspeicher an ihren Platz: als neue Datei daneben, die dann den
+/// Namen bekommt. Das geht auch, wenn dort ein Programm liegt, das gerade noch gelaufen ist (so
+/// eine Datei lässt sich unter Linux nicht immer überschreiben: "Text file busy"). Geht das
+/// Umbenennen nicht, wird doch überschrieben.
+fn hinlegen(von: &Path, nach: &Path) -> std::io::Result<()> {
+    let mut daneben = nach.as_os_str().to_owned();
+    daneben.push(format!(".{}.tmp", eindeutig()));
+    let daneben = PathBuf::from(daneben);
+    let gelegt = fs::copy(von, &daneben).and_then(|_| fs::rename(&daneben, nach));
+    if gelegt.is_err() {
+        let _ = fs::remove_file(&daneben);
+        return fs::copy(von, nach).map(|_| ());
+    }
+    gelegt
+}
+
+/// Merkt an einer Datei im Zwischenspeicher, dass sie gerade gebraucht wurde.
+fn beruehren(datei: &Path) {
+    if let Ok(offen) = fs::File::options().write(true).open(datei) {
+        let _ = offen.set_modified(SystemTime::now());
+    }
+}
+
+/// So groß darf der Zwischenspeicher werden; ist er größer, kommt weg, was am längsten nicht gebraucht wurde.
+const SPEICHER_HOECHSTENS: u64 = 256 * 1024 * 1024;
+
+fn speicher_aufraeumen() {
+    let Ok(inhalt) = fs::read_dir(speicher_ordner()) else { return };
+    let mut dateien: Vec<(SystemTime, u64, PathBuf)> = inhalt
+        .flatten()
+        .filter_map(|eintrag| {
+            let angaben = eintrag.metadata().ok()?;
+            angaben.is_file().then(|| (angaben.modified().unwrap_or(UNIX_EPOCH), angaben.len(), eintrag.path()))
+        })
+        .collect();
+    let mut summe: u64 = dateien.iter().map(|datei| datei.1).sum();
+    if summe <= SPEICHER_HOECHSTENS {
+        return;
+    }
+    // Die ältesten zuerst, bis ein Viertel wieder frei ist.
+    dateien.sort();
+    for (_, groesse, datei) in dateien {
+        if summe <= SPEICHER_HOECHSTENS / 4 * 3 {
+            break;
+        }
+        if fs::remove_file(&datei).is_ok() {
+            summe -= groesse;
+        }
+    }
 }
 
 #[cfg(test)]

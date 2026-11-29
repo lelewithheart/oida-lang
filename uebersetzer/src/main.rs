@@ -20,6 +20,9 @@ Optionen:
   --renn                  des Programm noch'm Übersetzn glei startn
   --ir                    des LLVM-IR ois .ll-Datei danebn speichern
   --ohne-optimierung      schnölla übersetzn, dafia a langsamers Programm
+  --zeit                  auzagn, wia laung des Übersetzn dauert hot und wos aus'm
+                          Zwischnspeicha kumma is
+  --frisch                ollas neich übersetzn, nix aus'm Zwischnspeicha nehma
   --debug                 fia'n Debugger übersetzn: mit Zeilen, Nomen und Variablen drin und
                           ohne Optimierung (in VS Code mocht des F5 von söwa)
   --mit-zoinprüfung       beim Rechnen prüfn, ob a gaunze Zoi z'groß wird (mehr ois 64 Bit),
@@ -183,6 +186,8 @@ struct Optionen {
     zoin_pruefen: bool,
     /// `--debug`: für den Debugger übersetzen.
     debug: bool,
+    /// `--zeit`: zeigen, wie lang das Übersetzen gedauert hat.
+    zeit: bool,
     woerterbuch: Option<PathBuf>,
     woerter: bool,
     editor: bool,
@@ -198,6 +203,7 @@ fn optionen_lesen(argumente: &[String]) -> Result<Optionen, String> {
         optimieren: true,
         zoin_pruefen: false,
         debug: false,
+        zeit: false,
         woerterbuch: None,
         woerter: false,
         editor: false,
@@ -218,6 +224,8 @@ fn optionen_lesen(argumente: &[String]) -> Result<Optionen, String> {
             "--ohne-optimierung" => o.optimieren = false,
             "--mit-zoinprüfung" | "--mit-zoinpruefung" => o.zoin_pruefen = true,
             "--debug" => o.debug = true,
+            "--zeit" => o.zeit = true,
+            "--frisch" => treiber::ohne_zwischenspeicher(),
             "--woerter" => o.woerter = true,
             "--editor" => o.editor = true,
             "--editor-dateien" => o.editor_dateien = Some(wert("--editor-dateien")?),
@@ -333,6 +341,7 @@ fn hauptprogramm() -> Result<ExitCode, String> {
     let quelltext = String::from_utf8(bytes)
         .map_err(|_| format!("{name} is ka UTF-8. Speicher de Datei im Editor ois UTF-8 o."))?;
 
+    let uhr = std::time::Instant::now();
     let (quellen, ergebnis) = if optionen.debug {
         treiber::uebersetze_debug(Some(&datei), &quelltext, &wb)
     } else {
@@ -361,10 +370,34 @@ fn hauptprogramm() -> Result<ExitCode, String> {
     if ausgabe == datei {
         return Err(format!("Des Programm tät genauso haaßn wia de Datei {name}. Gib mit -o an aundan Nom au."));
     }
+    let vorn = uhr.elapsed();
     if optionen.debug {
         treiber::baue_exe_debug(&ir, &ausgabe)?;
     } else {
         treiber::baue_exe(&ir, &ausgabe, optionen.optimieren)?;
+    }
+    if optionen.zeit {
+        if let Some(zeit) = treiber::bauzeit() {
+            let ms = |dauer: std::time::Duration| dauer.as_millis();
+            let wie = if zeit.fertig_gefunden {
+                format!("des fertige Programm aus'm Zwischnspeicha: {} ms", ms(zeit.uebersetzen))
+            } else if zeit.teile > 1 {
+                format!(
+                    "clang: {} ms ({} Teile auf amoi, {} davo aus'm Zwischnspeicha), linkn: {} ms",
+                    ms(zeit.uebersetzen),
+                    zeit.teile,
+                    zeit.teile_gefunden,
+                    ms(zeit.linken)
+                )
+            } else {
+                format!("clang und linkn: {} ms", ms(zeit.uebersetzen))
+            };
+            // Auf die Fehlerausgabe: Mit --renn gehört die gewöhnliche Ausgabe dem Programm.
+            eprintln!("Zeit: lesn, prüfn und IR schreibn: {} ms, {wie}, zamm: {} ms", ms(vorn), ms(uhr.elapsed()));
+            if let Some(hinweis) = &zeit.hinweis {
+                eprintln!("Zeit: {hinweis}");
+            }
+        }
     }
 
     if optionen.renn {
