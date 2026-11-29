@@ -1,0 +1,41 @@
+STRUKTUR Vektor
+    x KOMMAZOI
+    y KOMMAZOI
+PASST SCHO
+
+FUNKTIAUN zeig(z ZOI)
+PASST SCHO
+FUNKTIAUN zeig(t KETTN)
+PASST SCHO
+FUNKTIAUN zeig(wert ZOI)
+PASST SCHO
+FUNKTIAUN zeig(a KOMMAZOI, b ZOI)
+PASST SCHO
+FUNKTIAUN zeig(a ZOI, b KOMMAZOI)
+PASST SCHO
+
+FUNKTIAUN +(a Vektor, b Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(a.x + b.x, a.y + b.y) OIDA
+PASST SCHO
+FUNKTIAUN *(a Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK a OIDA
+PASST SCHO
+FUNKTIAUN <(a Vektor, b Vektor) GIBT ZRUCK ZOI
+    GIB ZRUCK 1 OIDA
+PASST SCHO
+FUNKTIAUN /(a Vektor, b Vektor)
+PASST SCHO
+FUNKTIAUN %(a Vektor, b ZOI = 2) GIBT ZRUCK Vektor
+    GIB ZRUCK a OIDA
+PASST SCHO
+
+zeig(WOAHR) OIDA
+zeig(1, 2) OIDA
+zeig() OIDA
+zeig(gibts_ned: 1) OIDA
+SOG AU f = zeig OIDA
+SOG AU v = Vektor(1, 2) OIDA
+SCHREIB(v + 1) OIDA
+SCHREIB(v - v) OIDA
+SCHREIB(-v) OIDA
+v += "a" OIDA

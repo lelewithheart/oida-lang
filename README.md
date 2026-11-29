@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.37)
+## Die Sprache (v0.38)
 
 ### Typen
 
@@ -625,6 +625,58 @@ zeichn(y: 5, x: 4, foab: "grün") OIDA    # mit Namen ist die Reihenfolge egal
   Auch die eingebauten Funktionen (`LÄNGN`, `STICKL` ...) nehmen keine Namen.
 
 Ein Beispiel: [`beispiele/heiriga.oida`](beispiele/heiriga.oida).
+
+#### Mehrere Fassungen und eigene Rechenzeichen
+
+Zwei Funktionen dürfen gleich heißen, wenn sie sich in den Typen ihrer Werte unterscheiden. Welche
+ein Aufruf meint, sagen die Werte:
+
+```
+FUNKTIAUN zeig(z ZOI) GIBT ZRUCK KETTN
+    GIB ZRUCK "Zoi " + KETTN(z) OIDA
+PASST SCHO
+
+FUNKTIAUN zeig(t KETTN) GIBT ZRUCK KETTN
+    GIB ZRUCK "Text '" + t + "'" OIDA
+PASST SCHO
+
+SCHREIB(zeig(5), zeig("a")) OIDA      # Zoi 5 Text 'a'
+```
+
+Passt eine Fassung genau, gilt die. Sonst gilt die eine, bei der sich jeder Wert anpassen lässt
+(eine `ZOI`, wo eine `KOMMAZOI` verlangt ist); passen so mehrere oder keine, sagt es der Compiler.
+
+Eine Funktion kann auch wie ein **Rechenzeichen** heißen. Dann gilt sie, wo dieses Zeichen zwischen
+zwei Werten steht, mit denen die Sprache selbst nicht rechnen kann:
+
+```
+STRUKTUR Vektor
+    x KOMMAZOI
+    y KOMMAZOI
+PASST SCHO
+
+FUNKTIAUN +(a Vektor, b Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(a.x + b.x, a.y + b.y) OIDA
+PASST SCHO
+
+FUNKTIAUN *(a Vektor, moi KOMMAZOI) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(a.x * moi, a.y * moi) OIDA
+PASST SCHO
+
+SOG AU ort = Vektor(1, 2) + Vektor(3, 4) * 2 OIDA      # Vektor(7.0, 10.0)
+ort += Vektor(1, 1) OIDA                              # Vektor(8.0, 11.0)
+```
+
+- Es gehen `+`, `-`, `*`, `/`, `%` und `<`. Aus `<` ergeben sich `>`, `<=` und `>=` von selbst.
+  `-` mit einem einzigen Wert ist das Minus davor (`-ort`).
+- So eine Funktion steht ganz außen und nimmt beide Seiten als Werte, darum geht sie auch für
+  eine `STRUKTUR` und in beide Richtungen: `Vektor * KOMMAZOI` und `KOMMAZOI * Vektor` sind zwei
+  Funktionen.
+- `==` legt man nicht selbst fest: Das vergleicht bei Strukturen immer alle Felder.
+- Mehrere Fassungen gibt es bei Funktionen, nicht bei Methoden einer Klasse und nicht bei
+  Vorlagen. Als Wert (`SOG AU f = zeig OIDA`) geht eine Funktion mit mehreren Fassungen nicht.
+
+Ein Beispiel: [`beispiele/vektorn.oida`](beispiele/vektorn.oida).
 
 ### Strukturen
 
@@ -3285,6 +3337,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   (`bis ZOI = LÄNGN(liste)` geht nicht). Felder einer Klasse, die schon einen eigenen Wert haben,
   lassen sich beim Bauen nicht mit Namen setzen. Eine Funktion als Wert kennt weder Vorgaben
   noch Namen.
+- Mehrere Fassungen gibt es nur bei Funktionen ganz außen, nicht bei Methoden und nicht bei
+  Vorlagen. Eigene Rechenzeichen: nur `+ - * / %` und `<`; `==`, `UND`, `[]` und der Aufruf
+  lassen sich nicht festlegen.
 - Klassen: `BEIM BAUN` nimmt keine eigenen Werte und kann nicht scheitern (dafür eine
   `GMEINSAM FUNKTIAUN`, die das Objekt macht). `GMEINSAM` geht nicht zusammen mit `GHEIM` und
   nicht in einer Vorlage (`KLASSE Stapl VON T`); ein `FIX` nimmt nur Zahlen, Texte und `JONA`.
@@ -3403,7 +3458,7 @@ größeres Programm neben RogueWave.
 | 31 | [Klassen](#klassen): eigener Code beim Anlegen (`BEIM BAUN`); Funktionen und feste Werte, die zur Klasse gehören (`GMEINSAM FUNKTIAUN`, `FIX`, aufgerufen als `Gegner.boss()`). Ein veränderliches Feld für alle Objekte gibt es absichtlich nicht | fertig |
 | 32 | [Funktionen ohne Namen](#funktionen-als-werte) ändern Variablen von außen: Was drinnen geändert wird, ist dieselbe Variable wie draußen (Zähler, Summen, Rückrufe) | fertig |
 | 33 | [Verzeichnis](#verzeichnis) mit Strukturen, Tupeln, Aufzählungen, `JONA`, Kommazahlen und Listen als Schlüssel; Mengen mit `BRAUCH mengen` | fertig |
-| 34 | Überladen (mehrere Funktionen mit demselben Namen) und Operatoren für eigene Typen (`a + b` bei Vektoren) | offen |
+| 34 | [Mehrere Fassungen](#mehrere-fassungen-und-eigene-rechenzeichen) einer Funktion (gleicher Name, andere Werte) und Rechenzeichen für eigene Typen (`FUNKTIAUN +(a Vektor, b Vektor)`) | fertig |
 | 35 | Vorlagen: Bedingungen wie "ist eine Zahl" und "lässt sich vergleichen"; Vorlagen, die eine Schnittstelle können | offen |
 | 36 | Werkzeuge: ein Formatierer (`oida format`) und Doku aus dem Quelltext | offen |
 | 37 | Fenster und Ton unter Linux | offen |

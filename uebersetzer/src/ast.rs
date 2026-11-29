@@ -777,6 +777,10 @@ pub enum FallWert {
     Bereich(Ausdruck, Ausdruck),
 }
 
+/// Die Rechenzeichen, die man für eigene Typen selbst festlegen kann: als Funktion, die so heißt
+/// (`FUNKTIAUN +(a Vektor, b Vektor) GIBT ZRUCK Vektor`). Aus `<` ergeben sich `>`, `<=` und `>=`.
+pub const OPERATOR_NAMEN: [&str; 6] = ["+", "-", "*", "/", "%", "<"];
+
 /// Wie die Methode heißt, die aus `BEIM BAUN ... PASST SCHO` entsteht. Den Namen kann man im
 /// Programm nicht hinschreiben; aufgerufen wird sie nur beim Anlegen eines Objekts.
 pub const BAU_METHODE: &str = "#baun";

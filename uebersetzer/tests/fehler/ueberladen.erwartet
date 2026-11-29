@@ -1,0 +1,15 @@
+:10:1: De FUNKTIAUN 'zeig' gibt's scho mit genau de Werte. Zwa Fassungen miassn si in de Typen von ihre Werte unterscheidn.
+:20:1: '*' braucht genau zwa Werte: den links und den rechts vom Zeichn.
+:23:1: '<' muass a JONA zruckgebn: Is da linke Wert klana?
+:26:1: '/' muass wos zruckgebn: des Ergebnis von da Rechnung.
+:28:1: Bei an Zeichn wia '%' gibt's kane Vorgabn: Do stehn imma beide Werte do.
+:32:1: Ka Fassung von 'zeig' passt zu (JONA). Es gibt: zeig(ZOI), zeig(KETTN), zeig(KOMMAZOI, ZOI), zeig(ZOI, KOMMAZOI).
+:33:1: Zu (ZOI, ZOI) passn mehrere Fassungen von 'zeig': zeig(KOMMAZOI, ZOI), zeig(ZOI, KOMMAZOI). Sog genauer, wöche du manst (zum Beispü mit an Typ bei da Variable).
+:34:1: Ka Fassung von 'zeig' passt zu (). Es gibt: zeig(ZOI), zeig(KETTN), zeig(KOMMAZOI, ZOI), zeig(ZOI, KOMMAZOI).
+:35:1: Ka Fassung von 'zeig' passt zu (gibts_ned: ZOI). Es gibt: zeig(ZOI), zeig(KETTN), zeig(KOMMAZOI, ZOI), zeig(ZOI, KOMMAZOI).
+:36:12: 'zeig' gibt's in mehreren Fassungen: Ois Wert geht des ned, weu ned feststeht, wöche gmant is. Pack den Aufruf in a FUNKTIAUN ohne Nom.
+:38:11: A Vektor + a ZOI? Des geht si ned aus.
+:39:11: A Vektor - a Vektor? Des geht si ned aus.
+:40:9: A Minus vua a Vektor? Des geht nur bei Zoin (oda mit ana eigenen FUNKTIAUN -(...) fia den Typ).
+:41:1: A Vektor += a KETTN? Des geht si ned aus.
+Na, des wird nix: 14 Fehler.

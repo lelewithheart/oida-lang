@@ -741,6 +741,16 @@ impl Parser<'_> {
         Ok(Anweisung { art: AnweisungArt::JeNachdem { wert, faelle, sunst }, pos })
     }
 
+    fn zeichen_in_klasse(&self, funktion: &Funktion) -> Fehler {
+        let meldung = format!(
+            "A {} fia des Zeichn '{}' ghört gaunz noch außn, ned in a {}: Do stehn beide Werte in da Klammer.",
+            self.wort(Schluessel::Function),
+            funktion.name,
+            self.wort(Schluessel::Class)
+        );
+        Fehler::neu(funktion.pos, meldung)
+    }
+
     fn klasse(&mut self) -> Result<KlassenDef, Fehler> {
         let pos = self.weiter().pos; // KLASSE
         let wofuer = format!("de {}", self.wort(Schluessel::Class));
@@ -818,6 +828,9 @@ impl Parser<'_> {
                     return Err(Fehler::neu(g_pos, meldung));
                 }
                 let funktion = self.funktion()?;
+                if OPERATOR_NAMEN.contains(&funktion.name.as_str()) {
+                    return Err(self.zeichen_in_klasse(&funktion));
+                }
                 gemeinsam.push(Funktion { name: format!("{name}.{}", funktion.name), ..funktion });
                 continue;
             }
@@ -834,6 +847,9 @@ impl Parser<'_> {
             }
             if self.ist(Schluessel::Function) {
                 let methode = self.funktion()?;
+                if OPERATOR_NAMEN.contains(&methode.name.as_str()) {
+                    return Err(self.zeichen_in_klasse(&methode));
+                }
                 methoden.push(Funktion { gheim, ..methode });
                 continue;
             }
@@ -950,7 +966,23 @@ impl Parser<'_> {
     fn funktion(&mut self) -> Result<Funktion, Fehler> {
         let pos = self.weiter().pos; // FUNKTIAUN
         let wofuer = format!("de {}", self.wort(Schluessel::Function));
-        let (name, _) = self.name(&wofuer)?;
+        // FUNKTIAUN +(a Vektor, b Vektor): ein Rechenzeichen für eigene Typen. Die Funktion heißt wie das Zeichen.
+        let zeichen = match self.aktuell().art {
+            TokenArt::Plus => Some("+"),
+            TokenArt::Minus => Some("-"),
+            TokenArt::Mal => Some("*"),
+            TokenArt::Durch => Some("/"),
+            TokenArt::Prozent => Some("%"),
+            TokenArt::Kleiner => Some("<"),
+            _ => None,
+        };
+        let name = match zeichen {
+            Some(zeichen) => {
+                self.weiter();
+                zeichen.to_string()
+            }
+            None => self.name(&wofuer)?.0,
+        };
         let (typ_parameter, typ_bedingungen) = self.typ_parameter()?;
         self.erwarte(TokenArt::KlammerAuf, "a '('")?;
         let parameter = self.parameter(true)?;
@@ -2549,5 +2581,19 @@ PASST SCHO");
         assert!(fehler("KLASSE K\n GHEIM GMEINSAM FUNKTIAUN f()\n PASST SCHO\nPASST SCHO").meldung.contains("zamm gibt's no ned"));
         assert!(fehler("KLASSE K VON T\n GMEINSAM FUNKTIAUN f()\n PASST SCHO\nPASST SCHO").meldung.contains("In ana Vurlog"));
         assert!(fehler("KLASSE K\n BEIM BAUN\n").meldung.contains("PASST SCHO"));
+    }
+
+    #[test]
+    fn rechenzeichen_als_funktion() {
+        let p = parse("FUNKTIAUN +(a V, b V) GIBT ZRUCK V\nPASST SCHO\nFUNKTIAUN -(a V) GIBT ZRUCK V\nPASST SCHO\nFUNKTIAUN <(a V, b V) GIBT ZRUCK JONA\nPASST SCHO");
+        let namen: Vec<&str> = p.funktionen.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(namen, vec!["+", "-", "<"]);
+        assert_eq!(p.funktionen[0].parameter.len(), 2);
+        // In eine Klasse gehört so etwas nicht, auch nicht mit GMEINSAM davor.
+        for quelle in ["KLASSE K\n FUNKTIAUN +(a K, b K)\n PASST SCHO\nPASST SCHO", "KLASSE K\n GMEINSAM FUNKTIAUN *(a K, b K)\n PASST SCHO\nPASST SCHO"] {
+            assert!(fehler(quelle).meldung.contains("ghört gaunz noch außn, ned in a KLASSE"), "{quelle}");
+        }
+        // Andere Zeichen gehen nicht als Name.
+        assert!(fehler("FUNKTIAUN ==(a V, b V)\nPASST SCHO").meldung.contains("Do ghört a Nom fia de FUNKTIAUN her"));
     }
 }

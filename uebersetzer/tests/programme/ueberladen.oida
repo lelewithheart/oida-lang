@@ -1,0 +1,124 @@
+# Mehrere Fassungen einer Funktion (überladen) und Rechenzeichen für eigene Typen.
+BRAUCH nebnbei OIDA
+
+STRUKTUR Vektor
+    x KOMMAZOI
+    y KOMMAZOI
+PASST SCHO
+
+KLASSE Göd
+    cent ZOI
+PASST SCHO
+
+# ------------------------------------------------ Fassungen: Welche gemeint ist, sagen die Typen.
+
+FUNKTIAUN zeig(z ZOI) GIBT ZRUCK KETTN
+    GIB ZRUCK "Zoi " + KETTN(z) OIDA
+PASST SCHO
+
+FUNKTIAUN zeig(k KOMMAZOI) GIBT ZRUCK KETTN
+    GIB ZRUCK "Kommazoi " + KETTN(k) OIDA
+PASST SCHO
+
+FUNKTIAUN zeig(t KETTN, rundherum KETTN = "'") GIBT ZRUCK KETTN
+    GIB ZRUCK "Text " + rundherum + t + rundherum OIDA
+PASST SCHO
+
+FUNKTIAUN zeig(v Vektor) GIBT ZRUCK KETTN
+    GIB ZRUCK $"Vektor {v.x:1}/{v.y:1}" OIDA
+PASST SCHO
+
+FUNKTIAUN zeig(a ZOI, b ZOI) GIBT ZRUCK KETTN
+    GIB ZRUCK "zwa Zoin " + KETTN(a + b) OIDA
+PASST SCHO
+
+FUNKTIAUN zeig(wer VIELLEICHT Göd) GIBT ZRUCK KETTN
+    WENN wer != NIX DAUN
+        GIB ZRUCK "Göd " + KETTN(wer.cent) OIDA
+    PASST SCHO
+    GIB ZRUCK "ka Göd" OIDA
+PASST SCHO
+
+# ------------------------------------------------ Rechenzeichen für eigene Typen
+
+FUNKTIAUN +(a Vektor, b Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(a.x + b.x, a.y + b.y) OIDA
+PASST SCHO
+
+FUNKTIAUN -(a Vektor, b Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(a.x - b.x, a.y - b.y) OIDA
+PASST SCHO
+
+# Das Minus davor.
+FUNKTIAUN -(a Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(-a.x, -a.y) OIDA
+PASST SCHO
+
+# Mal eine Zahl, von beiden Seiten; mal ein Vektor ergibt eine Zahl.
+FUNKTIAUN *(a Vektor, moi KOMMAZOI) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(a.x * moi, a.y * moi) OIDA
+PASST SCHO
+
+FUNKTIAUN *(moi KOMMAZOI, a Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK a * moi OIDA
+PASST SCHO
+
+FUNKTIAUN *(a Vektor, b Vektor) GIBT ZRUCK KOMMAZOI
+    GIB ZRUCK a.x * b.x + a.y * b.y OIDA
+PASST SCHO
+
+FUNKTIAUN /(a Vektor, durch KOMMAZOI) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(a.x / durch, a.y / durch) OIDA
+PASST SCHO
+
+# Aus < ergeben sich >, <= und >=.
+FUNKTIAUN <(a Vektor, b Vektor) GIBT ZRUCK JONA
+    GIB ZRUCK a * a < b * b OIDA
+PASST SCHO
+
+# Auch für Objekte.
+FUNKTIAUN +(a Göd, b Göd) GIBT ZRUCK Göd
+    GIB ZRUCK Göd(a.cent + b.cent) OIDA
+PASST SCHO
+
+FUNKTIAUN %(a Göd, teiler ZOI) GIBT ZRUCK ZOI
+    GIB ZRUCK a.cent % teiler OIDA
+PASST SCHO
+
+FUNKTIAUN mittn(a Vektor, b Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK (a + b) / 2 OIDA
+PASST SCHO
+
+SCHREIB(zeig(5), zeig(2.5), zeig("a"), zeig("a", "*")) OIDA
+SCHREIB(zeig(Vektor(1, 2)), zeig(3, 4), zeig("x", rundherum: "#")) OIDA
+SCHREIB(zeig(Göd(250)), zeig(NIX)) OIDA
+SOG AU z = 7 OIDA
+SOG AU k KOMMAZOI = 7 OIDA
+SCHREIB(zeig(z), zeig(k), zeig(z + 0.5)) OIDA
+
+SOG AU a = Vektor(1, 2) OIDA
+SOG AU b = Vektor(3, 5) OIDA
+SCHREIB(a + b, b - a, -a) OIDA
+SCHREIB(a * 2, 0.5 * b, a * b, b / 2) OIDA
+SCHREIB(a + b * 2 - a, (a + b) * 2, mittn(a, b)) OIDA
+SCHREIB(a < b, a > b, a <= b, a >= b, a <= a, a >= a, a < a) OIDA
+
+# Rechnen und gleich wieder zuweisen.
+SOG AU ort = Vektor(0, 0) OIDA
+ort += a OIDA
+ort += a OIDA
+ort -= Vektor(0.5, 0.5) OIDA
+ort *= 2 OIDA
+SCHREIB(ort) OIDA
+SOG AU wege = [Vektor(1, 0), Vektor(0, 1)] OIDA
+wege[0] += Vektor(10, 10) OIDA
+SCHREIB(wege) OIDA
+
+SOG AU kassa = Göd(120) + Göd(80) OIDA
+SCHREIB(kassa.cent, kassa % 150, (kassa + Göd(1)).cent) OIDA
+
+# Wie jede Funktion: in Funktionen ohne Namen und in einem anderen Thread.
+SOG AU doppelt = FUNKTIAUN(v Vektor) => v + v OIDA
+SCHREIB(doppelt(a)) OIDA
+SOG AU aufgab = NEBNBEI mittn(a, Vektor(9, 8)) OIDA
+SCHREIB(WOAT AUF aufgab) OIDA

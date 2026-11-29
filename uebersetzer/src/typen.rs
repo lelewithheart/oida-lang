@@ -149,6 +149,9 @@ struct Pruefer<'a> {
     /// Zu jeder Methode (die Klasse, in der sie steht, und ihr Name): wie ihre Parameter heißen
     /// und was sie bekommen, wenn der Aufruf nichts angibt.
     methoden_vorgaben: HashMap<(u32, String), (Vec<String>, Vec<Option<Ausdruck>>)>,
+    /// Funktionen, die es in mehreren Fassungen gibt (gleicher Name, andere Werte): der Name, wie er
+    /// im Programm steht -> die Namen der Fassungen (`zeig#01`, `zeig#02`), unter denen sie in `signaturen` stehen.
+    ueberladen: HashMap<String, Vec<String>>,
     /// Die Tupel, die es schon gibt: ihre Typen -> die Nummer der Struktur dazu.
     tupel: HashMap<Vec<Typ>, u32>,
     /// Namen von Variablen, die in der Funktion, die gerade geprüft wird, als gemeinsamer Platz
@@ -304,6 +307,7 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
         konstanten_offen: HashMap::new(),
         konstanten_in_arbeit: Vec::new(),
         methoden_vorgaben: HashMap::new(),
+        ueberladen: HashMap::new(),
         tupel: HashMap::new(),
         geteilt: HashSet::new(),
         zu_teilen: HashSet::new(),
@@ -352,6 +356,13 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
         });
     }
 
+    // Namen, die mehrere Funktionen tragen: Die sind Fassungen voneinander (nicht bei Vorlagen).
+    let mut wie_oft: HashMap<String, usize> = HashMap::new();
+    for f in programm.funktionen.iter().filter(|f| f.typ_parameter.is_empty()) {
+        *wie_oft.entry(f.name.clone()).or_default() += 1;
+    }
+    let vorlagen_namen: HashSet<String> =
+        programm.funktionen.iter().filter(|f| !f.typ_parameter.is_empty()).map(|f| f.name.clone()).collect();
     // Alle Funktionen kennenlernen, damit die Reihenfolge egal ist.
     for f in &mut programm.funktionen {
         if f.c_typen.is_some() {
@@ -379,6 +390,28 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
                 p.wort(Schluessel::Function)
             );
             p.melde(f.pos, meldung);
+            continue;
+        }
+        if OPERATOR_NAMEN.contains(&f.name.as_str()) {
+            p.operator_kopf(f);
+        }
+        if !vorlage && wie_oft.get(&f.name).copied().unwrap_or(0) > 1 && !vorlagen_namen.contains(&f.name) {
+            // Eine von mehreren Fassungen: Sie bekommt einen eigenen Namen; welche ein Aufruf meint, entscheiden die Typen.
+            let name = f.name.clone();
+            let typen: Vec<Typ> = f.parameter.iter().map(|x| x.typ).collect();
+            let fassungen = p.ueberladen.get(&name).cloned().unwrap_or_default();
+            if fassungen.iter().any(|intern| p.signaturen[intern].parameter == typen) {
+                let meldung = format!(
+                    "De {} '{name}' gibt's scho mit genau de Werte. Zwa Fassungen miassn si in de Typen von ihre Werte unterscheidn.",
+                    p.wort(Schluessel::Function)
+                );
+                p.melde(f.pos, meldung);
+                continue;
+            }
+            let intern = format!("{name}#0{}", fassungen.len() + 1);
+            p.ueberladen.entry(name).or_default().push(intern.clone());
+            f.name = intern.clone();
+            p.signaturen.insert(intern, Signatur::von(f));
             continue;
         }
         if p.signaturen.contains_key(&f.name) || p.funktions_vorlagen.contains_key(&f.name) {
@@ -2978,6 +3011,21 @@ impl Pruefer<'_> {
                     None => Some(wert_typ),
                     Some(op) => binaer_ergebnis(*op, ziel_typ, wert_typ),
                 };
+                // `ziel += wert` mit einem Rechenzeichen, das für diese Typen als Funktion festgelegt ist:
+                // Daraus wird `ziel = ziel + wert`.
+                let mut ergebnis = ergebnis;
+                if ergebnis.is_none()
+                    && let Some(zeichen) = op.and_then(operator_von).filter(|(_, tausch, nein)| !tausch && !nein).map(|(zeichen, _, _)| zeichen)
+                    && let Some(intern) = self.operator(zeichen, &[&*ziel, &*wert])
+                {
+                    let rechts = std::mem::replace(wert, Ausdruck::neu(AusdruckArt::Nix, pos));
+                    let mut argumente = vec![ziel.clone(), rechts];
+                    let typen: Vec<Typ> = argumente.iter().map(|w| w.typ).collect();
+                    let typ = self.aufruf(&intern, &mut argumente, &typen, pos);
+                    *wert = Ausdruck { art: AusdruckArt::Aufruf { name: intern, argumente }, pos, typ };
+                    *op = None;
+                    ergebnis = Some(typ);
+                }
                 let Some(ergebnis) = ergebnis else {
                     let meldung = format!(
                         "{} {}= {}? Des geht si ned aus.",
@@ -3550,7 +3598,9 @@ impl Pruefer<'_> {
             let ist_funktion = variable.is_some_and(|(_, typ)| {
                 matches!(typ, Typ::Funktion(_)) || matches!(self.typen.innen(typ), Some(Typ::Funktion(_)))
             });
-            let funktion_mit_nom = self.signaturen.contains_key(&name) || self.funktions_vorlagen.contains_key(&name);
+            let funktion_mit_nom = self.signaturen.contains_key(&name)
+                || self.funktions_vorlagen.contains_key(&name)
+                || self.ueberladen.contains_key(&name);
             if ist_funktion || (variable.is_some() && !funktion_mit_nom) {
                 let AusdruckArt::Aufruf { name, argumente } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix)
                 else {
@@ -3565,6 +3615,8 @@ impl Pruefer<'_> {
         }
         // Was erst nach dem Blick in den Ausdruck umgebaut werden kann.
         let mut ist_funktions_wert = false;
+        // Ein Rechenzeichen, das für diese Typen als Funktion festgelegt ist: ihr Name, Seiten tauschen, Ergebnis umdrehen.
+        let mut zeichen_aufruf: Option<(String, bool, bool)> = None;
         let mut schwaches_feld = false;
         let mut feld_aufruf: Option<(usize, Typ)> = None;
         // `wert IS A Form.KREIS`: die Stelle des Werts in seiner Aufzählung.
@@ -3592,6 +3644,15 @@ impl Pruefer<'_> {
                             self.typen.funktion_von(parameter, rueckgabe)
                         }
                     }
+                    None if self.ueberladen.contains_key(&name) => {
+                        let meldung = format!(
+                            "'{name}' gibt's in mehreren Fassungen: Ois Wert geht des ned, weu ned feststeht, wöche gmant is. \
+                             Pack den Aufruf in a {} ohne Nom.",
+                            self.wort(Schluessel::Function)
+                        );
+                        self.melde(pos, meldung);
+                        Typ::Fehler
+                    }
                     None if self.funktions_vorlagen.contains_key(&name) => {
                         let meldung = format!(
                             "'{name}' is a Vorlog: Ois Wert geht de ned, weu ned feststeht, mit wöchn Typen. \
@@ -3613,8 +3674,16 @@ impl Pruefer<'_> {
                     (_, Typ::Fehler) => Typ::Fehler,
                     (UnaerOp::Minus, Typ::Zoi | Typ::Kommazoi) => innen_typ,
                     (UnaerOp::Ned, Typ::Jona) => Typ::Jona,
+                    (UnaerOp::Minus, _) if self.operator("-", &[&**innen]).is_some() => {
+                        zeichen_aufruf = self.operator("-", &[&**innen]).map(|intern| (intern, false, false));
+                        Typ::Fehler
+                    }
                     (UnaerOp::Minus, _) => {
-                        let meldung = format!("A Minus vua {}? Des geht nur bei Zoin.", self.typ_name(innen_typ));
+                        let meldung = format!(
+                            "A Minus vua {}? Des geht nur bei Zoin (oda mit ana eigenen {} -(...) fia den Typ).",
+                            self.typ_name(innen_typ),
+                            self.wort(Schluessel::Function)
+                        );
                         self.melde(pos, meldung);
                         Typ::Fehler
                     }
@@ -3649,7 +3718,24 @@ impl Pruefer<'_> {
                 if matches!(op, BinaerOp::Durch | BinaerOp::Rest) && l == Typ::Zoi && matches!(rechts.art, AusdruckArt::Zoi(0)) {
                     self.melde(rechts.pos, "Durch 0 teiln geht nie guat. Do steht oba a 0.".to_string());
                 }
-                self.binaer(op, links, rechts, l, r, pos)
+                // Kann die Sprache selbst damit nicht rechnen, gilt eine Funktion, die für diese Typen so heißt.
+                let eigene = match operator_von(op) {
+                    Some((zeichen, tausch, nein)) if l != Typ::Fehler && r != Typ::Fehler && binaer_ergebnis(op, l, r).is_none() => {
+                        let werte: [&Ausdruck; 2] = if tausch { [&**rechts, &**links] } else { [&**links, &**rechts] };
+                        self.operator(zeichen, &werte).map(|intern| (intern, tausch, nein))
+                    }
+                    _ => None,
+                };
+                match eigene {
+                    Some(eigene) => {
+                        zeichen_aufruf = Some(eigene);
+                        Typ::Fehler
+                    }
+                    None => self.binaer(op, links, rechts, l, r, pos),
+                }
+            }
+            AusdruckArt::Aufruf { name, argumente } if self.ueberladen.contains_key(name.as_str()) => {
+                self.ueberladener_aufruf(name, argumente, pos)
             }
             AusdruckArt::Aufruf { name, argumente } => {
                 let geordnet = {
@@ -4284,6 +4370,25 @@ impl Pruefer<'_> {
             ausdruck.art = AusdruckArt::Binaer { op: BinaerOp::Gleich, links: Box::new(welcher), rechts: Box::new(zahl) };
             ausdruck.typ = Typ::Jona;
             return Typ::Jona;
+        }
+        if let Some((intern, tausch, nein)) = zeichen_aufruf {
+            // Aus der Rechnung wird der Aufruf der Funktion.
+            let mut argumente = match std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix) {
+                AusdruckArt::Binaer { links, rechts, .. } if tausch => vec![*rechts, *links],
+                AusdruckArt::Binaer { links, rechts, .. } => vec![*links, *rechts],
+                AusdruckArt::Unaer { innen, .. } => vec![*innen],
+                _ => unreachable!("nur bei Rechnungen gesetzt"),
+            };
+            let typen: Vec<Typ> = argumente.iter().map(|wert| wert.typ).collect();
+            let mut typ = self.aufruf(&intern, &mut argumente, &typen, pos);
+            ausdruck.art = AusdruckArt::Aufruf { name: intern, argumente };
+            if nein {
+                let innen = Ausdruck { art: std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix), pos, typ };
+                ausdruck.art = AusdruckArt::Unaer { op: UnaerOp::Ned, innen: Box::new(innen) };
+                typ = Typ::Jona;
+            }
+            ausdruck.typ = typ;
+            return typ;
         }
         if ist_funktions_wert {
             let AusdruckArt::Variable { name, .. } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix) else {
@@ -4944,7 +5049,7 @@ impl Pruefer<'_> {
         let (klasse, name, pos) = (klasse.clone(), name.clone(), ausdruck.pos);
         let voll = format!("{klasse}.{name}");
         if aufruf {
-            if self.signaturen.contains_key(&voll) || self.funktions_vorlagen.contains_key(&voll) {
+            if self.signaturen.contains_key(&voll) || self.funktions_vorlagen.contains_key(&voll) || self.ueberladen.contains_key(&voll) {
                 let AusdruckArt::Methode { argumente, .. } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix) else {
                     unreachable!()
                 };
@@ -5042,6 +5147,178 @@ impl Pruefer<'_> {
         }
         self.geteilt.clear();
         self.zu_teilen.clear();
+    }
+}
+
+/// Für welche Funktion ein Rechenzeichen steht, wenn es für eigene Typen festgelegt ist: ihr Name,
+/// ob die Seiten dafür getauscht werden und ob das Ergebnis umgedreht wird. `a > b` ist `b < a`,
+/// `a >= b` ist `NED (a < b)`, `a <= b` ist `NED (b < a)`.
+fn operator_von(op: BinaerOp) -> Option<(&'static str, bool, bool)> {
+    Some(match op {
+        BinaerOp::Plus | BinaerOp::Minus | BinaerOp::Mal | BinaerOp::Durch | BinaerOp::Rest => (op.zeichen(), false, false),
+        BinaerOp::Kleiner => ("<", false, false),
+        BinaerOp::Groesser => ("<", true, false),
+        BinaerOp::GroesserGleich => ("<", false, true),
+        BinaerOp::KleinerGleich => ("<", true, true),
+        _ => return None,
+    })
+}
+
+impl Pruefer<'_> {
+    /// Eine Funktion, die wie ein Rechenzeichen heißt: Sie braucht genau die Werte, die links und
+    /// rechts vom Zeichen stehen, und muss etwas zurückgeben.
+    fn operator_kopf(&mut self, f: &Funktion) {
+        let zeichen = f.name.clone();
+        let erlaubt = if zeichen == "-" { 1..=2 } else { 2..=2 };
+        let meldung = if !f.typ_parameter.is_empty() {
+            Some(format!("A {} fia des Zeichn '{zeichen}' kaun ka Vurlog sei.", self.wort(Schluessel::Function)))
+        } else if !erlaubt.contains(&f.parameter.len()) {
+            Some(if zeichen == "-" {
+                format!("'{zeichen}' braucht an Wert (des Minus davua: -a) oda zwa (a - b), ned {}.", f.parameter.len())
+            } else {
+                format!("'{zeichen}' braucht genau zwa Werte: den links und den rechts vom Zeichn.")
+            })
+        } else if f.parameter.iter().any(|p| p.vorgabe.is_some()) {
+            Some(format!("Bei an Zeichn wia '{zeichen}' gibt's kane Vorgabn: Do stehn imma beide Werte do."))
+        } else if zeichen == "<" && f.rueckgabe != Typ::Jona && f.rueckgabe != Typ::Fehler {
+            Some(format!("'<' muass {} zruckgebn: Is da linke Wert klana?", self.typ_name(Typ::Jona)))
+        } else if f.rueckgabe == Typ::Nix {
+            Some(format!("'{zeichen}' muass wos zruckgebn: des Ergebnis von da Rechnung."))
+        } else if f.parameter.len() == 2 && self.rechnet_selbst(&zeichen, f.parameter[0].typ, f.parameter[1].typ)
+            || f.parameter.len() == 1 && matches!(f.parameter[0].typ, Typ::Zoi | Typ::Kommazoi)
+        {
+            Some(format!("Damit rechnet OIDA scho söwa: '{zeichen}' kaunst nur fia eigene Typen festlegn."))
+        } else {
+            None
+        };
+        if let Some(meldung) = meldung {
+            self.melde(f.pos, meldung);
+        }
+    }
+
+    /// Kann die Sprache mit diesen zwei Typen und diesem Zeichen selbst rechnen?
+    fn rechnet_selbst(&self, zeichen: &str, links: Typ, rechts: Typ) -> bool {
+        let op = match zeichen {
+            "+" => BinaerOp::Plus,
+            "-" => BinaerOp::Minus,
+            "*" => BinaerOp::Mal,
+            "/" => BinaerOp::Durch,
+            "%" => BinaerOp::Rest,
+            _ => BinaerOp::Kleiner,
+        };
+        binaer_ergebnis(op, links, rechts).is_some()
+    }
+
+    /// Die Fassungen einer Funktion, die zu diesen Werten passen: `ohne` der Reihe nach, `mit`
+    /// unter ihrem Namen. Passt eine genau (jeder Typ stimmt), zählen nur die genauen; sonst
+    /// die, bei denen sich jeder Wert anpassen lässt (ZOI zu KOMMAZOI, ein Wert zu VIELLEICHT ...).
+    fn passende_fassungen(&mut self, name: &str, ohne: &[Ausdruck], mit: &[(String, Ausdruck)]) -> Vec<String> {
+        let alle: Vec<String> = match self.ueberladen.get(name) {
+            Some(fassungen) => fassungen.clone(),
+            None if self.signaturen.contains_key(name) => vec![name.to_string()],
+            None => Vec::new(),
+        };
+        let (mut genau, mut geht) = (Vec::new(), Vec::new());
+        for intern in alle {
+            let signatur = &self.signaturen[&intern];
+            let (parameter, namen) = (signatur.parameter.clone(), signatur.namen.clone());
+            let hat_vorgabe: Vec<bool> = signatur.vorgaben.iter().map(Option::is_some).collect();
+            if ohne.len() + mit.len() > parameter.len() {
+                continue;
+            }
+            let mut stellen: Vec<Option<&Ausdruck>> = vec![None; parameter.len()];
+            for (stelle, wert) in ohne.iter().enumerate() {
+                stellen[stelle] = Some(wert);
+            }
+            let mut gut = true;
+            for (wie, wert) in mit {
+                match namen.iter().position(|n| nackter_name(n) == wie) {
+                    Some(stelle) if stellen[stelle].is_none() => stellen[stelle] = Some(wert),
+                    _ => gut = false,
+                }
+            }
+            if !gut || stellen.iter().zip(&hat_vorgabe).any(|(wert, vorgabe)| wert.is_none() && !vorgabe) {
+                continue;
+            }
+            let paare: Vec<(&Ausdruck, Typ)> = stellen.iter().zip(&parameter).filter_map(|(wert, typ)| wert.map(|w| (w, *typ))).collect();
+            if paare.iter().all(|(wert, typ)| wert.typ == *typ) {
+                genau.push(intern);
+            } else if paare.iter().all(|(wert, typ)| {
+                let mut probe = (*wert).clone();
+                self.anpassen(&mut probe, *typ)
+            }) {
+                geht.push(intern);
+            }
+        }
+        if genau.is_empty() { geht } else { genau }
+    }
+
+    /// Wie eine Fassung in einer Meldung aussieht: `zeig(ZOI, KETTN)`.
+    fn fassung_text(&self, name: &str, intern: &str) -> String {
+        let typen: Vec<String> = self.signaturen[intern].parameter.iter().map(|t| self.typ_wort(*t)).collect();
+        format!("{}({})", crate::treiber::ohne_marken(name), typen.join(", "))
+    }
+
+    /// Der Aufruf einer Funktion, die es in mehreren Fassungen gibt: Welche gemeint ist, ergibt
+    /// sich aus den Typen der Werte.
+    fn ueberladener_aufruf(&mut self, name: &mut String, argumente: &mut Vec<Ausdruck>, pos: Position) -> Typ {
+        // Erst die Werte prüfen (bei einem Wert mit Namen den Wert dahinter): Von ihren Typen hängt alles ab.
+        let mut ohne: Vec<Ausdruck> = Vec::new();
+        let mut mit: Vec<(String, Ausdruck)> = Vec::new();
+        for argument in argumente.iter_mut() {
+            match &mut argument.art {
+                AusdruckArt::Benannt { name, wert } => {
+                    self.ausdruck(wert);
+                    mit.push((nackter_name(name).to_string(), (**wert).clone()));
+                }
+                _ => {
+                    self.ausdruck(argument);
+                    ohne.push(argument.clone());
+                }
+            }
+        }
+        if ohne.iter().chain(mit.iter().map(|(_, wert)| wert)).any(|wert| wert.typ == Typ::Fehler) {
+            return Typ::Fehler;
+        }
+        let passend = self.passende_fassungen(name, &ohne, &mit);
+        let alle = self.ueberladen[name.as_str()].clone();
+        let texte = |p: &Self, fassungen: &[String]| fassungen.iter().map(|f| p.fassung_text(name, f)).collect::<Vec<_>>().join(", ");
+        if passend.len() != 1 {
+            let mut gegeben: Vec<String> = ohne.iter().map(|wert| self.typ_wort(wert.typ)).collect();
+            gegeben.extend(mit.iter().map(|(wie, wert)| format!("{wie}: {}", self.typ_wort(wert.typ))));
+            let meldung = if passend.is_empty() {
+                format!("Ka Fassung von '{name}' passt zu ({}). Es gibt: {}.", gegeben.join(", "), texte(self, &alle))
+            } else {
+                format!(
+                    "Zu ({}) passn mehrere Fassungen von '{name}': {}. Sog genauer, wöche du manst (zum Beispü mit an Typ bei da Variable).",
+                    gegeben.join(", "),
+                    texte(self, &passend)
+                )
+            };
+            self.melde(pos, meldung);
+            return Typ::Fehler;
+        }
+        let intern = passend[0].clone();
+        *name = intern.clone();
+        // Die Werte sind schon geprüft: jetzt nur noch an ihre Stelle, und was fehlt, bekommt seine Vorgabe.
+        if !self.ordne_funktion(&intern, argumente, pos) {
+            return Typ::Fehler;
+        }
+        let typen: Vec<Typ> = argumente
+            .iter_mut()
+            .map(|wert| if matches!(wert.art, AusdruckArt::Vorgabe { .. }) { self.ausdruck(wert) } else { wert.typ })
+            .collect();
+        self.aufruf(&intern, argumente, &typen, pos)
+    }
+
+    /// Die Funktion, die für dieses Rechenzeichen und diese Werte festgelegt ist, wenn es genau eine gibt.
+    fn operator(&mut self, zeichen: &str, werte: &[&Ausdruck]) -> Option<String> {
+        if !self.ueberladen.contains_key(zeichen) && !self.signaturen.contains_key(zeichen) {
+            return None;
+        }
+        let werte: Vec<Ausdruck> = werte.iter().map(|wert| (*wert).clone()).collect();
+        let mut passend = self.passende_fassungen(zeichen, &werte, &[]);
+        if passend.len() == 1 { passend.pop() } else { None }
     }
 }
 
@@ -6981,5 +7258,69 @@ mod tests {
         // Was nicht mit SOG AU angesagt ist, bleibt eine Kopie: die Variable einer Schleife, ein Parameter.
         let f = fehler("FIA i VON 1 BIS 3 TUA\n SOG AU f = FUNKTIAUN() => i += 1 OIDA\nPASST SCHO");
         assert!(f.meldung.starts_with("'i' kummt von außn und is ka Variable, de mit SOG AU augsogt is"), "{}", f.meldung);
+    }
+
+    #[test]
+    fn ueberladen_und_rechenzeichen() {
+        const KOPF: &str = "STRUKTUR V\n x ZOI\nPASST SCHO\n\
+             FUNKTIAUN zeig(z ZOI) GIBT ZRUCK ZOI\n GIB ZRUCK 1 OIDA\nPASST SCHO\n\
+             FUNKTIAUN zeig(k KOMMAZOI) GIBT ZRUCK ZOI\n GIB ZRUCK 2 OIDA\nPASST SCHO\n\
+             FUNKTIAUN zeig(t KETTN, dazua ZOI = 7) GIBT ZRUCK ZOI\n GIB ZRUCK 3 OIDA\nPASST SCHO\n\
+             FUNKTIAUN +(a V, b V) GIBT ZRUCK V\n GIB ZRUCK V(a.x + b.x) OIDA\nPASST SCHO\n\
+             FUNKTIAUN -(a V) GIBT ZRUCK V\n GIB ZRUCK V(-a.x) OIDA\nPASST SCHO\n\
+             FUNKTIAUN <(a V, b V) GIBT ZRUCK JONA\n GIB ZRUCK a.x < b.x OIDA\nPASST SCHO\n";
+        let programm = ok(&format!(
+            "{KOPF}SOG AU a = zeig(1) OIDA\nSOG AU b = zeig(1.5) OIDA\nSOG AU c = zeig(\"x\") OIDA\nSOG AU d = zeig(dazua: 2, t: \"x\") OIDA\n\
+             SOG AU v = V(1) + V(2) OIDA\nSOG AU m = -v OIDA\nSOG AU g = v >= m OIDA\nv += V(5) OIDA\nSOG AU zoin = 1 + 2 OIDA\nSOG AU gr = v > m OIDA"
+        ));
+        let wert = |stelle: usize| {
+            let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[stelle].art else { panic!("{:?}", programm.haupt[stelle]) };
+            wert.clone()
+        };
+        let aufruf = |stelle: usize| match wert(stelle).art {
+            AusdruckArt::Aufruf { name, argumente } => (name, argumente),
+            anders => panic!("{anders:?}"),
+        };
+        // Jede Fassung hat ihren eigenen Namen; die Typen der Werte sagen, welche gemeint ist.
+        assert_eq!((aufruf(0).0.as_str(), aufruf(1).0.as_str(), aufruf(2).0.as_str()), ("zeig#01", "zeig#02", "zeig#03"));
+        assert_eq!(programm.funktionen.iter().filter(|f| f.name.starts_with("zeig#0")).count(), 3);
+        // Mit Vorgabe und mit Namen: Die Werte stehen danach in der Reihenfolge der Parameter.
+        assert!(matches!(aufruf(2).1[1].art, AusdruckArt::Zoi(7)));
+        let (name, werte) = aufruf(3);
+        assert!(name == "zeig#03" && matches!(werte[0].art, AusdruckArt::Text(_)) && matches!(werte[1].art, AusdruckArt::Zoi(2)));
+        // Rechenzeichen: aus der Rechnung wird der Aufruf der Funktion mit diesem Namen.
+        assert_eq!(aufruf(4).0, "+");
+        assert_eq!(aufruf(5).0, "-");
+        // v >= m ist NED (v < m).
+        let AusdruckArt::Unaer { op: UnaerOp::Ned, innen } = wert(6).art else { panic!("{:?}", wert(6).art) };
+        assert!(matches!(&innen.art, AusdruckArt::Aufruf { name, .. } if name == "<"));
+        // v += w ist v = v + w.
+        let AnweisungArt::Zuweisung { op: None, wert: summe, .. } = &programm.haupt[7].art else { panic!("{:?}", programm.haupt[7].art) };
+        assert!(matches!(&summe.art, AusdruckArt::Aufruf { name, .. } if name == "+"));
+        // Womit die Sprache selbst rechnen kann, bleibt, wie es ist.
+        assert!(matches!(wert(8).art, AusdruckArt::Binaer { .. }));
+        // v > m ist m < v: dieselbe Funktion, die Seiten getauscht.
+        let (name, werte) = aufruf(9);
+        assert!(name == "<" && matches!(&werte[0].art, AusdruckArt::Variable { name, .. } if name == "m"), "{werte:?}");
+        assert_eq!(
+            fehler(&format!("{KOPF}FUNKTIAUN *(a ZOI, b KOMMAZOI) GIBT ZRUCK ZOI\n GIB ZRUCK a OIDA\nPASST SCHO")).meldung,
+            "Damit rechnet OIDA scho söwa: '*' kaunst nur fia eigene Typen festlegn."
+        );
+
+        for (quelle, meldung) in [
+            ("zeig(WOAHR) OIDA", "Ka Fassung von 'zeig' passt zu (JONA). Es gibt: zeig(ZOI), zeig(KOMMAZOI), zeig(KETTN, ZOI)."),
+            ("zeig() OIDA", "Ka Fassung von 'zeig' passt zu (). Es gibt: zeig(ZOI), zeig(KOMMAZOI), zeig(KETTN, ZOI)."),
+            ("SOG AU f = zeig OIDA", "'zeig' gibt's in mehreren Fassungen: Ois Wert geht des ned, weu ned feststeht, wöche gmant is. Pack den Aufruf in a FUNKTIAUN ohne Nom."),
+            ("SCHREIB(V(1) + 1) OIDA", "A V + a ZOI? Des geht si ned aus."),
+            ("SCHREIB(V(1) * V(1)) OIDA", "A V * a V? Des geht si ned aus."),
+            ("FUNKTIAUN zeig(nomoi ZOI) GIBT ZRUCK ZOI\n GIB ZRUCK 4 OIDA\nPASST SCHO", "De FUNKTIAUN 'zeig' gibt's scho mit genau de Werte. Zwa Fassungen miassn si in de Typen von ihre Werte unterscheidn."),
+            ("FUNKTIAUN *(a V) GIBT ZRUCK V\n GIB ZRUCK a OIDA\nPASST SCHO", "'*' braucht genau zwa Werte: den links und den rechts vom Zeichn."),
+            ("FUNKTIAUN /(a V, b V)\nPASST SCHO", "'/' muass wos zruckgebn: des Ergebnis von da Rechnung."),
+        ] {
+            assert_eq!(fehler(&format!("{KOPF}{quelle}")).meldung, meldung, "{quelle}");
+        }
+        // Passen zwei Fassungen gleich gut, muss man es genauer sagen.
+        let f = fehler("FUNKTIAUN f(a KOMMAZOI, b ZOI)\nPASST SCHO\nFUNKTIAUN f(a ZOI, b KOMMAZOI)\nPASST SCHO\nf(1, 2) OIDA");
+        assert!(f.meldung.starts_with("Zu (ZOI, ZOI) passn mehrere Fassungen von 'f': f(KOMMAZOI, ZOI), f(ZOI, KOMMAZOI)."), "{}", f.meldung);
     }
 }

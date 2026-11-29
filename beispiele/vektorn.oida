@@ -1,0 +1,78 @@
+# Rechenzeichen für einen eigenen Typ und mehrere Fassungen einer Funktion: Rechnen mit Vektoren.
+
+STRUKTUR Vektor
+    x KOMMAZOI
+    y KOMMAZOI
+PASST SCHO
+
+FUNKTIAUN +(a Vektor, b Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(a.x + b.x, a.y + b.y) OIDA
+PASST SCHO
+
+FUNKTIAUN -(a Vektor, b Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(a.x - b.x, a.y - b.y) OIDA
+PASST SCHO
+
+# Das Minus davor: -v
+FUNKTIAUN -(a Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(-a.x, -a.y) OIDA
+PASST SCHO
+
+FUNKTIAUN *(a Vektor, moi KOMMAZOI) GIBT ZRUCK Vektor
+    GIB ZRUCK Vektor(a.x * moi, a.y * moi) OIDA
+PASST SCHO
+
+FUNKTIAUN *(moi KOMMAZOI, a Vektor) GIBT ZRUCK Vektor
+    GIB ZRUCK a * moi OIDA
+PASST SCHO
+
+# Der längere ist der größere. Daraus ergeben sich auch >, <= und >=.
+FUNKTIAUN <(a Vektor, b Vektor) GIBT ZRUCK JONA
+    GIB ZRUCK läng(a) < läng(b) OIDA
+PASST SCHO
+
+FUNKTIAUN läng(v Vektor) GIBT ZRUCK KOMMAZOI
+    GIB ZRUCK WURZL(v.x * v.x + v.y * v.y) OIDA
+PASST SCHO
+
+# Dieselbe Funktion in drei Fassungen: Welche gemeint ist, sagen die Werte.
+FUNKTIAUN beschreib(v Vektor) GIBT ZRUCK KETTN
+    GIB ZRUCK $"({v.x:1} | {v.y:1})" OIDA
+PASST SCHO
+
+FUNKTIAUN beschreib(wert KOMMAZOI) GIBT ZRUCK KETTN
+    GIB ZRUCK $"{wert:2}" OIDA
+PASST SCHO
+
+FUNKTIAUN beschreib(weg LISTN VON Vektor) GIBT ZRUCK KETTN
+    SOG AU text = "" OIDA
+    FIA JEDE v IN weg TUA
+        WENN text != "" DAUN
+            text += " -> " OIDA
+        PASST SCHO
+        text += beschreib(v) OIDA
+    PASST SCHO
+    GIB ZRUCK text OIDA
+PASST SCHO
+
+# Ein Ball fliegt: jede Runde kommt die Geschwindigkeit zum Ort, die Schwerkraft zur Geschwindigkeit.
+SOG AU ort = Vektor(0, 0) OIDA
+SOG AU tempo = Vektor(3, 4) OIDA
+SOG AU schwerkroft = Vektor(0, -1) OIDA
+SOG AU weg = [ort] OIDA
+FIA runde VON 1 BIS 6 TUA
+    ort += tempo OIDA
+    tempo += schwerkroft OIDA
+    HAU EINE(weg, ort) OIDA
+PASST SCHO
+SCHREIB(beschreib(weg)) OIDA
+
+SOG AU hechsta = weg[0] OIDA
+FIA JEDE punkt IN weg TUA
+    WENN Vektor(0, punkt.y) > Vektor(0, hechsta.y) DAUN
+        hechsta = punkt OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB("Am hechstn bei", beschreib(hechsta), "so weit weg:", beschreib(läng(hechsta))) OIDA
+SCHREIB("Zruck zum Aufaung:", beschreib(-ort), "hoibe Streckn:", beschreib(0.5 * ort)) OIDA
+SCHREIB(ort - weg[1] >= weg[1], weg[1] <= weg[2]) OIDA
