@@ -164,8 +164,14 @@ FUNKTIAUN sortier VON T(liste LISTN VON T, vuaher FUNKTIAUN(T, T) GIBT ZRUCK JON
     PASST SCHO
 PASST SCHO
 
+# Die Liste von klein nach groß, als neue Liste: gordnet([3, 1, 2]) ist [1, 2, 3].
+# (Für alles, was man mit < vergleichen kann; für eine andere Reihenfolge gibt es sortiert.)
+FUNKTIAUN gordnet VON T IS A Vagleichboa(liste LISTN VON T) GIBT ZRUCK LISTN VON T
+    GIB ZRUCK sortiert(liste, FUNKTIAUN(a T, b T) => a < b) OIDA
+PASST SCHO
+
 # Das kleinste Element, oder NIX bei einer leeren Liste. (Für alles, was man mit < vergleichen kann.)
-FUNKTIAUN klanstes VON T(liste LISTN VON T) GIBT ZRUCK VIELLEICHT T
+FUNKTIAUN klanstes VON T IS A Vagleichboa(liste LISTN VON T) GIBT ZRUCK VIELLEICHT T
     WENN LÄNGN(liste) == 0 DAUN
         GIB ZRUCK NIX OIDA
     PASST SCHO
@@ -179,7 +185,7 @@ FUNKTIAUN klanstes VON T(liste LISTN VON T) GIBT ZRUCK VIELLEICHT T
 PASST SCHO
 
 # Das größte Element, oder NIX bei einer leeren Liste.
-FUNKTIAUN größtes VON T(liste LISTN VON T) GIBT ZRUCK VIELLEICHT T
+FUNKTIAUN größtes VON T IS A Vagleichboa(liste LISTN VON T) GIBT ZRUCK VIELLEICHT T
     WENN LÄNGN(liste) == 0 DAUN
         GIB ZRUCK NIX OIDA
     PASST SCHO

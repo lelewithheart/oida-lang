@@ -554,6 +554,26 @@ impl Pruefer<'_> {
         for ((offen, bedingung), typ) in parameter.iter().zip(bedingungen).zip(typen) {
             let Some((name, bedingung_pos)) = bedingung else { continue };
             let (ist, schnittstelle) = (self.wort(Schluessel::Is).to_string(), self.wort(Schluessel::Interface).to_string());
+            // Drei Bedingungen kennt die Sprache selbst: Sie fragen nach einer Eigenschaft des Typs, nicht nach einer Schnittstelle.
+            if !self.klassen_nummern.contains_key(name)
+                && let Some(was) = eingebaute_bedingung(name)
+            {
+                let erfuellt = match name.as_str() {
+                    "Rechnzoi" => matches!(typ, Typ::Zoi | Typ::Kommazoi),
+                    "Vagleichboa" => matches!(typ, Typ::Zoi | Typ::Kommazoi | Typ::Kettn) || self.hat_kleiner(*typ),
+                    _ => !matches!(typ, Typ::Verzeichnis(_) | Typ::Nix) && self.json_hindernis(*typ, &mut Vec::new()).is_none(),
+                };
+                if !erfuellt && *typ != Typ::Fehler {
+                    let meldung = format!(
+                        "Bei '{}' muass {offen} {was} sei ({offen} {ist} {name}), oba {} is des ned.",
+                        crate::treiber::ohne_marken(vorlage),
+                        self.typ_name(*typ)
+                    );
+                    self.melde(pos, meldung);
+                    passt = false;
+                }
+                continue;
+            }
             let Some(s) = self.klassen_nummern.get(name).copied().filter(|s| self.typen.klassen[*s as usize].schnittstelle) else {
                 let meldung = if self.klassen_nummern.contains_key(name) || self.struktur_nummern.contains_key(name) {
                     format!("'{name}' is ka {schnittstelle}, des kaun ma ned kenna.")
@@ -660,6 +680,9 @@ impl Pruefer<'_> {
         self.fassung = aussen_fassung;
         self.typen.klassen[nummer as usize].felder = felder;
         self.typen.klassen[nummer as usize].methoden = methoden;
+        // KLASSE Stapl VON T KAUN Bella: Für diese Fassung prüfen, ob sie wirklich alles hat.
+        let kann = k.kann.clone();
+        self.kann_pruefen(nummer as usize, &voller_name, &kann);
         k.name = voller_name;
         k.typ_parameter.clear();
         self.offene_klassen.push((nummer, k, umgebung));
@@ -2007,16 +2030,6 @@ impl Pruefer<'_> {
     fn klassen_namen(&mut self, definitionen: &[KlassenDef]) {
         for (nummer, k) in definitionen.iter().enumerate() {
             let vorlage = !k.typ_parameter.is_empty();
-            if let (true, Some((_, pos))) = (vorlage, k.kann.first()) {
-                let meldung = format!(
-                    "A Vorlog wia '{}' kaun no kane {}: Des geht derweil nur bei ana {} ohne {}.",
-                    k.name,
-                    self.wort(Schluessel::Interface),
-                    self.wort(Schluessel::Class),
-                    self.wort(Schluessel::From)
-                );
-                self.melde(*pos, meldung);
-            }
             self.typen.klassen.push(KlassenInfo {
                 name: k.name.clone(),
                 vorlage,
@@ -2253,46 +2266,52 @@ impl Pruefer<'_> {
 
         // KAUN: Hat die Klasse wirklich jede Methode, die die Schnittstelle verlangt?
         for &n in &gueltig {
-            for (name, pos) in definitionen[n].kann.clone() {
-                let klassen_name = definitionen[n].name.clone();
-                let Some(s) = self.klassen_nummern.get(&name).copied().filter(|s| self.typen.klassen[*s as usize].schnittstelle)
-                else {
-                    let meldung = if self.klassen_nummern.contains_key(&name) || self.struktur_nummern.contains_key(&name) {
-                        format!("'{name}' is ka {}, des kaun ma ned kenna.", self.wort(Schluessel::Interface))
-                    } else {
-                        format!("De {} '{name}' kenn i ned.{}", self.wort(Schluessel::Interface), self.hinweis(&name))
-                    };
-                    self.melde(pos, meldung);
-                    continue;
+            let (klassen_name, kann) = (definitionen[n].name.clone(), definitionen[n].kann.clone());
+            self.kann_pruefen(n, &klassen_name, &kann);
+        }
+    }
+
+    /// KAUN: Hat die Klasse mit der Nummer `n` wirklich jede Methode, die die Schnittstellen verlangen?
+    /// Für jede, die sie kann, wird das bei ihr eingetragen.
+    fn kann_pruefen(&mut self, n: usize, klassen_name: &str, kann: &[(String, Position)]) {
+        for (name, pos) in kann.iter().cloned() {
+            let Some(s) = self.klassen_nummern.get(&name).copied().filter(|s| self.typen.klassen[*s as usize].schnittstelle)
+            else {
+                let meldung = if self.klassen_nummern.contains_key(&name) || self.struktur_nummern.contains_key(&name) {
+                    format!("'{name}' is ka {}, des kaun ma ned kenna.", self.wort(Schluessel::Interface))
+                } else {
+                    format!("De {} '{name}' kenn i ned.{}", self.wort(Schluessel::Interface), self.hinweis(&name))
                 };
-                let verlangt = self.typen.klassen[s as usize].methoden.clone();
-                let mut passt = true;
-                for m in &verlangt {
-                    let gefunden = self.typen.klassen[n].methoden.iter().find(|eigene| eigene.name == m.name).cloned();
-                    let meldung = match gefunden {
-                        None => format!(
-                            "'{klassen_name}' kaun '{name}' no ned: De Methode '{}' fehlt.",
-                            m.name
-                        ),
-                        Some(eigene) if eigene.parameter != m.parameter || eigene.rueckgabe != m.rueckgabe => format!(
-                            "'{klassen_name}' kaun '{name}' no ned: De Methode '{}' muass de gleichn Werte nehma \
-                             und des Gleiche zruckgebn wia in da {}.",
-                            m.name,
-                            self.wort(Schluessel::Interface)
-                        ),
-                        Some(eigene) if eigene.gheim => format!(
-                            "'{klassen_name}' kaun '{name}' no ned: De Methode '{}' is {}, de siecht kana.",
-                            m.name,
-                            self.wort(Schluessel::Private)
-                        ),
-                        Some(_) => continue,
-                    };
-                    self.melde(pos, meldung);
-                    passt = false;
-                }
-                if passt && !self.typen.klassen[n].kann.contains(&s) {
-                    self.typen.klassen[n].kann.push(s);
-                }
+                self.melde(pos, meldung);
+                continue;
+            };
+            let verlangt = self.typen.klassen[s as usize].methoden.clone();
+            let mut passt = true;
+            for m in &verlangt {
+                let gefunden = self.typen.klassen[n].methoden.iter().find(|eigene| eigene.name == m.name).cloned();
+                let meldung = match gefunden {
+                    None => format!(
+                        "'{klassen_name}' kaun '{name}' no ned: De Methode '{}' fehlt.",
+                        m.name
+                    ),
+                    Some(eigene) if eigene.parameter != m.parameter || eigene.rueckgabe != m.rueckgabe => format!(
+                        "'{klassen_name}' kaun '{name}' no ned: De Methode '{}' muass de gleichn Werte nehma \
+                         und des Gleiche zruckgebn wia in da {}.",
+                        m.name,
+                        self.wort(Schluessel::Interface)
+                    ),
+                    Some(eigene) if eigene.gheim => format!(
+                        "'{klassen_name}' kaun '{name}' no ned: De Methode '{}' is {}, de siecht kana.",
+                        m.name,
+                        self.wort(Schluessel::Private)
+                    ),
+                    Some(_) => continue,
+                };
+                self.melde(pos, meldung);
+                passt = false;
+            }
+            if passt && !self.typen.klassen[n].kann.contains(&s) {
+                self.typen.klassen[n].kann.push(s);
             }
         }
     }
@@ -5322,6 +5341,25 @@ impl Pruefer<'_> {
     }
 }
 
+/// Die Bedingungen an eine Vorlage, die die Sprache selbst kennt (`VON T IS A Vagleichboa`), und
+/// wie eine Meldung sie beschreibt. Gibt es eine Schnittstelle mit so einem Namen, gilt die.
+fn eingebaute_bedingung(name: &str) -> Option<&'static str> {
+    match name {
+        "Rechnzoi" => Some("a Zoi (ZOI oda KOMMAZOI)"),
+        "Vagleichboa" => Some("wos, des si mit < vagleichn losst,"),
+        "Schlissl" => Some("wos, des a Schlissl in an VAZEICHNIS sei kaun,"),
+        _ => None,
+    }
+}
+
+impl Pruefer<'_> {
+    /// Ist für zwei Werte dieses Typs das Zeichen `<` als Funktion festgelegt?
+    fn hat_kleiner(&mut self, typ: Typ) -> bool {
+        let probe = Ausdruck { art: AusdruckArt::Nix, pos: Position::default(), typ };
+        self.operator("<", &[&probe, &probe]).is_some()
+    }
+}
+
 /// Der Name, wie er im Programm steht: ohne die Marken, die er beim Zusammenführen der Dateien
 /// bekommen haben kann (`raum.name`, `name#3`).
 fn nackter_name(name: &str) -> &str {
@@ -7322,5 +7360,46 @@ mod tests {
         // Passen zwei Fassungen gleich gut, muss man es genauer sagen.
         let f = fehler("FUNKTIAUN f(a KOMMAZOI, b ZOI)\nPASST SCHO\nFUNKTIAUN f(a ZOI, b KOMMAZOI)\nPASST SCHO\nf(1, 2) OIDA");
         assert!(f.meldung.starts_with("Zu (ZOI, ZOI) passn mehrere Fassungen von 'f': f(KOMMAZOI, ZOI), f(ZOI, KOMMAZOI)."), "{}", f.meldung);
+    }
+
+    #[test]
+    fn bedingungen_die_die_sprache_kennt() {
+        const KOPF: &str = "STRUKTUR P\n x ZOI\nPASST SCHO\nSTRUKTUR B\n x ZOI\nPASST SCHO\nKLASSE D\n n ZOI\nPASST SCHO\n\
+             FUNKTIAUN <(a B, b B) GIBT ZRUCK JONA\n GIB ZRUCK a.x < b.x OIDA\nPASST SCHO\n\
+             FUNKTIAUN gr VON T IS A Vagleichboa(a T, b T) GIBT ZRUCK T\n WENN a < b DAUN\n  GIB ZRUCK b OIDA\n PASST SCHO\n GIB ZRUCK a OIDA\nPASST SCHO\n\
+             FUNKTIAUN dopplt VON T IS A Rechnzoi(a T) GIBT ZRUCK KOMMAZOI\n GIB ZRUCK a * 2.0 OIDA\nPASST SCHO\n\
+             FUNKTIAUN schl VON T IS A Schlissl(a T) GIBT ZRUCK VAZEICHNIS VON T UND ZOI\n GIB ZRUCK VAZEICHNIS VON T UND ZOI() OIDA\nPASST SCHO\n";
+        // Vergleichen: Zahlen, Texte und alles mit einem eigenen <. Zahl: ZOI und KOMMAZOI. Schlüssel: was für sich steht.
+        ok(&format!(
+            "{KOPF}SOG AU a = gr(1, 2) OIDA\nSOG AU b = gr(1.5, 2.5) OIDA\nSOG AU c = gr(\"a\", \"b\") OIDA\nSOG AU d = gr(B(1), B(2)) OIDA\n\
+             SOG AU e = dopplt(1) + dopplt(1.5) OIDA\nSOG AU f = schl(P(1)) OIDA\nSOG AU g = schl((1, \"a\")) OIDA\nSOG AU h = schl(WOAHR) OIDA"
+        ));
+        for (quelle, meldung) in [
+            ("gr(WOAHR, FOISCH) OIDA", "Bei 'gr' muass T wos, des si mit < vagleichn losst, sei (T IS A Vagleichboa), oba a JONA is des ned."),
+            ("gr(P(1), P(2)) OIDA", "Bei 'gr' muass T wos, des si mit < vagleichn losst, sei (T IS A Vagleichboa), oba a P is des ned."),
+            ("dopplt(\"a\") OIDA", "Bei 'dopplt' muass T a Zoi (ZOI oda KOMMAZOI) sei (T IS A Rechnzoi), oba a KETTN is des ned."),
+            ("schl(D(1)) OIDA", "Bei 'schl' muass T wos, des a Schlissl in an VAZEICHNIS sei kaun, sei (T IS A Schlissl), oba a D is des ned."),
+        ] {
+            assert_eq!(fehler(&format!("{KOPF}{quelle}")).meldung, meldung, "{quelle}");
+        }
+        // Heißt eine Schnittstelle so, gilt die.
+        let f = fehler("SCHNITTSTÖ Schlissl\n FUNKTIAUN sperr()\nPASST SCHO\nFUNKTIAUN f VON T IS A Schlissl(a T)\nPASST SCHO\nf(1) OIDA");
+        assert_eq!(f.meldung, "Bei 'f' muass T 'Schlissl' kenna (T IS A Schlissl), oba a ZOI kaun des ned.");
+    }
+
+    #[test]
+    fn vorlagen_koennen_schnittstellen() {
+        const KOPF: &str = "SCHNITTSTÖ Zöhboa\n FUNKTIAUN wia_vü() GIBT ZRUCK ZOI\nPASST SCHO\n\
+             KLASSE Stapl VON T KAUN Zöhboa\n drin LISTN VON T\n FUNKTIAUN wia_vü() GIBT ZRUCK ZOI\n  GIB ZRUCK LÄNGN(SÖWA.drin) OIDA\n PASST SCHO\nPASST SCHO\n";
+        let programm = ok(&format!("{KOPF}SOG AU s = Stapl VON ZOI([1]) OIDA\nSOG AU z Zöhboa = s OIDA\nSOG AU n = z.wia_vü() OIDA\nSOG AU olle LISTN VON Zöhboa = [s, Stapl VON KETTN([])] OIDA"));
+        // Jede Fassung trägt für sich ein, dass sie die Schnittstelle kann.
+        let zoehbar = programm.typen.klassen.iter().position(|k| k.name == "Zöhboa").unwrap() as u32;
+        for name in ["Stapl VON ZOI", "Stapl VON KETTN"] {
+            let k = programm.typen.klassen.iter().find(|k| k.name == name).unwrap_or_else(|| panic!("{name} fehlt"));
+            assert_eq!(k.kann, vec![zoehbar], "{name}");
+        }
+        // Stimmt eine Methode nicht oder fehlt sie, sagt es der Compiler bei der Fassung.
+        let f = fehler("SCHNITTSTÖ Zöhboa\n FUNKTIAUN wia_vü() GIBT ZRUCK ZOI\nPASST SCHO\nKLASSE Sackl VON T KAUN Zöhboa\n drin T\nPASST SCHO\nSOG AU s = Sackl VON ZOI(1) OIDA");
+        assert_eq!(f.meldung, "'Sackl VON ZOI' kaun 'Zöhboa' no ned: De Methode 'wia_vü' fehlt.");
     }
 }

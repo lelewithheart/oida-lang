@@ -1,0 +1,41 @@
+BRAUCH listen OIDA
+BRAUCH mengen OIDA
+
+STRUKTUR Punkt
+    x ZOI
+PASST SCHO
+
+KLASSE Ding
+    n ZOI
+PASST SCHO
+
+SCHNITTSTÖ Zöhboa
+    FUNKTIAUN wia_vü() GIBT ZRUCK ZOI
+PASST SCHO
+
+KLASSE Stapl VON T KAUN Zöhboa
+    drin LISTN VON T
+    FUNKTIAUN wia_vü() GIBT ZRUCK KETTN
+        GIB ZRUCK "vü" OIDA
+    PASST SCHO
+PASST SCHO
+
+KLASSE Sackl VON T KAUN Zöhboa, Gibtsned
+    drin LISTN VON T
+PASST SCHO
+
+FUNKTIAUN greßa VON T IS A Vagleichboa(a T, b T) GIBT ZRUCK T
+    GIB ZRUCK a OIDA
+PASST SCHO
+
+FUNKTIAUN schnitt VON T IS A Rechnzoi(zoin LISTN VON T) GIBT ZRUCK KOMMAZOI
+    GIB ZRUCK 0.0 OIDA
+PASST SCHO
+
+SCHREIB(greßa(WOAHR, FOISCH)) OIDA
+SCHREIB(greßa(Punkt(1), Punkt(2))) OIDA
+SCHREIB(schnitt(["a"])) OIDA
+SCHREIB(größtes([Punkt(1)]) ODA HOID Punkt(0)) OIDA
+SOG AU m = Menge VON Ding() OIDA
+SOG AU s = Stapl VON ZOI([1]) OIDA
+SOG AU t = Sackl VON ZOI([1]) OIDA

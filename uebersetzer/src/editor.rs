@@ -1541,7 +1541,7 @@ mod tests {
             r#""name":"i","art":"variable","text":"FIA i VON 1 BIS 3 TUA","doku":"","aus":"","zu":"","parameter":[],"typ":"INT""#,
             r#""name":"zöhla","art":"variable","text":"SOG AU zöhla = zamm_zöhn(1,","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["zamm_zöhn()"],"jedes":false,"von":34,"bis":34,"innen":false,"raum":"","gheim":false,"#,
             // Aus der Bibliothek, samt Erklärung; "VON DRAUSSN" wird nicht gezeigt.
-            r#"{"name":"klemm","art":"funktion","text":"klemm VON T(wert T, untn T, obn T) GIBT ZRUCK T","doku":"Hält den Wert zwischen `untn` und `obn`: klemm(15, 0, 10) ist 10.\n(Für alles, was man mit < vergleichen kann.)","aus":"mathe","zu":"","parameter":["wert","untn","obn"],"typ":"T""#,
+            r#"{"name":"klemm","art":"funktion","text":"klemm VON T IS A Vagleichboa(wert T, untn T, obn T) GIBT ZRUCK T","doku":"Hält den Wert zwischen `untn` und `obn`: klemm(15, 0, 10) ist 10.\n(Für alles, was man mit < vergleichen kann.)","aus":"mathe","zu":"","parameter":["wert","untn","obn"],"typ":"T""#,
             r#""name":"temp_ordna","art":"funktion","text":"temp_ordna() GIBT ZRUCK KETTN","doku""#,
         ] {
             assert!(namen.contains(erwartet), "{erwartet}\nfehlt in\n{namen}");
@@ -1582,7 +1582,7 @@ mod tests {
             r#""name":"prüf","art":"methode","text":"prüf(b ZOI)","doku":"","aus":"","zu":"Konto","parameter":["b"],"typ":"","eltern":"","kette":[],"jedes":false,"von":7,"bis":9,"innen":false,"raum":"","gheim":true,"#,
             r#""name":"innen","art":"variable","text":"SOG AU innen = b OIDA","doku":"","aus":"","zu":"","parameter":[],"typ":"","eltern":"","kette":["b"],"jedes":false,"von":8,"bis":9,"innen":true"#,
             // Was mit OIS dazugeholt ist, trägt den Namen des Raums.
-            r#""name":"klemm","art":"funktion","text":"klemm VON T(wert T, untn T, obn T) GIBT ZRUCK T","#,
+            r#""name":"klemm","art":"funktion","text":"klemm VON T IS A Vagleichboa(wert T, untn T, obn T) GIBT ZRUCK T","#,
             r#""aus":"mathe","zu":"","parameter":["wert","untn","obn"],"typ":"T","eltern":"","kette":[],"jedes":false,"von":0,"bis":0,"innen":false,"raum":"m","gheim":false,"#,
         ] {
             assert!(namen.contains(erwartet), "{erwartet}\nfehlt in\n{namen}");

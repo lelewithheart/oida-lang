@@ -1,0 +1,108 @@
+# Bedingungen an Vorlagen, die die Sprache selbst kennt, und Vorlagen, die eine Schnittstelle können.
+BRAUCH listen OIDA
+BRAUCH mathe OIDA
+BRAUCH mengen OIDA
+
+STRUKTUR Bruch
+    obn ZOI
+    untn ZOI
+PASST SCHO
+
+# Mit einem eigenen < ist auch ein Bruch Vagleichboa.
+FUNKTIAUN <(a Bruch, b Bruch) GIBT ZRUCK JONA
+    GIB ZRUCK a.obn * b.untn < b.obn * a.untn OIDA
+PASST SCHO
+
+# T muss sich mit < vergleichen lassen.
+FUNKTIAUN greßa VON T IS A Vagleichboa(a T, b T) GIBT ZRUCK T
+    WENN a < b DAUN
+        GIB ZRUCK b OIDA
+    PASST SCHO
+    GIB ZRUCK a OIDA
+PASST SCHO
+
+# T muss eine Zahl sein.
+FUNKTIAUN schnitt VON T IS A Rechnzoi(zoin LISTN VON T) GIBT ZRUCK KOMMAZOI
+    SOG AU summe = 0.0 OIDA
+    FIA JEDE z IN zoin TUA
+        summe += z OIDA
+    PASST SCHO
+    GIB ZRUCK summe / LÄNGN(zoin) OIDA
+PASST SCHO
+
+# T muss Schlüssel sein können.
+FUNKTIAUN wia_oft VON T IS A Schlissl(werte LISTN VON T) GIBT ZRUCK VAZEICHNIS VON T UND ZOI
+    SOG AU zöhla = VAZEICHNIS VON T UND ZOI() OIDA
+    FIA JEDE w IN werte TUA
+        zöhla[w] = (zöhla[w] ODA HOID 0) + 1 OIDA
+    PASST SCHO
+    GIB ZRUCK zöhla OIDA
+PASST SCHO
+
+SCHNITTSTÖ Zöhboa
+    FUNKTIAUN wia_vü() GIBT ZRUCK ZOI
+PASST SCHO
+
+SCHNITTSTÖ Beschreibboa
+    FUNKTIAUN beschreib() GIBT ZRUCK KETTN
+PASST SCHO
+
+# Eine Vorlage, die zwei Schnittstellen kann.
+KLASSE Stapl VON T KAUN Zöhboa, Beschreibboa
+    drin LISTN VON T
+
+    FUNKTIAUN drauf(wert T)
+        HAU EINE(SÖWA.drin, wert) OIDA
+    PASST SCHO
+
+    FUNKTIAUN wia_vü() GIBT ZRUCK ZOI
+        GIB ZRUCK LÄNGN(SÖWA.drin) OIDA
+    PASST SCHO
+
+    FUNKTIAUN beschreib() GIBT ZRUCK KETTN
+        GIB ZRUCK $"Stapl mit {LÄNGN(SÖWA.drin)}" OIDA
+    PASST SCHO
+PASST SCHO
+
+KLASSE Sackl KAUN Zöhboa
+    FUNKTIAUN wia_vü() GIBT ZRUCK ZOI
+        GIB ZRUCK 99 OIDA
+    PASST SCHO
+PASST SCHO
+
+FUNKTIAUN zöh_zamm(dinge LISTN VON Zöhboa) GIBT ZRUCK ZOI
+    SOG AU summe = 0 OIDA
+    FIA JEDE d IN dinge TUA
+        summe += d.wia_vü() OIDA
+    PASST SCHO
+    GIB ZRUCK summe OIDA
+PASST SCHO
+
+# Eine Vorlage, deren Typ eine Schnittstelle können muss, bekommt eine Vorlage, die sie kann.
+FUNKTIAUN zeig VON T IS A Beschreibboa(ding T) GIBT ZRUCK KETTN
+    GIB ZRUCK "<" + ding.beschreib() + ">" OIDA
+PASST SCHO
+
+SCHREIB(greßa(3, 7), greßa(2.5, 1.5), greßa("Apfl", "Birn"), greßa(Bruch(1, 2), Bruch(2, 3))) OIDA
+SCHREIB(schnitt([1, 2, 6]), schnitt([0.5, 1.5])) OIDA
+SCHREIB(wia_oft(["a", "b", "a"]), wia_oft([(1, 2), (1, 2), (3, 4)]), wia_oft([WOAHR, FOISCH, WOAHR])) OIDA
+
+# Die Bibliothek: kleinstes und größtes, klemm und geordnet gehen für alles, was sich vergleichen lässt.
+SCHREIB(klanstes([3, 1, 2]) ODA HOID 0, größtes(["b", "c", "a"]) ODA HOID "", klemm(15, 0, 10)) OIDA
+SCHREIB(größtes([Bruch(1, 2), Bruch(3, 4), Bruch(2, 3)]) ODA HOID Bruch(0, 1), klemm(Bruch(9, 1), Bruch(0, 1), Bruch(1, 1))) OIDA
+SCHREIB(gordnet([3, 1, 2]), gordnet(["Sepp", "Mitzi"]), gordnet([Bruch(3, 4), Bruch(1, 2)])) OIDA
+
+# Vorlagen als Schnittstelle.
+SOG AU zoin = Stapl VON ZOI([1, 2, 3]) OIDA
+SOG AU texte = Stapl VON KETTN([]) OIDA
+texte.drauf("a") OIDA
+SOG AU ans Zöhboa = zoin OIDA
+SOG AU zwa Beschreibboa = texte OIDA
+SCHREIB(ans.wia_vü(), zwa.beschreib(), zöh_zamm([zoin, texte, Sackl()])) OIDA
+SCHREIB(zeig(zoin), zeig(texte), zoin IS A Zöhboa, ans IS A Sackl) OIDA
+SOG AU zruck = ans OIS Stapl VON ZOI OIDA
+WENN zruck != NIX DAUN
+    zruck.drauf(4) OIDA
+    SCHREIB(zruck.drin, ans.wia_vü()) OIDA
+PASST SCHO
+SCHREIB(menge_aus([(1, 2), (1, 2)]).wia_vü()) OIDA

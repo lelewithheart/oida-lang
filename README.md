@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.38)
+## Die Sprache (v0.39)
 
 ### Typen
 
@@ -1409,6 +1409,31 @@ SOG AU olle LISTN VON Paar VON KETTN UND ZOI = [p] OIDA
   muass T 'Bella' kenna, oba a Katz kaun des ned`), und nicht erst an einer Zeile mitten in der
   Vorlage. Anders als mit einem Parameter vom Typ `LISTN VON Bella` behält die Funktion dabei den
   genauen Typ: Aus einer `LISTN VON Hund` kommt wieder eine `LISTN VON Hund` heraus.
+- Drei Bedingungen kennt die Sprache selbst, ohne dass es dafür eine Schnittstelle braucht:
+
+  | Bedingung | Was der Typ sein muss |
+  |---|---|
+  | `VON T IS A Rechnzoi` | eine Zahl: `ZOI` oder `KOMMAZOI` |
+  | `VON T IS A Vagleichboa` | etwas, das sich mit `<` vergleichen lässt: Zahlen, Texte und alles, wofür es ein [eigenes `<`](#mehrere-fassungen-und-eigene-rechenzeichen) gibt |
+  | `VON T IS A Schlissl` | etwas, das Schlüssel in einem [Verzeichnis](#verzeichnis) sein kann |
+
+  ```
+  FUNKTIAUN greßa VON T IS A Vagleichboa(a T, b T) GIBT ZRUCK T
+      WENN a < b DAUN
+          GIB ZRUCK b OIDA
+      PASST SCHO
+      GIB ZRUCK a OIDA
+  PASST SCHO
+
+  SCHREIB(greßa(3, 7), greßa("Apfl", "Birn")) OIDA     # 7 Birn
+  SCHREIB(greßa(WOAHR, FOISCH)) OIDA                   # Fehler beim Übersetzen: a JONA is des ned
+  ```
+
+  So sind in der Bibliothek `klanstes`, `größtes`, `gordnet` und `klemm` angesagt, und `Menge`
+  nimmt nur, was Schlüssel sein kann.
+- Eine Klasse mit `VON` kann [Schnittstellen](#schnittstellen) versprechen wie jede andere:
+  `KLASSE Stapl VON T KAUN Zöhboa`. Ob sie es hält, prüft der Compiler für jede Fassung, die
+  verwendet wird (`Stapl VON ZOI`, `Stapl VON KETTN`).
 - Eine Funktion mit `VON` kann man nicht als Wert verwenden; man packt den Aufruf in eine Funktion ohne Namen.
 
 ### Verzeichnis
@@ -1918,6 +1943,7 @@ Mit OIDA kommt eine kleine Sammlung von Funktionen, die selbst in OIDA geschrieb
 | `kopie(liste)`, `umdraht(liste)`, `zamm(a, b)` | Kopie, von hinten nach vorne, hintereinandergehängt |
 | `ausschnitt(liste, ab, anzahl)` | `anzahl` Elemente ab der Stelle `ab` |
 | `klanstes(liste)`, `größtes(liste)` | kleinstes und größtes Element, oder `NIX` |
+| `gordnet(liste)` | neue Liste von klein nach groß (für alles, was sich mit `<` vergleichen lässt) |
 | `summe(zahlen)`, `kommasumme(zahlen)` | Summe einer `LISTN VON ZOI` bzw. `KOMMAZOI` |
 | `zoin(erste, letzte)` | die ganzen Zahlen von `erste` bis `letzte` |
 | `zufoi_aus(liste)` | ein zufälliges Element, oder `NIX` |
@@ -3317,14 +3343,15 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   `SCHWOCH` gibt es nur bei Feldern von Klassen, nicht für Listen (`LISTN VON SCHWOCH ...`).
 - Ob etwas `NIX` ist, merkt sich der Compiler bei Variablen und Feldern, nicht bei Stellen in einer
   Liste. Bei Feldern vergisst er es nach jedem Aufruf wieder, auch wenn der das Feld gar nicht ändert.
-- Als Bedingung an eine Vorlage (`VON T IS A ...`) geht nur eine Schnittstelle, nicht "lässt sich
-  mit `<` vergleichen" oder "ist eine Zahl".
+- Als Bedingung an eine Vorlage (`VON T IS A ...`) geht eine Schnittstelle oder eine der drei
+  eingebauten (`Rechnzoi`, `Vagleichboa`, `Schlissl`); eigene Bedingungen dieser Art und mehrere
+  Bedingungen für denselben Typ gehen nicht.
 - Ein `FEHLA` hat eine Meldung und höchstens eine Art (einen Wert einer Aufzählung); eigene Daten
   (etwa die Nummer einer Zeile) trägt er nicht, außer in der Meldung. Die Fehler aus der
   Bibliothek haben noch keine Arten.
 - In einen Text mit `$` lassen sich Listen und Strukturen noch nicht als Ganzes einsetzen.
-- Schnittstellen: Eine Vorlage (`KLASSE Stapl VON T`) kann noch keine; eine Schnittstelle kann
-  nicht von einer anderen erben und hat keine fertigen Methoden. Können die Elemente einer
+- Schnittstellen: Eine Schnittstelle kann nicht von einer anderen erben, hat keine fertigen
+  Methoden und kann selbst keine Vorlage sein (`SCHNITTSTÖ Sammlung VON T`). Können die Elemente einer
   hingeschriebenen Liste mehrere gemeinsame Schnittstellen, gilt die erste.
 - Bei `JE NOCHDEM` gehen als Fälle Werte und Bereiche, aber noch keine Klassen (`BEI Gegner ...`)
   und keine eigenen Bedingungen.
@@ -3459,7 +3486,7 @@ größeres Programm neben RogueWave.
 | 32 | [Funktionen ohne Namen](#funktionen-als-werte) ändern Variablen von außen: Was drinnen geändert wird, ist dieselbe Variable wie draußen (Zähler, Summen, Rückrufe) | fertig |
 | 33 | [Verzeichnis](#verzeichnis) mit Strukturen, Tupeln, Aufzählungen, `JONA`, Kommazahlen und Listen als Schlüssel; Mengen mit `BRAUCH mengen` | fertig |
 | 34 | [Mehrere Fassungen](#mehrere-fassungen-und-eigene-rechenzeichen) einer Funktion (gleicher Name, andere Werte) und Rechenzeichen für eigene Typen (`FUNKTIAUN +(a Vektor, b Vektor)`) | fertig |
-| 35 | Vorlagen: Bedingungen wie "ist eine Zahl" und "lässt sich vergleichen"; Vorlagen, die eine Schnittstelle können | offen |
+| 35 | [Vorlagen](#vorlagen-von-t): eingebaute Bedingungen (`VON T IS A Rechnzoi`, `Vagleichboa`, `Schlissl`) und Klassen mit `VON`, die eine Schnittstelle können (`KLASSE Stapl VON T KAUN Zöhboa`) | fertig |
 | 36 | Werkzeuge: ein Formatierer (`oida format`) und Doku aus dem Quelltext | offen |
 | 37 | Fenster und Ton unter Linux | offen |
 | 38 | Eine Datenbank (SQLite) als erste Bibliothek, die über Schritt 29 angebunden ist | offen |

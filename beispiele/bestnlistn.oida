@@ -1,0 +1,70 @@
+# Bedingungen an Vorlagen und eine Vorlage, die eine Schnittstelle kann: eine Bestenliste für alles,
+# was sich vergleichen lässt.
+BRAUCH listen OIDA
+
+SCHNITTSTÖ Zöhboa
+    FUNKTIAUN wia_vü() GIBT ZRUCK ZOI
+PASST SCHO
+
+# T muss sich mit < vergleichen lassen; die Liste selbst kann man zählen wie alles, was Zöhboa ist.
+KLASSE Bestnlistn VON T IS A Vagleichboa KAUN Zöhboa
+    plätz ZOI
+    drin LISTN VON T = []
+
+    # Trägt den Wert ein. Sagt, auf welchem Platz er gelandet ist (ab 1), oder 0, wenn er zu schlecht war.
+    FUNKTIAUN eine(wert T) GIBT ZRUCK ZOI
+        SOG AU wo = 0 OIDA
+        SOLONG wo < LÄNGN(SÖWA.drin) UND NED (SÖWA.drin[wo] < wert) TUA
+            wo += 1 OIDA
+        PASST SCHO
+        WENN wo >= SÖWA.plätz DAUN
+            GIB ZRUCK 0 OIDA
+        PASST SCHO
+        SOG AU neiche = zamm(ausschnitt(SÖWA.drin, 0, wo), [wert]) OIDA
+        SÖWA.drin = ausschnitt(zamm(neiche, ausschnitt(SÖWA.drin, wo, LÄNGN(SÖWA.drin) - wo)), 0, SÖWA.plätz) OIDA
+        GIB ZRUCK wo + 1 OIDA
+    PASST SCHO
+
+    FUNKTIAUN wia_vü() GIBT ZRUCK ZOI
+        GIB ZRUCK LÄNGN(SÖWA.drin) OIDA
+    PASST SCHO
+PASST SCHO
+
+# Ein eigener Typ mit einem eigenen <: erst die Runden, bei Gleichstand die kürzere Zeit.
+STRUKTUR Lauf
+    wer KETTN
+    rundn ZOI
+    sekundn KOMMAZOI
+PASST SCHO
+
+FUNKTIAUN <(a Lauf, b Lauf) GIBT ZRUCK JONA
+    WENN a.rundn != b.rundn DAUN
+        GIB ZRUCK a.rundn < b.rundn OIDA
+    PASST SCHO
+    GIB ZRUCK a.sekundn > b.sekundn OIDA
+PASST SCHO
+
+FUNKTIAUN zöh_olle(dinge LISTN VON Zöhboa) GIBT ZRUCK ZOI
+    SOG AU summe = 0 OIDA
+    FIA JEDE d IN dinge TUA
+        summe += d.wia_vü() OIDA
+    PASST SCHO
+    GIB ZRUCK summe OIDA
+PASST SCHO
+
+SOG AU punkte = Bestnlistn VON ZOI(3) OIDA
+FIA JEDE p IN [120, 80, 200, 150, 90] TUA
+    SCHREIB(p, "kummt auf Plotz", punkte.eine(p)) OIDA
+PASST SCHO
+SCHREIB(punkte.drin) OIDA
+
+SOG AU läuf = Bestnlistn VON Lauf(2) OIDA
+läuf.eine(Lauf("Mitzi", 5, 61.5)) OIDA
+läuf.eine(Lauf("Sepp", 6, 80.0)) OIDA
+läuf.eine(Lauf("Resi", 6, 75.2)) OIDA
+FIA JEDE l IN läuf.drin TUA
+    SCHREIB($"{l.wer}: {l.rundn} Rundn in {l.sekundn:1} s") OIDA
+PASST SCHO
+
+SCHREIB(gordnet(["Sepp", "Mitzi", "Resi"]), größtes(läuf.drin) ODA HOID Lauf("", 0, 0)) OIDA
+SCHREIB("Eiträg insgesamt:", zöh_olle([punkte, läuf])) OIDA

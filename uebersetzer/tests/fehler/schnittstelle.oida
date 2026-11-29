@@ -46,6 +46,7 @@ PASST SCHO
 KLASSE Kistn VON T KAUN Bella
     drin T
 PASST SCHO
+SOG AU kistn = Kistn VON ZOI(1) OIDA
 
 # Wem etwas fehlt, der kann es nicht: Er passt auch nicht, wo es verlangt ist.
 SOG AU s Bella = Stumm() OIDA

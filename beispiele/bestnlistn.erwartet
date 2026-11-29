@@ -1,0 +1,10 @@
+120 kummt auf Plotz 1
+80 kummt auf Plotz 2
+200 kummt auf Plotz 1
+150 kummt auf Plotz 2
+90 kummt auf Plotz 0
+[200, 150, 120]
+Resi: 6 Rundn in 75.2 s
+Sepp: 6 Rundn in 80.0 s
+["Mitzi", "Resi", "Sepp"] Lauf("Resi", 6, 75.2)
+Eiträg insgesamt: 5

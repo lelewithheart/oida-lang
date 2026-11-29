@@ -13,7 +13,7 @@
 # Reihenfolge, in der sie dazugekommen sind. Wie eine Liste ist eine Menge ein Verweis:
 # Zwei Variablen können dieselbe meinen.
 
-KLASSE Menge VON T
+KLASSE Menge VON T IS A Schlissl
     GHEIM drin VAZEICHNIS VON T UND JONA = VAZEICHNIS VON T UND JONA()
 
     # Tut den Wert hinein. Sagt, ob er neu war.
@@ -64,7 +64,7 @@ KLASSE Menge VON T
 PASST SCHO
 
 # Eine Menge mit den Werten der Liste (doppelte fallen weg).
-FUNKTIAUN menge_aus VON T(liste LISTN VON T) GIBT ZRUCK Menge VON T
+FUNKTIAUN menge_aus VON T IS A Schlissl(liste LISTN VON T) GIBT ZRUCK Menge VON T
     SOG AU m = Menge VON T() OIDA
     FIA JEDE wert IN liste TUA
         m.eine(wert) OIDA
@@ -73,7 +73,7 @@ FUNKTIAUN menge_aus VON T(liste LISTN VON T) GIBT ZRUCK Menge VON T
 PASST SCHO
 
 # Alles, was in a oder in b ist.
-FUNKTIAUN vereint VON T(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
+FUNKTIAUN vereint VON T IS A Schlissl(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
     SOG AU m = a.kopie() OIDA
     FIA JEDE wert IN b.olle() TUA
         m.eine(wert) OIDA
@@ -82,7 +82,7 @@ FUNKTIAUN vereint VON T(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
 PASST SCHO
 
 # Nur, was in a und in b ist.
-FUNKTIAUN beides VON T(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
+FUNKTIAUN beides VON T IS A Schlissl(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
     SOG AU m = Menge VON T() OIDA
     FIA JEDE wert IN a.olle() TUA
         WENN b.hot(wert) DAUN
@@ -93,7 +93,7 @@ FUNKTIAUN beides VON T(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
 PASST SCHO
 
 # Was in a ist, aber nicht in b.
-FUNKTIAUN ohne VON T(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
+FUNKTIAUN ohne VON T IS A Schlissl(a Menge VON T, b Menge VON T) GIBT ZRUCK Menge VON T
     SOG AU m = Menge VON T() OIDA
     FIA JEDE wert IN a.olle() TUA
         WENN NED b.hot(wert) DAUN

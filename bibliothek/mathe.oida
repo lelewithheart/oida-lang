@@ -2,7 +2,7 @@
 
 # Hält den Wert zwischen `untn` und `obn`: klemm(15, 0, 10) ist 10.
 # (Für alles, was man mit < vergleichen kann.)
-FUNKTIAUN klemm VON T(wert T, untn T, obn T) GIBT ZRUCK T
+FUNKTIAUN klemm VON T IS A Vagleichboa(wert T, untn T, obn T) GIBT ZRUCK T
     WENN wert < untn DAUN
         GIB ZRUCK untn OIDA
     PASST SCHO
