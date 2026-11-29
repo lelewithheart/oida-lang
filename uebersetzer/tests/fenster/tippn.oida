@@ -1,0 +1,29 @@
+# Getippter Text, Tasten, die sich wiederholen, und Vollbild. Der Test gibt die Eingaben nach
+# Drehbuch vor (OIDA_FENSTER_TASTEN); im echten Fenster kommen sie von der Tastatur.
+BRAUCH fensta OIDA
+
+fensta_auf("Tippn", 320, 200) OIDA
+SOG AU text = "" OIDA
+SOG AU büd = 0 OIDA
+SOG AU zruck = 0 OIDA
+SOLONG fensta_offn() TUA
+    büd += 1 OIDA
+    SOG AU neich = eingabe_text() OIDA
+    WENN neich != "" DAUN
+        SCHREIB(büd, "tippt:", neich) OIDA
+    PASST SCHO
+    text += neich OIDA
+    WENN taste_wieda("ZRUCK") DAUN
+        zruck += 1 OIDA
+    PASST SCHO
+    WENN taste_neich("F11") DAUN
+        voibüd(NED is_voibüd()) OIDA
+        SCHREIB(büd, "Voibüd:", is_voibüd()) OIDA
+    PASST SCHO
+    foab(20, 20, 40) OIDA
+    hintagrund() OIDA
+    foab(255, 255, 255) OIDA
+    schrift(20) OIDA
+    text_links(10, 10, text) OIDA
+PASST SCHO
+SCHREIB(text, "| zruck:", zruck, "| Bilder:", büd) OIDA

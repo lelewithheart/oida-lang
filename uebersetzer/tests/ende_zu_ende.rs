@@ -897,6 +897,32 @@ fn fenster_sagt_was_falsch_bedient_ist() {
 }
 
 #[test]
+fn fenster_nimmt_getippten_text() {
+    // Getippter Text kommt als Text an (mit Umlauten), eine gehaltene Taste meldet sich, und
+    // Vollbild lässt sich ein- und ausschalten. Die Eingaben kommen nach Drehbuch.
+    let arbeit = arbeitsordner("fenster_tippn");
+    let exe = arbeit.join("tippn.exe");
+    uebersetze(&tests().join("fenster").join("tippn.oida"), &exe, &[]);
+    let lauf = befehl(&exe, None)
+        .env("OIDA_FENSTER_BILDER", &arbeit)
+        .env("OIDA_FENSTER_ENDE", "14")
+        .env("OIDA_FENSTER_TASTEN", "TEXT(Grüß di)@3,TEXT( Oida!)@5,ZRUCK@7-9,F11@10,F11@12")
+        .env("OIDA_TEXTE_PRUEFEN", "1")
+        .output()
+        .unwrap();
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert_eq!(
+        text(&lauf.stdout),
+        "3 tippt: Grüß di\n5 tippt:  Oida!\n10 Voibüd: WOAHR\n12 Voibüd: FOISCH\nGrüß di Oida! | zruck: 1 | Bilder: 14\n"
+    );
+    assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n");
+    // Der getippte Text steht auch im Bild: helle Punkte in der Zeile oben.
+    let bild = Bild::lies(&arbeit.join("bild_014.bmp"));
+    let hell = zaehle(&bild, 10..200, 8..36, |f| f.0 > 200 && f.1 > 200 && f.2 > 200);
+    assert!(hell > 150, "vom getippten Text sind nur {hell} helle Punkte im Bild");
+}
+
+#[test]
 fn spiel_laeuft_nach_drehbuch() {
     // Das Beispielspiel, ohne Fenster und mit Tasten nach Drehbuch: nach
     // rechts und dann hinauf zum Stern (der Zufall ist festgelegt).

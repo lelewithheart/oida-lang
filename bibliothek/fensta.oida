@@ -288,6 +288,17 @@ FUNKTIAUN lage_zruck() VON DRAUSSN "oida_g_lage_zurueck" OIDA
 FUNKTIAUN taste(name KETTN) GIBT ZRUCK JONA VON DRAUSSN "oida_g_taste" OIDA
 # Ist die Taste seit dem letzten Bild neu gedrückt worden? (Für "einmal schießen pro Druck".)
 FUNKTIAUN taste_neich(name KETTN) GIBT ZRUCK JONA VON DRAUSSN "oida_g_taste_neu" OIDA
+# Wie taste_neich, aber auch immer wieder, solange die Taste gehalten wird (so schnell, wie das
+# System Tasten wiederholt). Für "ZRUCK" und die Pfeile, wenn jemand Text eingibt.
+FUNKTIAUN taste_wieda(name KETTN) GIBT ZRUCK JONA VON DRAUSSN "oida_g_taste_wieder" OIDA
+# Was seit dem letzten Bild getippt wurde, als Text: meist "" oder ein Zeichen, so wie es die
+# Tastatur hergibt (mit Umschalt, Umlauten, Sonderzeichen). Enter, Zurück und die Pfeile sind kein
+# Text: Die fragt man mit taste_neich oder taste_wieda ab.
+FUNKTIAUN eingabe_text() GIBT ZRUCK KETTN VON DRAUSSN "oida_g_getippt" OIDA
+# Das Fenster über den ganzen Bildschirm legen (WOAHR) oder wieder zurück (FOISCH). Wie groß es
+# dann ist, sagen fensta_breite() und fensta_höhe().
+FUNKTIAUN voibüd(jo JONA) VON DRAUSSN "oida_g_vollbild" OIDA
+FUNKTIAUN is_voibüd() GIBT ZRUCK JONA VON DRAUSSN "oida_g_ist_vollbild" OIDA
 FUNKTIAUN maus_x() GIBT ZRUCK KOMMAZOI VON DRAUSSN "oida_g_maus_x" OIDA
 FUNKTIAUN maus_y() GIBT ZRUCK KOMMAZOI VON DRAUSSN "oida_g_maus_y" OIDA
 # Knopf 1 ist links, 2 rechts, 3 die Mitte.

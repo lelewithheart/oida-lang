@@ -175,6 +175,8 @@ bibliothek!(X11, "libX11.so.6", {
     fn XPending(Z) -> i32;
     fn XNextEvent(Z, *mut [u64; 24]) -> i32;
     fn XLookupKeysym(*mut [u64; 24], i32) -> u64;
+    fn XLookupString(*mut [u64; 24], *mut u8, i32, *mut u64, Z) -> i32;
+    fn XSendEvent(Z, u64, i32, i64, *mut [u64; 24]) -> i32;
     fn XkbSetDetectableAutoRepeat(Z, i32, *mut i32) -> i32;
     fn XFlush(Z) -> i32;
 });
@@ -235,6 +237,8 @@ enum Eingabe {
     Klick(usize),
     Maus(f64, f64),
     Rad(f64),
+    /// Das wird im ersten der Bilder getippt.
+    Text(&'static str),
 }
 
 struct Fenster {
@@ -277,6 +281,12 @@ struct Fenster {
     drehbuch: Vec<(Eingabe, u64, u64)>,
     tasten: [bool; 256],
     tasten_neu: [bool; 256],
+    /// In diesem Bild gedrückt, oder wieder gemeldet, weil die Taste gehalten wird.
+    tasten_wieder: [bool; 256],
+    /// Was in diesem Bild getippt wurde.
+    getippt: String,
+    /// Füllt das Fenster den ganzen Bildschirm?
+    vollbild: bool,
     maus: (f64, f64),
     maus_tasten: [bool; 4],
     maus_neu: [bool; 4],
@@ -401,6 +411,11 @@ fn eingabe_aus(name: &str) -> Option<Eingabe> {
     if let Some(ort) = gross.strip_prefix("MAUS(").and_then(|rest| rest.strip_suffix(')')) {
         let (x, y) = ort.split_once(';')?;
         return Some(Eingabe::Maus(x.trim().parse().ok()?, y.trim().parse().ok()?));
+    }
+    // TEXT(servas): Das wird in diesem Bild getippt (ohne Beistrich und @ darin).
+    if gross.starts_with("TEXT(") && name.ends_with(')') {
+        let inhalt: &'static str = Box::leak(name[5..name.len() - 1].to_string().into_boxed_str());
+        return Some(Eingabe::Text(inhalt));
     }
     Some(match gross.as_str() {
         "KLICK" | "KLICK1" => Eingabe::Klick(1),
@@ -536,6 +551,9 @@ pub unsafe extern "C" fn oida_g_auf(titel: *const TextKopf, breite: i64, hoehe: 
         drehbuch: umgebung("OIDA_FENSTER_TASTEN").map(|w| drehbuch_lesen(&w)).unwrap_or_default(),
         tasten: [false; 256],
         tasten_neu: [false; 256],
+        tasten_wieder: [false; 256],
+        getippt: String::new(),
+        vollbild: false,
         maus: (0.0, 0.0),
         maus_tasten: [false; 4],
         maus_neu: [false; 4],
@@ -581,6 +599,20 @@ fn bild_speichern(f: &Fenster) {
     }
 }
 
+/// Ein Tastendruck als Text: `latin1` ist, was X11 dazu liefert (ein Byte je Zeichen), `gemeint`
+/// das Zeichen in der Zählung von X11. Steuerzeichen sind kein Text. (Zeichen, die erst aus zwei
+/// Tasten entstehen, etwa ´ und e, setzt hier niemand zusammen.)
+fn getippt_dazu(ziel: &mut String, latin1: &[u8], gemeint: u64) {
+    if !latin1.is_empty() {
+        ziel.extend(latin1.iter().map(|b| char::from(*b)).filter(|z| !z.is_control()));
+    } else if gemeint & 0xff00_0000 == 0x0100_0000 {
+        // Alles außerhalb von Latin-1 zählt X11 ab hier, mit der Nummer aus Unicode dahinter.
+        ziel.extend(char::from_u32((gemeint & 0x00ff_ffff) as u32).filter(|z| !z.is_control()));
+    } else if gemeint == 0x20ac {
+        ziel.push('€');
+    }
+}
+
 /// Holt, was das Fenster inzwischen gemeldet hat: Tasten, Maus, Größe, Zumachen.
 unsafe fn nachrichten(f: &mut Fenster) {
     let Some((x, anzeige, _, flaeche, zumachen)) = &f.x else { return };
@@ -601,6 +633,15 @@ unsafe fn nachrichten(f: &mut Fenster) {
                             f.tasten_neu[taste] = true;
                         }
                         f.tasten[taste] = art == 2;
+                        // Wird die Taste gehalten, kommt "gedrückt" immer wieder.
+                        f.tasten_wieder[taste] |= art == 2;
+                    }
+                    if art == 2 {
+                        // Was die Taste (mit Umschalt und AltGr) als Zeichen bedeutet.
+                        let mut puffer = [0u8; 32];
+                        let mut gemeint: u64 = 0;
+                        let anzahl = (x.XLookupString)(&mut ereignis, puffer.as_mut_ptr(), 32, &mut gemeint, std::ptr::null_mut());
+                        getippt_dazu(&mut f.getippt, &puffer[..anzahl.clamp(0, 32) as usize], gemeint);
                     }
                 }
                 // Mausknopf gedrückt (4) oder losgelassen (5); bei X11 ist 2 die Mitte und 3 rechts, das Rad 4 und 5.
@@ -673,6 +714,8 @@ pub extern "C" fn oida_g_offen() -> bool {
         }
         // "Neu gedrückt" gilt für genau ein Bild.
         f.tasten_neu = [false; 256];
+        f.tasten_wieder = [false; 256];
+        f.getippt.clear();
         f.maus_neu = [false; 4];
         f.rad = std::mem::take(&mut f.rad_neu);
         nachrichten(f);
@@ -682,9 +725,15 @@ pub extern "C" fn oida_g_offen() -> bool {
             let (eingabe, von, bis) = f.drehbuch[i];
             let unten = (von..=bis).contains(&bild);
             match eingabe {
+                Eingabe::Text(inhalt) => {
+                    if bild == von {
+                        f.getippt.push_str(inhalt);
+                    }
+                }
                 Eingabe::Taste(taste) => {
                     if unten && !f.tasten[taste] {
                         f.tasten_neu[taste] = true;
+                        f.tasten_wieder[taste] = true;
                     }
                     if unten || bild == bis + 1 {
                         f.tasten[taste] = unten;
@@ -1676,6 +1725,56 @@ pub unsafe extern "C" fn oida_g_taste(name: *const TextKopf) -> bool {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oida_g_taste_neu(name: *const TextKopf) -> bool {
     fenster().tasten_neu[tasten_nummer(unsafe { bytes(name) })]
+}
+
+/// `taste_wieda(name)`: wie `taste_neich`, aber auch immer wieder, solange die Taste gehalten wird.
+///
+/// # Safety
+/// `name` muss ein gültiger Text sein.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oida_g_taste_wieder(name: *const TextKopf) -> bool {
+    fenster().tasten_wieder[tasten_nummer(unsafe { bytes(name) })]
+}
+
+/// `eingabe_text()`: was seit dem letzten Bild getippt wurde, als Text (meist leer oder ein Zeichen).
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_g_getippt() -> *mut TextKopf {
+    neuer_text(fenster().getippt.as_bytes())
+}
+
+/// `voibüd(jo)`: bittet den Fensterverwalter, das Fenster über den ganzen Bildschirm zu legen
+/// (oder wieder zurück).
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_g_vollbild(an: bool) {
+    let f = fenster();
+    if f.vollbild == an {
+        return;
+    }
+    f.vollbild = an;
+    let Some((x, anzeige, fenster_nummer, _, _)) = &f.x else { return };
+    unsafe {
+        let zustand = (x.XInternAtom)(*anzeige, c"_NET_WM_STATE".as_ptr(), 0);
+        let ganz = (x.XInternAtom)(*anzeige, c"_NET_WM_STATE_FULLSCREEN".as_ptr(), 0);
+        // Eine Nachricht an den Fensterverwalter (ClientMessage, 33): Art, ..., Anzeige, Fenster,
+        // "_NET_WM_STATE", 32 Bit je Wert, dann: dazu (1) oder weg (0), was, nichts, "von einem Programm".
+        let mut ereignis = [0u64; 24];
+        ereignis[0] = 33;
+        ereignis[3] = *anzeige as u64;
+        ereignis[4] = *fenster_nummer;
+        ereignis[5] = zustand;
+        ereignis[6] = 32;
+        ereignis[7] = u64::from(an);
+        ereignis[8] = ganz;
+        ereignis[10] = 1;
+        let wurzel = (x.XRootWindow)(*anzeige, (x.XDefaultScreen)(*anzeige));
+        (x.XSendEvent)(*anzeige, wurzel, 0, (1 << 19) | (1 << 20), &mut ereignis);
+        (x.XFlush)(*anzeige);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_g_ist_vollbild() -> bool {
+    fenster().vollbild
 }
 
 #[unsafe(no_mangle)]

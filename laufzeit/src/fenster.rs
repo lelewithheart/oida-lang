@@ -376,6 +376,14 @@ struct Fenster {
     ende_nach: Option<u64>,
     tasten: [bool; 256],
     tasten_neu: [bool; 256],
+    /// In diesem Bild gedrückt, oder wieder gemeldet, weil die Taste gehalten wird.
+    tasten_wieder: [bool; 256],
+    /// Was in diesem Bild getippt wurde, und die erste Hälfte eines Zeichens, das Windows in zwei Teilen schickt.
+    getippt: String,
+    halbes_zeichen: Option<u16>,
+    /// Füllt das Fenster den ganzen Bildschirm? Und wo es davor war (links, oben, rechts, unten).
+    vollbild: bool,
+    ort_davor: [i32; 4],
     maus: (f32, f32),
     maus_tasten: [bool; 4],
     maus_neu: [bool; 4],
@@ -477,10 +485,29 @@ unsafe extern "system" fn fenster_funktion(hwnd: Zeiger, art: u32, w: usize, l: 
                         f.tasten_neu[w] = true;
                     }
                     f.tasten[w] = true;
+                    // Wird die Taste gehalten, schickt Windows die Nachricht immer wieder.
+                    f.tasten_wieder[w] = true;
                 }
                 if art == 0x0100 {
                     return 0;
                 }
+            }
+            // WM_CHAR: ein getipptes Zeichen (in UTF-16; was nicht in 16 Bit passt, kommt in zwei Teilen).
+            0x0102 => {
+                let teil = w as u16;
+                let zeichen = match (f.halbes_zeichen.take(), teil) {
+                    (_, 0xD800..=0xDBFF) => {
+                        f.halbes_zeichen = Some(teil);
+                        None
+                    }
+                    (Some(vorne), 0xDC00..=0xDFFF) => char::decode_utf16([vorne, teil]).next().and_then(Result::ok),
+                    _ => char::from_u32(teil as u32),
+                };
+                // Steuerzeichen (Enter, Zurück, Strg+C ...) sind kein Text: Dafür gibt es die Tasten.
+                if let Some(zeichen) = zeichen.filter(|z| !z.is_control()) {
+                    f.getippt.push(zeichen);
+                }
+                return 0;
             }
             // WM_KEYUP, WM_SYSKEYUP
             0x0101 | 0x0105 => {
@@ -648,6 +675,11 @@ pub unsafe extern "C" fn oida_g_auf(titel: *const TextKopf, breite: i64, hoehe: 
             ende_nach,
             tasten: [false; 256],
             tasten_neu: [false; 256],
+            tasten_wieder: [false; 256],
+            getippt: String::new(),
+            halbes_zeichen: None,
+            vollbild: false,
+            ort_davor: [0; 4],
             maus: (0.0, 0.0),
             maus_tasten: [false; 4],
             maus_neu: [false; 4],
@@ -856,6 +888,8 @@ pub extern "C" fn oida_g_offen() -> bool {
         }
         // "Neu gedrückt" gilt für genau ein Bild.
         f.tasten_neu = [false; 256];
+        f.tasten_wieder = [false; 256];
+        f.getippt.clear();
         f.maus_neu = [false; 4];
         f.rad = std::mem::take(&mut f.rad_neu);
         if !f.fenster.is_null() {
@@ -871,9 +905,15 @@ pub extern "C" fn oida_g_offen() -> bool {
             let (eingabe, von, bis) = f.drehbuch[i];
             let unten = (von..=bis).contains(&bild);
             match eingabe {
+                Eingabe::Text(inhalt) => {
+                    if bild == von {
+                        f.getippt.push_str(inhalt);
+                    }
+                }
                 Eingabe::Taste(taste) => {
                     if unten && !f.tasten[taste] {
                         f.tasten_neu[taste] = true;
+                        f.tasten_wieder[taste] = true;
                     }
                     if unten || bild == bis + 1 {
                         f.tasten[taste] = unten;
@@ -1685,6 +1725,8 @@ enum Eingabe {
     Maus(f32, f32),
     /// Das Mausrad dreht sich in jedem Bild um so viele Rasten (nach unten positiv).
     Rad(f32),
+    /// Das wird im ersten der Bilder getippt.
+    Text(&'static str),
 }
 
 fn eingabe_aus(name: &str) -> Option<Eingabe> {
@@ -1692,6 +1734,11 @@ fn eingabe_aus(name: &str) -> Option<Eingabe> {
     if let Some(ort) = gross.strip_prefix("MAUS(").and_then(|rest| rest.strip_suffix(')')) {
         let (x, y) = ort.split_once(';')?;
         return Some(Eingabe::Maus(x.trim().parse().ok()?, y.trim().parse().ok()?));
+    }
+    // TEXT(servas): Das wird in diesem Bild getippt (ohne Beistrich und @ darin).
+    if gross.starts_with("TEXT(") && name.ends_with(')') {
+        let inhalt: &'static str = Box::leak(name[5..name.len() - 1].to_string().into_boxed_str());
+        return Some(Eingabe::Text(inhalt));
     }
     Some(match gross.as_str() {
         "KLICK" | "KLICK1" => Eingabe::Klick(1),
@@ -1719,6 +1766,66 @@ pub unsafe extern "C" fn oida_g_taste(name: *const TextKopf) -> bool {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oida_g_taste_neu(name: *const TextKopf) -> bool {
     fenster().tasten_neu[tasten_nummer(unsafe { bytes(name) })]
+}
+
+/// `taste_wieda(name)`: wie `taste_neich`, aber auch immer wieder, solange die Taste gehalten wird
+/// (so schnell, wie das System Tasten wiederholt). Für Zurück und die Pfeile in einem Textfeld.
+///
+/// # Safety
+/// `name` muss ein gültiger Text sein.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oida_g_taste_wieder(name: *const TextKopf) -> bool {
+    fenster().tasten_wieder[tasten_nummer(unsafe { bytes(name) })]
+}
+
+/// `eingabe_text()`: was seit dem letzten Bild getippt wurde, als Text (meist leer oder ein Zeichen).
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_g_getippt() -> *mut TextKopf {
+    super::neuer_text(fenster().getippt.as_bytes())
+}
+
+/// `voibüd(jo)`: Das Fenster füllt den ganzen Bildschirm (ohne Rahmen), oder es ist wieder ein
+/// gewöhnliches Fenster dort, wo es davor war.
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_g_vollbild(an: bool) {
+    let f = fenster();
+    if f.vollbild == an {
+        return;
+    }
+    f.vollbild = an;
+    if f.fenster.is_null() {
+        return;
+    }
+    unsafe {
+        let setz_stil: unsafe extern "system" fn(Zeiger, i32, isize) -> isize = hole("user32.dll", "SetWindowLongPtrW");
+        let setz_ort: unsafe extern "system" fn(Zeiger, Zeiger, i32, i32, i32, i32, u32) -> i32 = hole("user32.dll", "SetWindowPos");
+        // SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOZORDER
+        let wie = 0x0020 | 0x0040 | 0x0004;
+        if an {
+            let hol_ort: unsafe extern "system" fn(Zeiger, *mut [i32; 4]) -> i32 = hole("user32.dll", "GetWindowRect");
+            let schirm_von: unsafe extern "system" fn(Zeiger, u32) -> Zeiger = hole("user32.dll", "MonitorFromWindow");
+            let schirm_masse: unsafe extern "system" fn(Zeiger, *mut [u32; 10]) -> i32 = hole("user32.dll", "GetMonitorInfoW");
+            hol_ort(f.fenster, &mut f.ort_davor);
+            // MONITORINFO: Größe (40 Bytes), der ganze Schirm (links, oben, rechts, unten), ...
+            let mut angaben = [0u32; 10];
+            angaben[0] = 40;
+            schirm_masse(schirm_von(f.fenster, 2), &mut angaben);
+            let (links, oben, rechts, unten) = (angaben[1] as i32, angaben[2] as i32, angaben[3] as i32, angaben[4] as i32);
+            // WS_POPUP | WS_VISIBLE: kein Rahmen, keine Titelzeile
+            setz_stil(f.fenster, -16, 0x9000_0000u32 as i32 as isize);
+            setz_ort(f.fenster, std::ptr::null_mut(), links, oben, rechts - links, unten - oben, wie);
+        } else {
+            let [links, oben, rechts, unten] = f.ort_davor;
+            // WS_OVERLAPPEDWINDOW | WS_VISIBLE
+            setz_stil(f.fenster, -16, 0x10CF_0000);
+            setz_ort(f.fenster, std::ptr::null_mut(), links, oben, rechts - links, unten - oben, wie);
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_g_ist_vollbild() -> bool {
+    fenster().vollbild
 }
 
 #[unsafe(no_mangle)]

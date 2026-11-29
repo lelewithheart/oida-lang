@@ -411,7 +411,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.48)
+## Die Sprache (v0.49)
 
 ### Typen
 
@@ -3350,12 +3350,43 @@ diese eine: Zeichen, die sie nicht hat (die meisten Emoji), erscheinen dort als 
 |---|---|
 | `taste(name)` | ist die Taste gerade gedrückt? |
 | `taste_neich(name)` | ist sie seit dem letzten Bild neu gedrückt worden? (einmal pro Druck) |
+| `taste_wieda(name)` | wie `taste_neich`, aber auch immer wieder, solange die Taste gehalten wird (für `"ZRUCK"` und die Pfeile beim Tippen) |
+| `eingabe_text()` | was seit dem letzten Bild getippt wurde, als Text: meist `""` oder ein Zeichen |
 | `maus_x()`, `maus_y()` | wo die Maus im Fenster ist |
 | `maus_taste(knopf)`, `maus_taste_neich(knopf)` | 1 ist links, 2 rechts, 3 die Mitte |
 | `maus_radl()` | wie viele Rasten das Mausrad seit dem letzten Bild gedreht wurde (nach unten positiv) |
 
 Tasten heißen `"A"` bis `"Z"`, `"0"` bis `"9"`, `"LINKS"`, `"RECHTS"`, `"AUFFE"`, `"OBE"`, `"LAA"`
 (Leertaste), `"ENTER"`, `"ESC"`, `"SHIFT"`, `"STRG"`, `"ALT"`, `"TAB"`, `"ZRUCK"`, `"F1"` bis `"F12"`.
+
+**Text eintippen.** Eine Taste ist ein Platz auf der Tastatur, getippter Text ist, was dabei
+herauskommt: mit Umschalt, Umlauten, Sonderzeichen, auf jeder Tastatur richtig. Den liefert
+`eingabe_text()`:
+
+```
+SOG AU nam = "" OIDA
+SOLONG fensta_offn() TUA
+    nam += eingabe_text() OIDA                              # was gerade getippt wurde
+    WENN taste_wieda("ZRUCK") UND LÄNGN(nam) > 0 DAUN       # Zurück löscht, auch wenn man draufbleibt
+        nam = STICKL(nam, 0, LÄNGN(nam) - 1) OIDA
+    PASST SCHO
+    WENN taste_neich("ENTER") DAUN
+        SCHREIB("Servas,", nam) OIDA
+    PASST SCHO
+    hintagrund() OIDA
+    text_links(20, 20, nam + "_") OIDA
+PASST SCHO
+```
+
+Enter, Zurück, Tab und die Pfeile sind kein Text; die fragt man als Tasten ab.
+
+| Vollbild | |
+|---|---|
+| `voibüd(jo)` | legt das Fenster über den ganzen Bildschirm (`WOAHR`) oder macht wieder ein gewöhnliches Fenster daraus |
+| `is_voibüd()` | ist es gerade so? |
+
+Wie groß das Fenster dann ist, sagen `fensta_breite()` und `fensta_höhe()` (im nächsten Bild).
+Üblich ist eine Taste dafür: `WENN taste_neich("F11") DAUN voibüd(NED is_voibüd()) OIDA PASST SCHO`.
 
 Ein ganzes Spiel mit Klassen, Gegnern, Funken, Tönen und einem Bestwert, der in einer Datei
 bleibt: [`beispiele/spui/sternfanga.oida`](beispiele/spui/sternfanga.oida).
@@ -3788,7 +3819,8 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   zwei Pakete dasselbe dritte in verschiedenen Ständen, gilt, was zuerst geholt wurde.
 - Namen aus Dateien, die ohne `OIS` dazugeholt sind, gelten im ganzen Programm. In einem Feld
   mit `GHEIM` steht beim Ausgeben eines Objekts (`SCHREIB(konto)`) trotzdem der Wert.
-- Im Fenster fehlen noch: getippter Text als Eingabe, Gamepad, Vollbild und mehr als ein Fenster.
+- Im Fenster fehlen noch: Gamepad, mehr als ein Fenster, die Zwischenablage. Unter Linux setzt
+  `eingabe_text()` keine Zeichen aus zwei Tasten zusammen (´ und e ergibt kein é).
   Leuchten gibt es nur beim Zeichnen ins Fenster, nicht in ein Bild.
 - Tasten heißen nach dem, was auf ihnen steht, nicht nach ihrem Platz: Auf einer französischen
   Tastatur liegt `"W"` woanders.
@@ -3899,7 +3931,7 @@ größeres Programm neben RogueWave.
 | 42 | [Ein Topf](#ein-topf-ein-wert-für-alle-threads): ein Wert, an den alle Threads kommen, mit `rühr_um` zum Ändern in einem Zug. Objekte einer `KLASSE` bleiben bei ihrem Thread | fertig |
 | 43 | Mehr vom [Überladen](#mehrere-fassungen-und-eigene-rechenzeichen): eigenes `==` (und `!=` daraus), eine Funktion mit `VON` neben festen Fassungen, mehrere Fassungen einer Methode | fertig |
 | 44 | Musik unter Linux und WAV: MP3 entpackt dort libmpg123 (kein eigener Entpacker), [WAV-Dateien](#töne) gehen auf beiden Systemen; der Ton unter Linux ist jetzt wirklich geprüft | fertig |
-| 45 | Im Fenster: getippter Text als Eingabe, Vollbild | offen |
+| 45 | Im [Fenster](#ein-fenster-zeichnen-tasten-und-maus): getippter Text (`eingabe_text()`), Tasten, die sich beim Halten wiederholen (`taste_wieda`), Vollbild (`voibüd`) | fertig |
 | 46 | Eine Bedienoberfläche mit Knöpfen, Textfeldern und Listen | offen |
 | 47 | Ein HTTP-Server als Bibliothek | offen |
 | 48 | HTTPS-Server und WebSockets | offen |
