@@ -356,6 +356,7 @@ fn lade_alles(
             for s in &teil.strukturen {
                 bleibt.extend(s.felder.iter().map(|f| f.pos));
                 bleibt.extend(s.werte.iter().map(|(_, pos)| *pos));
+                bleibt.extend(s.daten.iter().flatten().map(|f| f.pos));
             }
             for k in &teil.klassen {
                 bleibt.extend(k.felder.iter().map(|f| f.pos));

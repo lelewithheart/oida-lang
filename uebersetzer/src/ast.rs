@@ -55,6 +55,19 @@ pub struct StrukturInfo {
     /// Nur bei einer Aufzählung: die Namen ihrer Werte. Im Speicher ist eine Aufzählung
     /// eine Struktur mit einem einzigen Feld, der Nummer des Werts (seiner Stelle hier).
     pub werte: Vec<String>,
+    /// Nur bei einer Aufzählung mit Daten (`KREIS(radius KOMMAZOI)`): je Wert seine Daten mit
+    /// Name, Typ und der Nummer des Felds in `felder`, in dem sie liegen. Hinter der Nummer des
+    /// Werts hat die Struktur dafür weitere Felder; Werte mit gleichen Typen teilen sie sich.
+    /// Ist der Typ kein einfacher Wert (Text, Liste, Objekt, Struktur), liegt er dort als
+    /// `VIELLEICHT <typ>`: So steht in einem Feld, das der Wert gerade nicht braucht, `NIX`.
+    pub daten: Vec<Vec<(String, Typ, usize)>>,
+}
+
+impl StrukturInfo {
+    /// Eine Aufzählung, bei der mindestens ein Wert Daten trägt.
+    pub fn hat_daten(&self) -> bool {
+        self.daten.iter().any(|d| !d.is_empty())
+    }
 }
 
 /// Ein Feld einer Klasse.
@@ -592,6 +605,9 @@ pub enum AnweisungArt {
     JeNachdem { wert: Ausdruck, faelle: Vec<Fall>, sunst: Option<Vec<Anweisung>> },
     /// Mehrere Anweisungen hintereinander, die zusammengehören (ohne eigenen Block für Variablen).
     Folge(Vec<Anweisung>),
+    /// Dasselbe mit eigenem Block: Variablen, die darin angesagt werden, gelten nur bis zu seinem
+    /// Ende. Entsteht in der Typprüfung aus dem letzten Fall von `JE NOCHDEM`, wenn kein Fall fehlt.
+    Block(Vec<Anweisung>),
     /// `SOLONG bedingung TUA ... PASST SCHO`
     Solong { bedingung: Ausdruck, rumpf: Vec<Anweisung> },
     /// `FIA name VON von BIS bis [SCHRITT schritt] TUA ... PASST SCHO`
@@ -690,6 +706,8 @@ pub struct StrukturDef {
     pub felder: Vec<FeldDef>,
     /// `AUFZÖHLUNG Foab ... PASST SCHO`: die Werte, wie sie dastehen (sonst leer).
     pub werte: Vec<(String, Position)>,
+    /// `KREIS(radius KOMMAZOI)`: die Daten je Wert, so viele Einträge wie `werte` (meist leere).
+    pub daten: Vec<Vec<FeldDef>>,
     pub pos: Position,
     /// `GHEIM STRUKTUR ...`: gilt nur in ihrer Datei.
     pub gheim: bool,

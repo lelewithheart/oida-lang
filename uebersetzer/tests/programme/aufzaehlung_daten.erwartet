@@ -1,0 +1,29 @@
+KREIS(Punkt(1.0, 2.0), 2.0) 12.0 0 WOAHR
+RECHTECK(2.0, 3.5) 7.0 1 FOISCH
+SCHRIFT("Servas", 3) 18.0 2 FOISCH
+VIELECK([Punkt(0.0, 0.0), Punkt(1.0, 1.0)]) 2.0 3 FOISCH
+NIX_DO 0.0 4 FOISCH
+[KREIS(Punkt(1.0, 2.0), 2.0), RECHTECK(2.0, 3.5), SCHRIFT("Servas", 3), VIELECK([Punkt(0.0, 0.0), Punkt(1.0, 1.0)]), NIX_DO]
+WOAHR FOISCH WOAHR
+wos aundas
+ZWEIG([BLATT(1), ZWEIG([BLATT(2), BLATT(3)]), BLATT(4)]) 10
+Rex1: Wuff
+bell Rex1 1
+42
+sunst 2
+zettl {"a": 1}
+sunst 2
+nix {"a": 1}
+sunst 2
+pst
+stü
+WOAHR FOISCH 0
+Rex2: Wuff
+bell Rex2 1
+{"x": BELL(Hund("Rex3"))}
+RECHTECK(2.0, 4.0)
+SCHRIFT("hoho", 2)
+NIX_DO
+Zeichnung("Haus", RECHTECK(4.0, 3.0)) NIX_DO
+Zeichnung("Haus", SCHRIFT("weg", 1)) RECHTECK(4.0, 3.0) WOAHR FOISCH
+a Rechteck, wia groß is wuascht

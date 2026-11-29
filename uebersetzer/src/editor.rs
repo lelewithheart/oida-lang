@@ -557,6 +557,40 @@ fn sammle_namen(
     let mut drin: Option<(String, Schluessel)> = None;
     // Bis zu welcher Zeile die Funktion geht, in der wir gerade stecken.
     let mut funktion_bis: Option<u32> = None;
+    // In einer Aufzählung: wie viele Klammern gerade offen sind (darin stehen die Daten eines Werts).
+    let mut aufz_tiefe = 0i32;
+    // Was die Werte von Aufzählungen dabei haben: (Aufzählung, Wert) und die Typen der Reihe nach.
+    // Vorab gesammelt, weil die Aufzählung auch erst hinter der Stelle stehen kann, die sie verwendet.
+    let mut daten: Vec<((String, String), Vec<String>)> = Vec::new();
+    let mut j = 0;
+    while j < tokens.len() {
+        if tokens[j].art == TokenArt::Schluessel(S::Enum)
+            && let Some(aufzaehlung) = name_bei(j + 1)
+        {
+            j += 2;
+            while j < tokens.len() && tokens[j].art != TokenArt::Schluessel(S::End) && tokens[j].pos.spalte != 1 {
+                if let Some(wert) = name_bei(j)
+                    && tokens.get(j + 1).is_some_and(|t| t.art == TokenArt::KlammerAuf)
+                {
+                    let mut typen = Vec::new();
+                    let mut k = j + 2;
+                    while k < tokens.len() && tokens[k].art != TokenArt::KlammerZu {
+                        if name_bei(k).is_some() {
+                            let (typ, dahinter) = typ_lesen(tokens, k + 1);
+                            typen.push(typ);
+                            k = dahinter.max(k + 1);
+                        } else {
+                            k += 1;
+                        }
+                    }
+                    daten.push(((aufzaehlung.clone(), wert), typen));
+                    j = k;
+                }
+                j += 1;
+            }
+        }
+        j += 1;
+    }
     for (i, token) in tokens.iter().enumerate() {
         let am_anfang = token.pos.spalte == 1;
         // GHEIM vor dem Wort: Dann fängt die Zeile mit GHEIM an, und dort beginnt auch der Block.
@@ -584,6 +618,15 @@ fn sammle_namen(
             Some(bis) => (true, token.pos.zeile - 1, bis - 1),
             None => (false, token.pos.zeile - 1, letzte_zeile - 1),
         };
+        if matches!(&drin, Some((_, S::Enum))) {
+            match token.art {
+                TokenArt::KlammerAuf => aufz_tiefe += 1,
+                TokenArt::KlammerZu => aufz_tiefe -= 1,
+                _ => {}
+            }
+        } else {
+            aufz_tiefe = 0;
+        }
         let variable = |name: String, text: String, typ: String, kette: Vec<String>, jedes: bool| Eintrag {
             name,
             art: "variable",
@@ -749,13 +792,55 @@ fn sammle_namen(
                     neu(i + 1, variable(name, ab(token, None), "ERROR".to_string(), Vec::new(), false));
                 }
             }
+            // BEI Form.KREIS(m, r) DAUN: Die Namen in der Klammer sind Variablen mit dem, was der Wert dabei hat.
+            TokenArt::Schluessel(S::Case) if haupt => {
+                if let (Some(aufzaehlung), Some(wert)) = (name_bei(i + 1), name_bei(i + 3))
+                    && tokens.get(i + 2).is_some_and(|t| t.art == TokenArt::Punkt)
+                    && tokens.get(i + 4).is_some_and(|t| t.art == TokenArt::KlammerAuf)
+                {
+                    let typen = daten
+                        .iter()
+                        .find(|((a, w), _)| *a == aufzaehlung && *w == wert)
+                        .map(|(_, typen)| typen.clone())
+                        .unwrap_or_default();
+                    let mut k = i + 5;
+                    let mut stelle = 0;
+                    while let Some(name) = name_bei(k) {
+                        if name != "_" {
+                            let typ = typen.get(stelle).cloned().unwrap_or_default();
+                            neu(k, variable(name, ab(token, None), typ, Vec::new(), false));
+                        }
+                        stelle += 1;
+                        if !tokens.get(k + 1).is_some_and(|t| t.art == TokenArt::Komma) {
+                            break;
+                        }
+                        k += 2;
+                    }
+                }
+            }
             TokenArt::Name(name) if !am_anfang => match &drin {
-                // Die Werte einer Aufzählung: jeder Name darin (nur nicht ihr eigener).
+                // Die Werte einer Aufzählung: jeder Name darin (nur nicht ihr eigener und nicht die
+                // Namen in der Klammer hinter einem Wert: Das sind seine Daten).
+                Some((_, S::Enum)) if aufz_tiefe > 0 => {}
                 Some((aufzaehlung, S::Enum)) if tokens[i - 1].art != TokenArt::Schluessel(S::Enum) => {
+                    // Hat der Wert Daten dabei, stehen sie im Text: Form.KREIS(radius KOMMAZOI).
+                    let mut mit_daten = name.clone();
+                    if tokens.get(i + 1).is_some_and(|t| t.art == TokenArt::KlammerAuf)
+                        && let Some(zu) = tokens[i + 1..]
+                            .iter()
+                            .find(|t| t.art == TokenArt::KlammerZu)
+                            .filter(|zu| zu.pos.zeile == token.pos.zeile)
+                    {
+                        mit_daten = zeile(token.pos.zeile)
+                            .chars()
+                            .skip(token.pos.spalte as usize - 1)
+                            .take((zu.pos.spalte - token.pos.spalte + 1) as usize)
+                            .collect();
+                    }
                     neu(i, Eintrag {
                         name: name.clone(),
                         art: "wert",
-                        text: format!("{aufzaehlung}.{name}"),
+                        text: format!("{aufzaehlung}.{mit_daten}"),
                         zu: aufzaehlung.clone(),
                         ..Eintrag::default()
                     });
@@ -1561,6 +1646,31 @@ mod tests {
         assert!(finde("syntaxes/oida.tmLanguage.json").contains(r"AUS\\s+IS"));
         assert!(finde("language-configuration.json").contains(r"AUS\\s+IS"));
         assert!(finde("snippets/oida.json").contains("FOIS ${1:bedingung} NOCHA"));
+    }
+
+    #[test]
+    fn aufzaehlungen_mit_daten() {
+        let json = untersuche(
+            "FUNKTIAUN nam(f Form) GIBT ZRUCK KETTN\n    JE NOCHDEM f\n        BEI Form.SCHRIFT(_, wos, wia_groß) DAUN\n            GIB ZRUCK wos OIDA\n        \
+             SUNST\n            GIB ZRUCK \"\" OIDA\n    PASST SCHO\nPASST SCHO\n\
+             AUFZÖHLUNG Form\n    KREIS(radius KOMMAZOI)   # rund\n    SCHRIFT(wo LISTN VON ZOI, text KETTN, greß ZOI)\n    PUNKT\nPASST SCHO\n",
+            &wb(),
+        );
+        // Die Werte, mit dem dahinter, was sie dabei haben; was in der Klammer steht, ist selbst kein Wert.
+        assert!(json.contains(r#"{"name":"KREIS","art":"wert","text":"Form.KREIS(radius KOMMAZOI)","#), "{json}");
+        assert!(json.contains(r#"{"name":"SCHRIFT","art":"wert","text":"Form.SCHRIFT(wo LISTN VON ZOI, text KETTN, greß ZOI)","#), "{json}");
+        assert!(json.contains(r#"{"name":"PUNKT","art":"wert","text":"Form.PUNKT","#), "{json}");
+        for kein_wert in ["radius", "wo", "text", "greß"] {
+            assert!(!json.contains(&format!("{{\"name\":\"{kein_wert}\",\"art\":\"wert\"")), "{kein_wert}:\n{json}");
+        }
+        // Die Namen hinter BEI sind Variablen mit dem Typ, den der Wert an dieser Stelle hat
+        // (auch wenn die Aufzählung erst weiter unten steht); _ ist keine.
+        assert!(json.contains(r#"{"name":"wos","art":"variable","text":"BEI Form.SCHRIFT(_, wos, wia_groß) DAUN","#), "{json}");
+        let wos = &json[json.find(r#"{"name":"wos","art":"variable""#).unwrap()..];
+        assert!(wos[..wos.find('}').unwrap()].contains(r#""typ":"TEXT""#) && wos[..wos.find('}').unwrap()].contains(r#""zeile":2,"spalte":28"#), "{wos}");
+        let wia_groß = &json[json.find(r#"{"name":"wia_groß","art":"variable""#).unwrap()..];
+        assert!(wia_groß[..wia_groß.find('}').unwrap()].contains(r#""typ":"INT""#));
+        assert!(!json.contains(r#"{"name":"_","#));
     }
 
     #[test]

@@ -170,7 +170,7 @@ impl<'t> Debug<'t> {
             },
             Typ::Struktur(_) => match self.typen.struktur(typ) {
                 // Eine Aufzählung ist die Nummer ihres Werts.
-                Some(info) if !info.werte.is_empty() => (8, 8),
+                Some(info) if !info.werte.is_empty() && !info.hat_daten() => (8, 8),
                 Some(info) => {
                     let felder: Vec<Typ> = info.felder.iter().map(|(_, t)| *t).collect();
                     let (groesse, ausrichtung, _) = self.verbund(&felder);
@@ -384,7 +384,7 @@ impl<'t> Debug<'t> {
             Typ::Struktur(_) => {
                 let info = self.typen.struktur(typ).cloned();
                 match info {
-                    Some(info) if !info.werte.is_empty() => {
+                    Some(info) if !info.werte.is_empty() && !info.hat_daten() => {
                         let zahl = self.grundtyp("long long");
                         let werte: Vec<String> = info
                             .werte
@@ -397,6 +397,37 @@ impl<'t> Debug<'t> {
                             text(&name),
                             werte.join(", ")
                         )
+                    }
+                    // Eine Aufzählung mit Daten: vorne, welcher Wert es ist, dahinter für jeden Wert
+                    // seine Daten unter `WERT.name` (mehrere können auf demselben Platz liegen). Die
+                    // Anzeige (vscode/oida_lldb.py) zeigt davon nur die des Werts, der es gerade ist.
+                    Some(info) if info.hat_daten() => {
+                        let arten: Vec<Typ> = info.felder.iter().map(|(_, t)| *t).collect();
+                        let (groesse, _, stellen) = self.verbund(&arten);
+                        let kopf = self.platz();
+                        let zahl = self.grundtyp("long long");
+                        let werte: Vec<String> = info
+                            .werte
+                            .iter()
+                            .enumerate()
+                            .map(|(i, wert)| format!("!{}", self.neu_knoten(format!("!DIEnumerator(name: {}, value: {i})", text(wert)))))
+                            .collect();
+                        let welcher = self.neu_knoten(format!(
+                            "!DICompositeType(tag: DW_TAG_enumeration_type, name: {}, baseType: !{zahl}, size: 64, elements: !{{{}}})",
+                            text(&format!("{name}.wert")),
+                            werte.join(", ")
+                        ));
+                        let mut teile = vec![self.feld(kopf, "wert", welcher, 64, 0)];
+                        for (wert, dabei) in info.werte.iter().zip(&info.daten) {
+                            for (feld, _, platz) in dabei {
+                                let art = info.felder[*platz].1;
+                                let knoten = self.typ(art);
+                                let bits = self.mass(art).0 * 8;
+                                teile.push(self.feld(kopf, &format!("{wert}.{feld}"), knoten, bits, stellen[*platz] * 8));
+                            }
+                        }
+                        self.setze(kopf, verbund_knoten(&format!("oida_auswahl {name}"), groesse * 8, &teile));
+                        format!("!DIDerivedType(tag: DW_TAG_typedef, name: {}, baseType: !{kopf})", text(&name))
                     }
                     Some(info) => {
                         let arten: Vec<Typ> = info.felder.iter().map(|(_, t)| *t).collect();

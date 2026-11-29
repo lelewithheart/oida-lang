@@ -19,6 +19,7 @@
 #     oida_auf <eins von oben>  der Wert im Programm: ein Zeiger "ziel" auf so etwas, oder NIX
 #     oida_schwach <name>       ein Feld mit SCHWOCH: ein Zeiger "anker" auf (Zähler, Objekt), oder NIX
 #     oida_struktur <name>      eine Struktur
+#     oida_auswahl <name>       eine Aufzählung mit Daten: "wert" und je Wert seine Daten als "WERT.name"
 #     oida_vielleicht <name>    VIELLEICHT um einen direkten Wert: Merker "is_do", dann der Wert
 #     oida_ergebnis <name>      ... ODA FEHLA: der Fehler (oder nichts), dann der Wert
 
@@ -289,6 +290,54 @@ def struktur_kurz(wert, intern):
     return "%s(%s)" % (_name(wert, "oida_struktur "), _felder(_roh(wert)))
 
 
+def _auswahl(wert):
+    """Eine Aufzählung mit Daten: der Name des Werts, der es gerade ist, und was er dabei hat."""
+    roh = _roh(wert)
+    welcher = roh.GetChildMemberWithName("wert").GetValue() or "?"
+    vorn = welcher + "."
+    felder = [roh.GetChildAtIndex(stelle) for stelle in range(roh.GetNumChildren())]
+    return welcher, [feld for feld in felder if (feld.GetName() or "").startswith(vorn)]
+
+
+def auswahl_kurz(wert, intern):
+    welcher, felder = _auswahl(wert)
+    if not felder:
+        return welcher
+    return "%s(%s)" % (welcher, ", ".join(_zeig(feld) for feld in felder))
+
+
+class Auswahl:
+    """Von einer Aufzählung mit Daten nur das, was der Wert dabei hat, der es gerade ist."""
+
+    def __init__(self, wert, intern):
+        self.wert = wert
+        self.felder = []
+        self.vorn = 0
+
+    def update(self):
+        welcher, self.felder = _auswahl(self.wert)
+        self.vorn = len(welcher) + 1
+        return False
+
+    def num_children(self):
+        return len(self.felder)
+
+    def has_children(self):
+        return len(self.felder) > 0
+
+    def get_child_index(self, name):
+        for stelle, feld in enumerate(self.felder):
+            if feld.GetName()[self.vorn:] == name:
+                return stelle
+        return -1
+
+    def get_child_at_index(self, stelle):
+        if stelle < 0 or stelle >= len(self.felder):
+            return None
+        feld = self.felder[stelle]
+        return feld.Clone(feld.GetName()[self.vorn:])
+
+
 class Klasse:
     """Die Felder eines Objekts als seine Kinder (bei NIX keine)."""
 
@@ -365,6 +414,8 @@ def __lldb_init_module(debugger, intern):
         'type summary add -w oida -x -F oida_lldb.schwach_kurz "^oida_schwach "',
         'type synthetic add -w oida -x -l oida_lldb.Nix "^oida_schwach "',
         'type summary add -w oida -x -F oida_lldb.struktur_kurz "^oida_struktur "',
+        'type summary add -w oida -x -F oida_lldb.auswahl_kurz "^oida_auswahl "',
+        'type synthetic add -w oida -x -l oida_lldb.Auswahl "^oida_auswahl "',
         'type summary add -w oida -x -F oida_lldb.vielleicht_kurz "^oida_vielleicht "',
         'type summary add -w oida -x -F oida_lldb.ergebnis_kurz "^oida_ergebnis "',
         "type category enable oida",

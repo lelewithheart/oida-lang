@@ -617,8 +617,10 @@ impl Modul<'_> {
                 let mut eintraege = Vec::new();
                 // Eine Aufzählung steht im JSON als Text mit dem Namen ihres Werts: Statt der
                 // Felder stehen hier die Namen der Werte, in der Reihenfolge ihrer Nummern.
-                let aufzaehlung = !info.werte.is_empty();
-                for wert in &info.werte {
+                // Trägt ein Wert Daten, ist es für die Laufzeit eine Struktur wie jede andere: So
+                // vergleicht und kopiert sie auch die Daten.
+                let aufzaehlung = !info.werte.is_empty() && !info.hat_daten();
+                for wert in info.werte.iter().filter(|_| aufzaehlung) {
                     let name = self.text(wert);
                     eintraege.push(format!("{{ ptr, i64, ptr }} {{ ptr {name}, i64 0, ptr null }}"));
                 }
@@ -1012,6 +1014,45 @@ impl Modul<'_> {
                 let namen: Vec<String> = s.werte.iter().map(|wert| format!("ptr {}", self.text(wert))).collect();
                 let anzahl = namen.len();
                 let _ = writeln!(aus, "@oida.aufz.{n} = private unnamed_addr constant [{anzahl} x ptr] [{}]", namen.join(", "));
+                // Mit Daten: hinter dem Namen in Klammern, was dieser Wert dabei hat.
+                if s.hat_daten() {
+                    let (auf, komma, zu) = (self.text("("), self.text(", "), self.text(")"));
+                    let _ = writeln!(
+                        aus,
+                        "define internal void @oida.schreib.s{n}(%s{n} %w) {{\nstart:\n  %i = extractvalue %s{n} %w, 0\n  \
+                         %p = getelementptr inbounds [{anzahl} x ptr], ptr @oida.aufz.{n}, i64 0, i64 %i\n  \
+                         %t = load ptr, ptr %p\n  call void @oida_schreib_text(ptr %t)"
+                    );
+                    let ziele: Vec<String> = s
+                        .daten
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, dabei)| !dabei.is_empty())
+                        .map(|(v, _)| format!("i64 {v}, label %w{v}"))
+                        .collect();
+                    let _ = writeln!(aus, "  switch i64 %i, label %ende [ {} ]", ziele.join(" "));
+                    for (v, dabei) in s.daten.iter().enumerate().filter(|(_, dabei)| !dabei.is_empty()) {
+                        let _ = writeln!(aus, "w{v}:\n  call void @oida_schreib_text(ptr {auf})");
+                        for (k, (_, typ, feld)) in dabei.iter().enumerate() {
+                            if k > 0 {
+                                let _ = writeln!(aus, "  call void @oida_schreib_text(ptr {komma})");
+                            }
+                            // Im Feld liegt der Wert selbst oder VIELLEICHT davon; hier ist er sicher da.
+                            let platz_typ = s.felder[*feld].1;
+                            let _ = writeln!(aus, "  %f{v}.{k} = extractvalue %s{n} %w, {feld}");
+                            let wert = if platz_typ == *typ || typen.zeiger(*typ) {
+                                format!("%f{v}.{k}")
+                            } else {
+                                let _ = writeln!(aus, "  %g{v}.{k} = extractvalue {} %f{v}.{k}, 1", ir_typ(platz_typ));
+                                format!("%g{v}.{k}")
+                            };
+                            aus.push_str(&self.schreib_befehle(*typ, &wert, true, &format!("j{v}.{k}")));
+                        }
+                        let _ = writeln!(aus, "  call void @oida_schreib_text(ptr {zu})\n  br label %ende");
+                    }
+                    aus.push_str("ende:\n  ret void\n}\n\n");
+                    continue;
+                }
                 let _ = writeln!(
                     aus,
                     "define internal void @oida.schreib.s{n}(%s{n} %w) {{\nstart:\n  %i = extractvalue %s{n} %w, 0\n  \
@@ -1444,6 +1485,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                     self.anweisung(teil);
                 }
             }
+            AnweisungArt::Block(teile) => self.block(teile),
             AnweisungArt::Erwarte { .. } => unreachable!("die Typprüfung macht daraus eine Folge"),
             AnweisungArt::JeNachdem { .. } => unreachable!("die Typprüfung macht daraus eine Folge"),
             AnweisungArt::Wenn { bedingung, dann, sunst } => {
@@ -2962,7 +3004,8 @@ impl<'m, 't> FunktionsBau<'m, 't> {
             }
             // Zwei Werte einer Aufzählung: einfach ihre Nummern vergleichen.
             (Typ::Struktur(n), BinaerOp::Gleich | BinaerOp::Ungleich)
-                if !self.modul.typen.strukturen[n as usize].werte.is_empty() =>
+                if !self.modul.typen.strukturen[n as usize].werte.is_empty()
+                    && !self.modul.typen.strukturen[n as usize].hat_daten() =>
             {
                 let (a, b) = (self.temp(), self.temp());
                 self.zeile(&format!("{a} = extractvalue %s{n} {l}, 0"));

@@ -1,0 +1,19 @@
+:8:7: De AUFZÖHLUNG 'Endlos' kaun si ned söwa enthoitn, de warat unendlich groß. Nimm a LISTN dafia.
+:13:7: A ZOI ODA FEHLA geht bei an Wert von ana AUFZÖHLUNG ned ois Daten.
+:16:17: 'Form.KREIS' hot Daten dabei, de ghörn in a Klammer dahinta: Form.KREIS(radius).
+:17:17: 'Form.PUNKT' hot kane Daten dabei. Loss de Klammer weg.
+:18:17: 'Form.RECHTECK' hot 2 Werte dabei (breitn, hechn), du gibst eam an Wert.
+:19:23: 'Form.KREIS' wü fia 'radius' a KOMMAZOI, du gibst eam a KETTN.
+:20:17: 'Form' hot kan Wert 'DREIECK'. Es gibt: KREIS, RECHTECK, PUNKT.
+:22:1: Bei dem JE NOCHDEM fehlt no: Form.RECHTECK, Form.PUNKT. Schreib dafia an Foi mit BEI oda SUNST fia ollas aundare.
+:27:14: 'Form.KREIS' hot an Wert dabei (radius), in da Klammer stehn 2. Fia des, wos d' ned brauchst, schreib _.
+:28:17: 'r' kenn i ned. Host des mit SOG AU augsogt?
+:29:27: In da Klammer hinta BEI stehn Nama: Unta denan gibt's im Foi daun, wos da Wert dabei hot (oda _ fia 'brauch i ned').
+:31:14: 'Form.PUNKT' hot kane Daten dabei. Loss de Klammer weg.
+:35:14: Waun in da Klammer Daten ausseghoit wean, geht nua a Wert je BEI.
+:37:14: 'Form.KREIS' kummt in dem JE NOCHDEM zwamoi vua.
+:42:9: Aus ana Form kaun i ka KETTN mochn.
+:43:18: A Form geht ned ois JSON. Es gehn ZOI, KOMMAZOI, JONA, KETTN, wos mit STRUKTUR augsogt is, LISTN, VIELLEICHT und VAZEICHNIS mit KETTN ois Schlüssl.
+:44:24: De Oat von an FEHLA is a Wert von ana AUFZÖHLUNG (oda a aundara FEHLA, daun gült dem sei Oat). Des do is a Form, und de hot Daten dabei: des geht do ned.
+:45:11: An Wert 'DREIECK' hot Form ned. Es gibt: KREIS, RECHTECK, PUNKT.
+:46:9: 'r' kenn i ned. Host des mit SOG AU augsogt?

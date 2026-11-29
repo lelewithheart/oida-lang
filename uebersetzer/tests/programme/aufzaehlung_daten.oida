@@ -1,0 +1,170 @@
+# Aufzählungen, deren Werte Daten tragen: bauen, ausgeben, vergleichen, in JE NOCHDEM zerlegen.
+BRAUCH nebnbei OIDA
+
+STRUKTUR Punkt
+    x KOMMAZOI
+    y KOMMAZOI
+PASST SCHO
+
+AUFZÖHLUNG Form
+    KREIS(mittn Punkt, radius KOMMAZOI)
+    RECHTECK(breitn KOMMAZOI, hechn KOMMAZOI)
+    SCHRIFT(text KETTN, greß ZOI)
+    VIELECK(eckn LISTN VON Punkt)
+    NIX_DO
+PASST SCHO
+
+FUNKTIAUN flächn(f Form) GIBT ZRUCK KOMMAZOI
+    JE NOCHDEM f
+        BEI Form.KREIS(_, r) DAUN
+            GIB ZRUCK r * r * 3.0 OIDA
+        BEI Form.RECHTECK(b, h) DAUN
+            GIB ZRUCK b * h OIDA
+        BEI Form.SCHRIFT(t, g) DAUN
+            GIB ZRUCK KOMMAZOI(LÄNGN(t) * g) OIDA
+        BEI Form.VIELECK(eckn) DAUN
+            GIB ZRUCK KOMMAZOI(LÄNGN(eckn)) OIDA
+        BEI Form.NIX_DO DAUN
+            GIB ZRUCK 0.0 OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU olle = [Form.KREIS(Punkt(1, 2), 2), Form.RECHTECK(2, 3.5), Form.SCHRIFT("Servas", 3), Form.VIELECK([Punkt(0, 0), Punkt(1, 1)]), Form.NIX_DO] OIDA
+FIA JEDE f IN olle TUA
+    SCHREIB(f, flächn(f), ZOI(f), f IS A Form.KREIS) OIDA
+PASST SCHO
+SCHREIB(olle) OIDA
+SOG AU a = Form.SCHRIFT("x", 1) OIDA
+SOG AU b = Form.SCHRIFT("x", 1) OIDA
+SCHREIB(a == b, a == Form.SCHRIFT("y", 1), a != Form.NIX_DO) OIDA
+JE NOCHDEM a
+    BEI Form.KREIS, Form.RECHTECK DAUN
+        SCHREIB("rund oda eckig") OIDA
+    SUNST
+        SCHREIB("wos aundas") OIDA
+PASST SCHO
+
+KLASSE Hund
+    nam KETTN
+    FUNKTIAUN bell()
+        SCHREIB(SÖWA.nam + ": Wuff") OIDA
+    PASST SCHO
+PASST SCHO
+
+AUFZÖHLUNG Baum
+    BLATT(wert ZOI)
+    ZWEIG(kinda LISTN VON Baum)
+PASST SCHO
+
+AUFZÖHLUNG Nochricht
+    BELL(wer Hund)
+    RECHNE(wos FUNKTIAUN(ZOI) GIBT ZRUCK ZOI, mit ZOI)
+    MERK(wos VIELLEICHT KETTN, wo VAZEICHNIS VON KETTN UND ZOI)
+    STÜ
+PASST SCHO
+
+FUNKTIAUN summe(b Baum) GIBT ZRUCK ZOI
+    JE NOCHDEM b
+        BEI Baum.BLATT(w) DAUN
+            GIB ZRUCK w OIDA
+        BEI Baum.ZWEIG(kinda) DAUN
+            SOG AU s = 0 OIDA
+            FIA JEDE k IN kinda TUA
+                s += summe(k) OIDA
+            PASST SCHO
+            GIB ZRUCK s OIDA
+    PASST SCHO
+PASST SCHO
+
+FUNKTIAUN mach(n ZOI) GIBT ZRUCK Nochricht
+    WENN n == 0 DAUN
+        GIB ZRUCK Nochricht.STÜ OIDA
+    PASST SCHO
+    GIB ZRUCK Nochricht.BELL(Hund("Rex" + KETTN(n))) OIDA
+PASST SCHO
+
+FUNKTIAUN behandl(n Nochricht)
+    JE NOCHDEM n
+        BEI Nochricht.BELL(h) DAUN
+            h.bell() OIDA
+        BEI Nochricht.RECHNE(f, x) DAUN
+            SCHREIB(f(x)) OIDA
+        BEI Nochricht.MERK(wos, wo) DAUN
+            SCHREIB(wos ODA HOID "nix", wo) OIDA
+        BEI Nochricht.STÜ DAUN
+            SCHREIB("pst") OIDA
+    PASST SCHO
+    JE NOCHDEM n
+        BEI Nochricht.STÜ DAUN
+            SCHREIB("stü") OIDA
+        BEI Nochricht.BELL(h) DAUN
+            SOG AU x = 1 OIDA
+            SCHREIB("bell", h.nam, x) OIDA
+        SUNST
+            SOG AU x = 2 OIDA
+            SCHREIB("sunst", x) OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU bam = Baum.ZWEIG([Baum.BLATT(1), Baum.ZWEIG([Baum.BLATT(2), Baum.BLATT(3)]), Baum.BLATT(4)]) OIDA
+SCHREIB(bam, summe(bam)) OIDA
+SOG AU drei = 3 OIDA
+SOG AU wb = VAZEICHNIS VON KETTN UND ZOI() OIDA
+wb["a"] = 1 OIDA
+SOG AU nochrichtn = [mach(1), Nochricht.RECHNE(FUNKTIAUN(x ZOI) => x * drei, 14), Nochricht.MERK("zettl", wb), Nochricht.MERK(NIX, wb), mach(0)] OIDA
+FIA JEDE n IN nochrichtn TUA
+    behandl(n) OIDA
+PASST SCHO
+SCHREIB(mach(1) IS A Nochricht.BELL, mach(0) IS A Nochricht.BELL, ZOI(mach(1))) OIDA
+SOG AU v VIELLEICHT Nochricht = NIX OIDA
+v = mach(2) OIDA
+WENN v != NIX DAUN
+    behandl(v) OIDA
+PASST SCHO
+SOG AU wn = VAZEICHNIS VON KETTN UND Nochricht() OIDA
+wn["x"] = mach(3) OIDA
+SCHREIB(wn) OIDA
+
+# In einen anderen Thread und zurück: Die Daten werden mitkopiert.
+FUNKTIAUN doppelt(f Form) GIBT ZRUCK Form
+    JE NOCHDEM f
+        BEI Form.RECHTECK(b, h) DAUN
+            GIB ZRUCK Form.RECHTECK(b * 2, h * 2) OIDA
+        BEI Form.SCHRIFT(t, g) DAUN
+            GIB ZRUCK Form.SCHRIFT(t + t, g) OIDA
+        SUNST
+            GIB ZRUCK f OIDA
+    PASST SCHO
+PASST SCHO
+SOG AU aufgobn = [NEBNBEI doppelt(Form.RECHTECK(1, 2)), NEBNBEI doppelt(Form.SCHRIFT("ho", 2)), NEBNBEI doppelt(Form.NIX_DO)] OIDA
+FIA JEDE aufgab IN aufgobn TUA
+    SCHREIB(WOAT AUF aufgab) OIDA
+PASST SCHO
+
+# Als Feld einer Struktur und einer Klasse; ein Wert ohne Klammer lässt die Daten liegen.
+STRUKTUR Zeichnung
+    nam KETTN
+    form Form
+PASST SCHO
+KLASSE Blattl
+    drauf Form
+    FUNKTIAUN tausch(neich Form)
+        SÖWA.drauf = neich OIDA
+    PASST SCHO
+PASST SCHO
+SOG AU z = Zeichnung("Haus", Form.RECHTECK(4, 3)) OIDA
+SOG AU blattl = Blattl(Form.NIX_DO) OIDA
+SCHREIB(z, blattl.drauf) OIDA
+blattl.tausch(z.form) OIDA
+z.form = Form.SCHRIFT("weg", 1) OIDA
+SCHREIB(z, blattl.drauf, blattl.drauf IS A Form.RECHTECK, z.form IS A Form.RECHTECK) OIDA
+JE NOCHDEM blattl.drauf
+    BEI Form.RECHTECK DAUN
+        SCHREIB("a Rechteck, wia groß is wuascht") OIDA
+    BEI Form.KREIS(_, r) DAUN
+        SCHREIB(r) OIDA
+    BEI Form.SCHRIFT(_, _) DAUN
+        SCHREIB("a Schrift, wos drinsteht is wuascht") OIDA
+    SUNST
+        SCHREIB("wos aundas") OIDA
+PASST SCHO

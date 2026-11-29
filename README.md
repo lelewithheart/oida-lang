@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.30)
+## Die Sprache (v0.31)
 
 ### Typen
 
@@ -527,6 +527,8 @@ PASST SCHO
 - Bei einer Aufzählung prüft der Compiler, dass **kein Wert vergessen** ist (oder ein `SUNST`
   dasteht): `Bei dem JE NOCHDEM fehlt no: Ampl.GÖB.` Kommt später ein Wert dazu, zeigt er
   jede Stelle, an der er noch fehlt.
+- Hat der Wert einer Aufzählung [Daten dabei](#werte-mit-daten), holt `BEI Form.KREIS(r) DAUN`
+  sie heraus: `r` gibt es dann in diesem Fall.
 
 ### Schleifen
 
@@ -645,6 +647,55 @@ SCHREIB(ampl, ampl == Ampl.GRÜN) OIDA          # GRÜN WOAHR
   bedacht ist. Im Beispiel oben weiß er darum auch, dass jeder Weg etwas zurückgibt.
 
 Ein Beispiel: [`beispiele/ampl.oida`](beispiele/ampl.oida).
+
+#### Werte mit Daten
+
+Ein Wert kann etwas dabei haben, und jeder Wert etwas anderes. Was, steht in einer Klammer
+dahinter, geschrieben wie die Parameter einer Funktion:
+
+```
+AUFZÖHLUNG Form
+    KREIS(radius KOMMAZOI)
+    RECHTECK(breitn KOMMAZOI, hechn KOMMAZOI)
+    SCHRIFT(text KETTN, greß ZOI)
+    PUNKT                                   # hat nichts dabei
+PASST SCHO
+
+FUNKTIAUN flächn(f Form) GIBT ZRUCK KOMMAZOI
+    JE NOCHDEM f
+        BEI Form.KREIS(r) DAUN              # r ist hier der Radius
+            GIB ZRUCK r * r * 3.14159 OIDA
+        BEI Form.RECHTECK(b, h) DAUN
+            GIB ZRUCK b * h OIDA
+        BEI Form.SCHRIFT(_, greß) DAUN      # _ heißt: brauch ich nicht
+            GIB ZRUCK KOMMAZOI(greß) OIDA
+        BEI Form.PUNKT DAUN
+            GIB ZRUCK 0.0 OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU f = Form.RECHTECK(2, 3.5) OIDA
+SCHREIB(f, flächn(f)) OIDA                  # RECHTECK(2.0, 3.5) 7.0
+```
+
+- **Bauen:** `Form.KREIS(2.5)`, die Daten der Reihe nach; ein Wert ohne Daten bleibt `Form.PUNKT`.
+- **Herausholen** geht nur in [`JE NOCHDEM`](#nach-fällen-je-nochdem): Die Namen in der Klammer
+  hinter `BEI` sind Variablen, die es in diesem Fall gibt (Kopien, wie bei einer Struktur).
+  An die Daten kommt man also nur dort, wo feststeht, welcher Wert es ist: Einen Radius von einem
+  Rechteck zu lesen, lässt sich gar nicht hinschreiben. Ohne Klammer (`BEI Form.KREIS DAUN`)
+  bleiben die Daten liegen; mit Klammer steht genau ein Wert hinter `BEI`.
+- Der Compiler prüft auch hier, dass **kein Wert vergessen** ist.
+- `f IS A Form.KREIS` fragt nur, ob es dieser Wert ist, egal mit welchen Daten (geht auch bei
+  Aufzählungen ohne Daten).
+- `==` vergleicht den Wert samt Daten, `SCHREIB` gibt beides aus, `ZOI(f)` ist weiter die Stelle
+  in der Liste.
+- Dabei haben kann ein Wert alles, was auch ein Feld einer Struktur sein kann: Zahlen, Texte,
+  Strukturen, Listen, Objekte, Funktionen, etwas mit `VIELLEICHT`. Sich selbst enthalten kann eine
+  Aufzählung wie eine Struktur nur über eine Liste (`ZWEIG(kinda LISTN VON Baum)`).
+- Wie eine Struktur ist so ein Wert ein **Wert**: Er liegt direkt in der Variable oder in der
+  Liste, zuweisen heißt kopieren.
+
+Ein Beispiel: [`beispiele/wiaschtlstand.oida`](beispiele/wiaschtlstand.oida).
 
 ### Klassen
 
@@ -2926,7 +2977,12 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   nicht von einer anderen erben und hat keine fertigen Methoden. Können die Elemente einer
   hingeschriebenen Liste mehrere gemeinsame Schnittstellen, gilt die erste.
 - Bei `JE NOCHDEM` gehen als Fälle Werte und Bereiche, aber noch keine Klassen (`BEI Gegner ...`)
-  und keine eigenen Bedingungen. Die Werte einer Aufzählung tragen keine eigenen Daten.
+  und keine eigenen Bedingungen.
+- Aufzählungen mit Daten: Sie gehen noch nicht als JSON, nicht als Art eines `FEHLA`, nicht als
+  Vorlage (`AUFZÖHLUNG Vielleicht VON T`) und nicht mit `KETTN(...)`. Herausholen geht nur eine
+  Stufe tief (kein `BEI Form.KREIS(Punkt(x, y), r)`). Im Speicher braucht jeder Wert Platz für
+  die Daten aller Werte zusammen, nur gleiche Typen teilen sich einen Platz; so sparsam wie eine
+  `union` in C ist das nicht.
 - Im Netz: kein Server für `https`, kein UDP, keine WebSockets, kein gzip; unter Linux kein Proxy.
 - Tests: `ERWOAT` geht nur direkt im `TESTFOI`, nicht in einer Funktion, die er aufruft. Es
   gibt nichts, das vor oder nach jedem Test läuft, und keine Zeitgrenze: Ein Test, der nie
@@ -3018,6 +3074,7 @@ es fehlen Werkzeuge rundherum, Teile der Bibliothek und ein paar Dinge im Kern (
 | 24 | Verweise, die nicht mitzählen: Felder mit [`SCHWOCH`](#klassen) halten ihr Objekt nicht fest; so lassen sich Kreise von Objekten vermeiden | fertig |
 | 25 | `NIX` auch bei [Feldern](#fehlende-werte-vielleicht-und-nix) merken (bei Listenstellen noch nicht); Bedingungen an [Vorlagen](#vorlagen-von-t) (`VON T IS A ...`) | fertig |
 | 26 | Der [Leistungsvergleich](#wie-schnell-ist-das) neu gemessen: mit v0.25 und nach Schritt 25 noch einmal mit v0.30 (davor war er von v0.4). Offen: Programme mit Threads | zum Teil |
+| 27 | Aufzählungen, deren [Werte Daten tragen](#werte-mit-daten) (`KREIS(radius KOMMAZOI)`), und `JE NOCHDEM`, das sie herausholt (`BEI Form.KREIS(r) DAUN`) | fertig |
 
 Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen
 zur Definition, Umbenennen und der Debugger sind die Schritte 19 und 20.

@@ -1,0 +1,67 @@
+# Am Würstelstand: Eine Bestellung ist eines von mehreren Dingen, und jedes hat
+# andere Daten dabei. Das ist eine Aufzählung, deren Werte Daten tragen.
+
+AUFZÖHLUNG Bstöllung
+    WIASCHTL(sortn KETTN, schoaf JONA)        # welche Wurst, mit scharfem Senf?
+    GETRÄNK(nam KETTN, lita KOMMAZOI)
+    SEMMERL(stück ZOI)
+    NUA_SCHAUN                                # hat nichts dabei
+PASST SCHO
+
+# Was eine Bestellung kostet, in Cent. JE NOCHDEM holt heraus, was der Wert dabei hat, und der
+# Compiler prüft, dass kein Wert vergessen ist: Darum braucht es hier kein SUNST.
+FUNKTIAUN preis(b Bstöllung) GIBT ZRUCK ZOI
+    JE NOCHDEM b
+        BEI Bstöllung.WIASCHTL(sortn, _) DAUN         # _ heißt: brauch ich hier nicht
+            WENN sortn == "Käsekrainer" DAUN
+                GIB ZRUCK 520 OIDA
+            PASST SCHO
+            GIB ZRUCK 450 OIDA
+        BEI Bstöllung.GETRÄNK(_, lita) DAUN
+            GIB ZRUCK ZOI(lita * 900) OIDA
+        BEI Bstöllung.SEMMERL(stück) DAUN
+            GIB ZRUCK stück * 60 OIDA
+        BEI Bstöllung.NUA_SCHAUN DAUN
+            GIB ZRUCK 0 OIDA
+    PASST SCHO
+PASST SCHO
+
+# Was der Wirt in die Küche ruft.
+FUNKTIAUN ansog(b Bstöllung) GIBT ZRUCK KETTN
+    JE NOCHDEM b
+        BEI Bstöllung.WIASCHTL(sortn, schoaf) DAUN
+            WENN schoaf DAUN
+                GIB ZRUCK $"A {sortn} mit an Schoafn!" OIDA
+            PASST SCHO
+            GIB ZRUCK $"A {sortn} mit an Siaßn!" OIDA
+        BEI Bstöllung.GETRÄNK(nam, lita) DAUN
+            GIB ZRUCK $"{lita} Lita {nam}!" OIDA
+        BEI Bstöllung.SEMMERL(stück) DAUN
+            GIB ZRUCK $"{stück} Semmerl!" OIDA
+        BEI Bstöllung.NUA_SCHAUN DAUN
+            GIB ZRUCK "Der schaut nua." OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU olle = [
+    Bstöllung.WIASCHTL("Käsekrainer", WOAHR),
+    Bstöllung.GETRÄNK("Bier", 0.5),
+    Bstöllung.SEMMERL(2),
+    Bstöllung.NUA_SCHAUN,
+    Bstöllung.WIASCHTL("Burenwurst", FOISCH)
+] OIDA
+
+SOG AU gsaumt = 0 OIDA
+SOG AU wiaschtl = 0 OIDA
+FIA JEDE b IN olle TUA
+    SCHREIB(ansog(b)) OIDA
+    gsaumt += preis(b) OIDA
+    WENN b IS A Bstöllung.WIASCHTL DAUN           # nur: Ist es dieser Wert? Die Daten sind egal.
+        wiaschtl += 1 OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB($"Mocht {gsaumt} Cent, davo {wiaschtl} Wiaschtl.") OIDA
+
+# Ein Wert samt Daten lässt sich ausgeben und vergleichen wie jeder andere.
+SCHREIB(olle[1], olle[3]) OIDA
+SCHREIB(olle[2] == Bstöllung.SEMMERL(2), olle[2] == Bstöllung.SEMMERL(3)) OIDA

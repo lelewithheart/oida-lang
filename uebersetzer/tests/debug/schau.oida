@@ -44,7 +44,7 @@ FUNKTIAUN zöh(bis_wohin ZOI) GIBT ZRUCK ZOI
     PASST SCHO
     GIB ZRUCK gsamt OIDA
 PASST SCHO
-
+SOG AU woi = Woi.MIT("Sepp", Stöh(3, 4), 7) OIDA SOG AU ohne = Woi.OHNE OIDA
 SOG AU zoi_ = 42 OIDA
 SOG AU komma = 2.5 OIDA
 SOG AU jo = WOAHR OIDA
@@ -75,3 +75,14 @@ SOG AU gsamt = zöh(3) OIDA
 SCHREIB(zoi_, komma, jo, gruaß, laar, f, p, v, h, vz, vn, vk, vt) OIDA
 SCHREIB(zoin, punkte, w, nummern, dreifoch(2), gsogt, gsamt, summe(zoin)) OIDA
 SCHREIB(zoin[zoi_]) OIDA
+
+# Steht hier hinten, damit sich die Zeilen oben nicht verschieben (die Haltepunkte im Test).
+STRUKTUR Stöh
+    x ZOI
+    y ZOI
+PASST SCHO
+AUFZÖHLUNG Woi
+    MIT(nam KETTN, wo Stöh, wia_vü ZOI)
+    AUNDAS(wia_vü ZOI, wos KOMMAZOI)
+    OHNE
+PASST SCHO

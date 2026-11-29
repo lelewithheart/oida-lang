@@ -590,7 +590,7 @@ impl Parser<'_> {
             felder.push(FeldDef { name: feld, angabe, pos: feld_pos });
         }
         self.erwarte_end(pos, Schluessel::Struct)?;
-        Ok(StrukturDef { name, typ_parameter, typ_bedingungen, felder, werte: Vec::new(), pos, gheim: false })
+        Ok(StrukturDef { name, typ_parameter, typ_bedingungen, felder, werte: Vec::new(), daten: Vec::new(), pos, gheim: false })
     }
 
     /// `AUFZÖHLUNG Foab ROT, GRÜN, BLAU PASST SCHO`: ein eigener Typ mit genau diesen Werten.
@@ -600,12 +600,38 @@ impl Parser<'_> {
         let wort = self.wort(Schluessel::Enum).to_string();
         let (name, _) = self.name(&format!("de {wort}"))?;
         let mut werte: Vec<(String, Position)> = Vec::new();
+        let mut daten: Vec<Vec<FeldDef>> = Vec::new();
         while !self.ist(Schluessel::End) && self.aktuell().art != TokenArt::DateiEnde {
             let (wert, wert_pos) = self.name("den Wert")?;
             if werte.iter().any(|(w, _)| *w == wert) {
                 return Err(Fehler::neu(wert_pos, format!("Den Wert '{wert}' gibt's in '{name}' scho.")));
             }
-            werte.push((wert, wert_pos));
+            werte.push((wert.clone(), wert_pos));
+            // KREIS(radius KOMMAZOI): Der Wert trägt Daten, geschrieben wie die Parameter einer Funktion.
+            let mut dabei: Vec<FeldDef> = Vec::new();
+            if self.aktuell().art == TokenArt::KlammerAuf {
+                let auf = self.weiter().pos;
+                while self.aktuell().art != TokenArt::KlammerZu {
+                    let (feld, feld_pos) = self.name("wos da Wert dabei hot")?;
+                    if dabei.iter().any(|f| f.name == feld) {
+                        return Err(Fehler::neu(feld_pos, format!("'{feld}' gibt's bei '{wert}' scho.")));
+                    }
+                    let angabe = self.typ_angabe()?;
+                    dabei.push(FeldDef { name: feld, angabe, pos: feld_pos });
+                    if self.aktuell().art != TokenArt::Komma {
+                        break;
+                    }
+                    self.weiter();
+                }
+                if self.aktuell().art != TokenArt::KlammerZu {
+                    return Err(Fehler::neu(self.aktuell().pos, format!("Bei '{wert}' föht de Klammer zua: )")));
+                }
+                self.weiter();
+                if dabei.is_empty() {
+                    return Err(Fehler::neu(auf, format!("In da Klammer bei '{wert}' steht nix. Loss de Klammer weg oda schreib eine, wos dabei is.")));
+                }
+            }
+            daten.push(dabei);
             // Ein Beistrich oder ein OIDA hinter dem Wert darf sein, muss aber nicht.
             if self.aktuell().art == TokenArt::Komma {
                 self.weiter();
@@ -620,7 +646,7 @@ impl Parser<'_> {
         // Im Speicher ist ein Wert die Nummer seiner Stelle, verpackt in eine Struktur mit einem
         // Feld. Dessen Name lässt sich im Programm nicht hinschreiben.
         let felder = vec![FeldDef { name: "#wert".to_string(), angabe: TypAngabe::Einfach(Typ::Zoi), pos }];
-        Ok(StrukturDef { name, typ_parameter: Vec::new(), typ_bedingungen: Vec::new(), felder, werte, pos, gheim: false })
+        Ok(StrukturDef { name, typ_parameter: Vec::new(), typ_bedingungen: Vec::new(), felder, werte, daten, pos, gheim: false })
     }
 
     /// Das JE NOCHDEM ist schon gelesen:

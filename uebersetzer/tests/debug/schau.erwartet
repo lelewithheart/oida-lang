@@ -20,6 +20,8 @@ halt: breakpoint 3.1
 (ZOI) gsamt = 14
 halt: breakpoint 4.1
   wo: Hauptprogramm at schau.oida:75:1
+(Woi) woi = MIT("Sepp", Stöh(3, 4), 7)
+(Woi) ohne = OHNE
 (ZOI) zoi_ = 42
 (KOMMAZOI) komma = 2.5
 (JONA) jo = WOAHR
