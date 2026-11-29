@@ -158,6 +158,25 @@ pub struct Typen {
     pub funktionen: Vec<FunktionsTyp>,
     /// Schlüssel und Wert je Verzeichnis-Typ.
     pub verzeichnisse: Vec<(Typ, Typ)>,
+    /// Welche Klassen und Listen im Speicher im Kreis zeigen können (siehe [`Typen::kreise_berechnen`]).
+    pub kreise: KreisAngaben,
+}
+
+/// Für das Suchen nach Kreisen im Speicher (laufzeit/src/kreis.rs), je Klasse und je Listentyp:
+///
+///  - `im_kreis`: Kommt man von einem Objekt dieser Klasse (einer Liste dieses Typs) über Felder,
+///    Listen, `VIELLEICHT` und Strukturen wieder bei einem von derselben Sorte an? Nur solche
+///    können Teil eines Kreises sein; nur für sie wird beim Loslassen etwas vorgemerkt.
+///  - `spur`: Kommt man von dort zu etwas, das im Kreis zeigen kann? Dann muss die Suche auch
+///    hier durch (sonst sähe eine Verbindung, die über so ein Objekt läuft, aus wie eine von außen).
+///
+/// Verzeichnisse und Funktionen als Werte zählen dabei nicht: Durch sie wird nicht gesucht.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct KreisAngaben {
+    pub klassen_im_kreis: Vec<bool>,
+    pub klassen_spur: Vec<bool>,
+    pub listen_im_kreis: Vec<bool>,
+    pub listen_spur: Vec<bool>,
 }
 
 impl Typen {
@@ -309,6 +328,90 @@ impl Typen {
             }
         }
         false
+    }
+
+    /// Rechnet aus, welche Klassen und Listen im Kreis zeigen können. Die Knoten sind die Klassen
+    /// (ohne Vorlagen und Schnittstellen) und die Listentypen; eine Kante geht von jedem zu allem,
+    /// was in seinen Feldern oder Elementen stecken kann.
+    pub fn kreise_berechnen(&mut self) {
+        let (klassen, listen) = (self.klassen.len(), self.listen.len());
+        let mut kanten: Vec<Vec<usize>> = vec![Vec::new(); klassen + listen];
+        for (n, kante) in kanten.iter_mut().enumerate().take(klassen) {
+            let k = &self.klassen[n];
+            if k.vorlage || k.schnittstelle {
+                continue;
+            }
+            for feld in k.felder.iter().filter(|feld| !feld.schwach) {
+                self.kreis_ziele(feld.typ, kante, 0);
+            }
+        }
+        for n in 0..listen {
+            let mut ziele = Vec::new();
+            self.kreis_ziele(self.listen[n], &mut ziele, 0);
+            kanten[klassen + n] = ziele;
+        }
+        // Was von jedem Knoten aus zu erreichen ist (über mindestens eine Kante).
+        let erreicht: Vec<Vec<bool>> = (0..klassen + listen)
+            .map(|von| {
+                let mut gesehen = vec![false; klassen + listen];
+                let mut offen: Vec<usize> = kanten[von].clone();
+                while let Some(knoten) = offen.pop() {
+                    if !gesehen[knoten] {
+                        gesehen[knoten] = true;
+                        offen.extend(kanten[knoten].iter().copied());
+                    }
+                }
+                gesehen
+            })
+            .collect();
+        let im_kreis: Vec<bool> = (0..klassen + listen).map(|n| erreicht[n][n]).collect();
+        let spur: Vec<bool> =
+            (0..klassen + listen).map(|n| im_kreis[n] || (0..klassen + listen).any(|m| erreicht[n][m] && im_kreis[m])).collect();
+        self.kreise = KreisAngaben {
+            klassen_im_kreis: im_kreis[..klassen].to_vec(),
+            klassen_spur: spur[..klassen].to_vec(),
+            listen_im_kreis: im_kreis[klassen..].to_vec(),
+            listen_spur: spur[klassen..].to_vec(),
+        };
+    }
+
+    /// Wohin ein Wert dieses Typs zeigen kann: die Knoten für [`Typen::kreise_berechnen`].
+    fn kreis_ziele(&self, typ: Typ, ziele: &mut Vec<usize>, tiefe: usize) {
+        if tiefe > 64 {
+            return;
+        }
+        match typ {
+            // Dahinter kann jede Klasse stecken, die davon erbt (oder die Schnittstelle kann).
+            Typ::Klasse(klasse) => {
+                for (n, k) in self.klassen.iter().enumerate() {
+                    if !k.vorlage && !k.schnittstelle && self.erbt_von(n as u32, klasse) {
+                        ziele.push(n);
+                    }
+                }
+            }
+            Typ::Liste(n) => ziele.push(self.klassen.len() + n as usize),
+            Typ::Vielleicht { .. } => {
+                if let Some(innen) = self.innen(typ) {
+                    self.kreis_ziele(innen, ziele, tiefe + 1);
+                }
+            }
+            Typ::Struktur(_) => {
+                if let Some(s) = self.struktur(typ) {
+                    for (_, feld) in &s.felder {
+                        self.kreis_ziele(*feld, ziele, tiefe + 1);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Kann hinter einer Variable dieser Klasse ein Objekt stecken, das im Kreis zeigen kann
+    /// (`spur` falsch) oder durch das die Suche durch muss (`spur` wahr)? Gefragt wird für die
+    /// Klasse und alle, die von ihr erben.
+    pub fn klasse_im_kreis(&self, klasse: u32, spur: bool) -> bool {
+        let tabelle = if spur { &self.kreise.klassen_spur } else { &self.kreise.klassen_im_kreis };
+        tabelle.iter().enumerate().any(|(n, ja)| *ja && self.erbt_von(n as u32, klasse))
     }
 
     /// Hängt an Werten dieses Typs Speicher, der gezählt und freigegeben

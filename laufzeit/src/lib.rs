@@ -40,6 +40,7 @@ mod fenster;
 #[cfg(target_os = "linux")]
 mod fenster_linux;
 mod json;
+mod kreis;
 mod muster;
 mod nebnbei;
 mod netz;
@@ -964,6 +965,8 @@ fn objekt_layout(groesse: i64) -> Layout {
 /// Angaben zur Klasse und die Felder trägt der erzeugte Code ein.
 #[unsafe(no_mangle)]
 pub extern "C" fn oida_objekt_neu(groesse: i64) -> *mut u8 {
+    // Haben sich genug Objekte angesammelt, die in einem Kreis hängen könnten, wird jetzt nachgeschaut.
+    kreis::vielleicht_sammeln();
     let layout = objekt_layout(groesse);
     unsafe {
         let zeiger = alloc(layout);
@@ -1116,6 +1119,8 @@ pub extern "C" fn oida_start() {
 /// Wird am Ende von jedem Programm aufgerufen.
 #[unsafe(no_mangle)]
 pub extern "C" fn oida_ende() {
+    // Was jetzt noch im Kreis aufeinander zeigt, braucht niemand mehr.
+    kreis::sammeln();
     leeren();
     // Dateien, die noch zum Schreiben offen sind, bekommen ihren Rest.
     dateien::alles_zu();

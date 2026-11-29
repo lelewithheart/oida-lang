@@ -509,6 +509,9 @@ pub unsafe extern "C" fn oida_nebnbei_start(
         // Paket heraus; danach ist das Paket nur noch leerer Speicher.
         unsafe { code(werte.zeiger(), ergebnis.zeiger()) };
         drop(werte);
+        // Was in diesem Thread noch im Kreis aufeinander zeigt, braucht niemand mehr. (Das Ergebnis
+        // gehört nicht dazu: Das hält noch das Paket.)
+        crate::kreis::sammeln();
         super::thread_endet();
         {
             let mut stand = sperre(&aufgabe.stand);

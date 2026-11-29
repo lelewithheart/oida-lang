@@ -494,6 +494,8 @@ pub fn pruefen(programm: &mut Programm, wb: &Woerterbuch) -> Result<(), Vec<Fehl
     }
     if p.fehler.is_empty() {
         programm.typen = p.typen;
+        // Für die Suche nach Kreisen im Speicher: welche Klassen und Listen im Kreis zeigen können.
+        programm.typen.kreise_berechnen();
         Ok(())
     } else {
         p.fehler.sort_by_key(|f| (f.pos.datei, f.pos.zeile, f.pos.spalte));

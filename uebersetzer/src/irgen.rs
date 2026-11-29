@@ -146,6 +146,9 @@ declare void @oida_wb_frei(ptr, i64)
 ; Objekte
 declare ptr @oida_objekt_neu(i64)
 declare void @oida_objekt_frei(ptr, i64)
+declare void @oida_kreis_merken(ptr, ptr)
+declare void @oida_kreis_merken_objekt(ptr)
+declare void @oida_kreis_vergessen(ptr)
 
 ; Eingebaute Funktionen: Eingabe, Texte, Zufall
 declare ptr @oida_lies(ptr)
@@ -322,6 +325,28 @@ ende:
   ret void
 }
 
+; Dasselbe für Objekte, die im Kreis aufeinander zeigen können: Sinkt der Zähler,
+; aber nicht auf 0, merkt sich die Laufzeit das Objekt zum Nachschauen vor.
+define internal void @oida.lass.objekt.kreis(ptr %objekt) {
+start:
+  %z = load i64, ptr %objekt
+  %weniger = sub i64 %z, 1
+  store i64 %weniger, ptr %objekt
+  %keiner = icmp eq i64 %weniger, 0
+  br i1 %keiner, label %frei, label %merken
+frei:
+  %kp = getelementptr inbounds { i64, ptr }, ptr %objekt, i32 0, i32 1
+  %klasse = load ptr, ptr %kp
+  %freigeben = load ptr, ptr %klasse
+  call void %freigeben(ptr %objekt)
+  br label %ende
+merken:
+  call void @oida_kreis_merken_objekt(ptr %objekt)
+  br label %ende
+ende:
+  ret void
+}
+
 ; Ein Objekt ausgeben, so wie es seine Klasse vorgibt.
 define internal void @oida.schreib.objekt(ptr %objekt) {
 start:
@@ -416,7 +441,48 @@ fn objekt_groesse(klasse: u32) -> String {
 
 /// Der Aufbau der Angaben zu einer Klasse: freigeben, ausgeben, Sprungtabelle.
 fn klassen_angaben(plaetze: usize) -> String {
-    format!("{{ ptr, ptr, [{plaetze} x ptr] }}")
+    format!("{{ ptr, ptr, ptr, [{plaetze} x ptr] }}")
+}
+
+/// Wie die Funktion heißt, die einen Wert dieses Typs loslässt, wenn er als Zeiger im Speicher
+/// liegt (Text, Liste, Objekt, Funktion, Verzeichnis).
+fn lass_name(typen: &Typen, typ: Typ) -> Option<String> {
+    match typ {
+        Typ::Kettn | Typ::Fehla => Some("@oida.lass".to_string()),
+        Typ::Liste(n) => Some(format!("@oida.lass.l{n}")),
+        Typ::Funktion(_) => Some("@oida.lass.objekt".to_string()),
+        Typ::Verzeichnis(n) => Some(format!("@oida.lass.w{n}")),
+        Typ::Klasse(n) if hat_kinder(typen, n) && typen.klasse_im_kreis(n, false) => Some("@oida.lass.objekt.kreis".to_string()),
+        Typ::Klasse(n) if hat_kinder(typen, n) => Some("@oida.lass.objekt".to_string()),
+        Typ::Klasse(n) => Some(format!("@oida.lass.k{n}")),
+        _ => None,
+    }
+}
+
+/// Der Befehl, der beim Suchen nach Kreisen im Speicher meldet, was in einem Wert dieses Typs
+/// mitgezählt steckt: je Zeiger ein Aufruf von `%wer` (unsere Daten, der Zeiger, wie man ihn
+/// loslässt, wie man hineinschaut). Hineinschauen: null (gar nicht), 1 (ein Objekt: steht bei
+/// seiner Klasse) oder die Funktion `oida.besuch.l<n>` einer Liste.
+fn besuch_befehl(typen: &Typen, typ: Typ, wert: &str) -> Option<String> {
+    let melden = |lass: String, wie: String| format!("call void %wer(ptr %merk, ptr {wert}, ptr {lass}, ptr {wie})");
+    match typ {
+        Typ::Liste(n) => {
+            let spur = typen.kreise.listen_spur.get(n as usize).copied().unwrap_or(false);
+            let wie = if spur { format!("@oida.besuch.l{n}") } else { "null".to_string() };
+            Some(melden(lass_name(typen, typ)?, wie))
+        }
+        Typ::Klasse(n) => {
+            let wie = if typen.klasse_im_kreis(n, true) { "inttoptr (i64 1 to ptr)" } else { "null" };
+            Some(melden(lass_name(typen, typ)?, wie.to_string()))
+        }
+        Typ::Kettn | Typ::Fehla | Typ::Funktion(_) | Typ::Verzeichnis(_) => Some(melden(lass_name(typen, typ)?, "null".to_string())),
+        Typ::Vielleicht { nummer, .. } if typen.verwaltet(typ) => {
+            Some(format!("call void @oida.besuch.v{nummer}({} {wert}, ptr %wer, ptr %merk)", ir_typ(typ)))
+        }
+        Typ::Ergebnis(n) => Some(format!("call void @oida.besuch.e{n}(%e{n} {wert}, ptr %wer, ptr %merk)")),
+        Typ::Struktur(n) if typen.verwaltet(typ) => Some(format!("call void @oida.besuch.s{n}(%s{n} {wert}, ptr %wer, ptr %merk)")),
+        _ => None,
+    }
 }
 
 /// Kommt dieser Typ aus den Tabellen im fertigen Programm wirklich vor?
@@ -469,6 +535,10 @@ fn lass_befehl(typen: &Typen, typ: Typ, wert: &str) -> Option<String> {
         Typ::Funktion(_) => Some(format!("call void @oida.lass.objekt(ptr {wert})")),
         Typ::Verzeichnis(n) => Some(format!("call void @oida.lass.w{n}(ptr {wert})")),
         // Kann es nur genau diese Klasse sein, steht fest, wie freigegeben wird.
+        // Kann so ein Objekt im Kreis zeigen, wird es dabei vorgemerkt (siehe laufzeit/src/kreis.rs).
+        Typ::Klasse(n) if hat_kinder(typen, n) && typen.klasse_im_kreis(n, false) => {
+            Some(format!("call void @oida.lass.objekt.kreis(ptr {wert})"))
+        }
         Typ::Klasse(n) if hat_kinder(typen, n) => Some(format!("call void @oida.lass.objekt(ptr {wert})")),
         Typ::Klasse(n) => Some(format!("call void @oida.lass.k{n}(ptr {wert})")),
         Typ::Struktur(n) if typen.verwaltet(typ) => Some(format!("call void @oida.lass.s{n}(%s{n} {wert})")),
@@ -887,6 +957,13 @@ impl Modul<'_> {
                     );
                 }
             }
+            if let Some(befehl) = besuch_befehl(typen, *innen, wert).filter(|_| typen.verwaltet(*innen)) {
+                let _ = writeln!(
+                    aus,
+                    "define internal void @oida.besuch.v{n}({t} %w, ptr %wer, ptr %merk) {{\nstart:\n  {da}\n  \
+                     br i1 %da, label %ja, label %ende\nja:\n{holen}  {befehl}\n  br label %ende\nende:\n  ret void\n}}\n"
+                );
+            }
             let schreiben = self.schreib_befehle(*innen, wert, true, "j");
             let _ = writeln!(
                 aus,
@@ -915,6 +992,14 @@ impl Modul<'_> {
                 let fehler = erzeuge(typen, Typ::Fehla, "%f").expect("ein Fehler ist ein Text");
                 let _ = writeln!(aus, "  ret void\nfehler:\n  {fehler}\n  ret void\n}}\n");
             }
+            let _ = writeln!(aus, "define internal void @oida.besuch.e{n}(%e{n} %w, ptr %wer, ptr %merk) {{\n{anfang}");
+            if *wert != Typ::Nix
+                && let Some(befehl) = besuch_befehl(typen, *wert, "%innen")
+            {
+                let _ = writeln!(aus, "  %innen = extractvalue %e{n} %w, 1\n  {befehl}");
+            }
+            let fehler = besuch_befehl(typen, Typ::Fehla, "%f").expect("ein Fehler ist ein Text");
+            let _ = writeln!(aus, "  ret void\nfehler:\n  {fehler}\n  ret void\n}}\n");
             let _ = writeln!(aus, "define internal void @oida.schreib.e{n}(%e{n} %w) {{\n{anfang}");
             if *wert == Typ::Nix {
                 let _ = writeln!(aus, "  call void @oida_schreib_text(ptr {nix})");
@@ -932,7 +1017,15 @@ impl Modul<'_> {
                 continue; // Aus einer Vorlage entsteht selbst kein Code, und Objekte einer Schnittstelle gibt es nicht.
             }
             // Freigeben: erst loslassen, was in den Feldern steckt, dann das Objekt selbst.
+            let im_kreis = typen.kreise.klassen_im_kreis.get(n).copied().unwrap_or(false);
+            let spur = typen.kreise.klassen_spur.get(n).copied().unwrap_or(false);
             let _ = writeln!(aus, "define internal void @oida.frei.k{n}(ptr %objekt) {{\nstart:");
+            if spur {
+                // Es wird ganz freigegeben: Zum Nachschauen vorgemerkt muss es nicht mehr sein. (Vorgemerkt
+                // sein kann jedes Objekt, durch das die Suche geht: Hinter einer Variable vom Typ der Eltern
+                // oder einer Schnittstelle merkt die Laufzeit auch solche vor.)
+                let _ = writeln!(aus, "  call void @oida_kreis_vergessen(ptr %objekt)");
+            }
             for (i, feld) in k.felder.iter().enumerate() {
                 // Ein Feld mit SCHWOCH hält kein Objekt fest, nur dessen Anker.
                 let befehl = if feld.schwach {
@@ -958,12 +1051,45 @@ impl Modul<'_> {
 
             // Loslassen, wenn feststeht, dass es genau diese Klasse ist.
             if !hat_kinder(typen, n as u32) {
+                // Kann so ein Objekt im Kreis zeigen und sinkt der Zähler nicht auf 0, wird es vorgemerkt.
+                let (sonst, merken) = if im_kreis {
+                    ("merken", format!("merken:\n  call void @oida_kreis_merken(ptr %objekt, ptr @oida.besuch.k{n})\n  br label %ende\n"))
+                } else {
+                    ("ende", String::new())
+                };
                 let _ = writeln!(
                     aus,
                     "define internal void @oida.lass.k{n}(ptr %objekt) {{\nstart:\n  \
                      %z = load i64, ptr %objekt\n  %weniger = sub i64 %z, 1\n  store i64 %weniger, ptr %objekt\n  \
-                     %keiner = icmp eq i64 %weniger, 0\n  br i1 %keiner, label %frei, label %ende\nfrei:\n  \
-                     call void @oida.frei.k{n}(ptr %objekt)\n  br label %ende\nende:\n  ret void\n}}\n"
+                     %keiner = icmp eq i64 %weniger, 0\n  br i1 %keiner, label %frei, label %{sonst}\nfrei:\n  \
+                     call void @oida.frei.k{n}(ptr %objekt)\n  br label %ende\n{merken}ende:\n  ret void\n}}\n"
+                );
+            }
+            // Für die Suche nach Kreisen: meldet alles, was mitgezählt in den Feldern steckt, und
+            // gibt (mit %weg) das Objekt danach frei, ohne noch etwas loszulassen.
+            if spur {
+                let _ = writeln!(aus, "define internal void @oida.besuch.k{n}(ptr %objekt, ptr %wer, ptr %merk, i1 %weg) {{\nstart:");
+                for (i, feld) in k.felder.iter().enumerate() {
+                    let befehl = if feld.schwach {
+                        Some(format!("call void %wer(ptr %merk, ptr %f{i}, ptr @oida_schwach_lass, ptr null)"))
+                    } else {
+                        besuch_befehl(typen, feld.typ, &format!("%f{i}"))
+                    };
+                    if let Some(befehl) = befehl {
+                        let _ = writeln!(
+                            aus,
+                            "  %p{i} = getelementptr inbounds %k{n}, ptr %objekt, i32 0, i32 {}\n  \
+                             %f{i} = load {}, ptr %p{i}\n  {befehl}",
+                            i + 2,
+                            ir_typ(feld.typ)
+                        );
+                    }
+                }
+                let _ = writeln!(
+                    aus,
+                    "  br i1 %weg, label %frei, label %ende\nfrei:\n  store i64 0, ptr %objekt\n  \
+                     call void @oida_objekt_frei(ptr %objekt, i64 {})\n  br label %ende\nende:\n  ret void\n}}\n",
+                    objekt_groesse(n as u32)
                 );
             }
 
@@ -1020,8 +1146,9 @@ impl Modul<'_> {
                 if tabelle.is_empty() { "zeroinitializer".to_string() } else { format!("[{}]", tabelle.join(", ")) };
             let _ = writeln!(
                 aus,
-                "@oida.klasse.{n} = internal constant {} {{ ptr @oida.frei.k{n}, ptr @oida.schreib.k{n}, [{} x ptr] {tabelle} }}\n",
+                "@oida.klasse.{n} = internal constant {} {{ ptr @oida.frei.k{n}, ptr @oida.schreib.k{n}, ptr {}, [{} x ptr] {tabelle} }}\n",
                 klassen_angaben(k.plaetze),
+                if spur { format!("@oida.besuch.k{n}") } else { "null".to_string() },
                 k.plaetze
             );
             // Für den Debugger: Über diese Nummer erkennt er, von welcher Klasse ein Objekt ist.
@@ -1045,6 +1172,13 @@ impl Modul<'_> {
                     }
                     aus.push_str("  ret void\n}\n\n");
                 }
+                let _ = writeln!(aus, "define internal void @oida.besuch.s{n}(%s{n} %w, ptr %wer, ptr %merk) {{\nstart:");
+                for (i, (_, feld)) in s.felder.iter().enumerate() {
+                    if let Some(befehl) = besuch_befehl(typen, *feld, &format!("%f{i}")) {
+                        let _ = writeln!(aus, "  %f{i} = extractvalue %s{n} %w, {i}\n  {befehl}");
+                    }
+                }
+                aus.push_str("  ret void\n}\n\n");
             }
             // Eine Aufzählung: Ausgegeben wird der Name des Werts. Die Namen stehen in einer
             // Tabelle, die auch KETTN(wert) verwendet.
@@ -1126,11 +1260,24 @@ impl Modul<'_> {
                          %daten = load ptr, ptr %dp\n";
 
             // Loslassen: Braucht die Liste niemand mehr, werden erst die Elemente losgelassen.
+            let im_kreis = typen.kreise.listen_im_kreis.get(n).copied().unwrap_or(false);
+            let spur = typen.kreise.listen_spur.get(n).copied().unwrap_or(false);
             let _ = writeln!(aus, "define internal void @oida.lass.l{n}(ptr %liste) {{\nstart:");
-            aus.push_str(
-                "  %z = load i64, ptr %liste\n  %weniger = sub i64 %z, 1\n  store i64 %weniger, ptr %liste\n  \
-                 %keiner = icmp eq i64 %weniger, 0\n  br i1 %keiner, label %frei, label %ende\nfrei:\n",
-            );
+            if im_kreis {
+                // Kann so eine Liste im Kreis zeigen: vormerken, wenn der Zähler sinkt, aber nicht auf 0.
+                let _ = writeln!(
+                    aus,
+                    "  %z = load i64, ptr %liste\n  %weniger = sub i64 %z, 1\n  store i64 %weniger, ptr %liste\n  \
+                     %keiner = icmp eq i64 %weniger, 0\n  br i1 %keiner, label %frei, label %merken\nmerken:\n  \
+                     call void @oida_kreis_merken(ptr %liste, ptr @oida.besuch.l{n})\n  br label %ende\nfrei:\n  \
+                     call void @oida_kreis_vergessen(ptr %liste)"
+                );
+            } else {
+                aus.push_str(
+                    "  %z = load i64, ptr %liste\n  %weniger = sub i64 %z, 1\n  store i64 %weniger, ptr %liste\n  \
+                     %keiner = icmp eq i64 %weniger, 0\n  br i1 %keiner, label %frei, label %ende\nfrei:\n",
+                );
+            }
             if let Some(befehl) = lass_befehl(typen, *element, "%e") {
                 aus.push_str(lesen);
                 let _ = writeln!(
@@ -1146,6 +1293,28 @@ impl Modul<'_> {
                 "  call void @oida_liste_frei(ptr %liste, i64 {})\n  br label %ende\nende:\n  ret void\n}}\n",
                 groesse(*element)
             );
+
+            // Für die Suche nach Kreisen: meldet, was mitgezählt in den Elementen steckt, und gibt
+            // (mit %weg) die Liste danach frei, ohne noch etwas loszulassen.
+            if spur {
+                let _ = writeln!(aus, "define internal void @oida.besuch.l{n}(ptr %liste, ptr %wer, ptr %merk, i1 %weg) {{\nstart:");
+                if let Some(befehl) = besuch_befehl(typen, *element, "%e") {
+                    aus.push_str(lesen);
+                    let _ = writeln!(
+                        aus,
+                        "  br label %kopf\nkopf:\n  %i = phi i64 [ 0, %start ], [ %i2, %rumpf ]\n  \
+                         %weiter = icmp slt i64 %i, %laenge\n  br i1 %weiter, label %rumpf, label %raus\nrumpf:\n  \
+                         %p = getelementptr inbounds {t}, ptr %daten, i64 %i\n  %e = load {t}, ptr %p\n  {befehl}\n  \
+                         %i2 = add i64 %i, 1\n  br label %kopf\nraus:"
+                    );
+                }
+                let _ = writeln!(
+                    aus,
+                    "  br i1 %weg, label %frei, label %ende\nfrei:\n  store i64 0, ptr %liste\n  \
+                     call void @oida_liste_frei(ptr %liste, i64 {})\n  br label %ende\nende:\n  ret void\n}}\n",
+                    groesse(*element)
+                );
+            }
 
             // Ausgeben: [a, b, c]
             let (auf, komma, zu) = (self.text("["), self.text(", "), self.text("]"));
@@ -2162,7 +2331,7 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                         self.zeile(&format!("{kp} = getelementptr inbounds {{ i64, ptr }}, ptr {o}, i32 0, i32 1"));
                         self.zeile(&format!("{klasse} = load ptr, ptr {kp}"));
                         self.zeile(&format!(
-                            "{mp} = getelementptr inbounds {}, ptr {klasse}, i32 0, i32 2, i64 {platz}",
+                            "{mp} = getelementptr inbounds {}, ptr {klasse}, i32 0, i32 3, i64 {platz}",
                             klassen_angaben(typen.klassen[k as usize].plaetze)
                         ));
                         self.zeile(&format!("{m} = load ptr, ptr {mp}"));
@@ -3714,8 +3883,8 @@ mod tests {
         assert!(ir.contains("%k1 = type { i64, ptr, ptr }"), "{ir}");
         // Ein Platz in der Sprungtabelle (für sog); jede Klasse trägt ihre Fassung ein.
         assert!(ir.contains(
-            "@oida.klasse.0 = internal constant { ptr, ptr, [1 x ptr] } \
-             { ptr @oida.frei.k0, ptr @oida.schreib.k0, [1 x ptr] [ptr @\"oida.m.Wesen.sog\"] }"
+            "@oida.klasse.0 = internal constant { ptr, ptr, ptr, [1 x ptr] } \
+             { ptr @oida.frei.k0, ptr @oida.schreib.k0, ptr null, [1 x ptr] [ptr @\"oida.m.Wesen.sog\"] }"
         ));
         assert!(ir.contains("[1 x ptr] [ptr @\"oida.m.Gegner.sog\"] }"));
         assert!(ir.contains("define internal ptr @\"oida.m.Gegner.sog\"(ptr %selbst)"));
@@ -3730,14 +3899,34 @@ mod tests {
         ));
         let haupt = haupt(&ir);
         // w könnte ein Wesen oder ein Gegner sein: nachschauen.
-        assert!(haupt.contains("getelementptr inbounds { ptr, ptr, [1 x ptr] }"), "{haupt}");
-        assert_eq!(haupt.matches("getelementptr inbounds { ptr, ptr, [1 x ptr] }").count(), 1, "{haupt}");
+        assert!(haupt.contains("getelementptr inbounds { ptr, ptr, ptr, [1 x ptr] }"), "{haupt}");
+        assert_eq!(haupt.matches("getelementptr inbounds { ptr, ptr, ptr, [1 x ptr] }").count(), 1, "{haupt}");
         // lang() gibt es nur einmal, und unter Gegner gibt es keine andere Fassung von sog().
         assert!(haupt.contains("call i64 @\"oida.m.Wesen.lang\"(ptr"), "{haupt}");
         assert!(haupt.contains("call ptr @\"oida.m.Gegner.sog\"(ptr"), "{haupt}");
         // Bei w steht erst beim Laufen fest, wie freigegeben wird; bei g schon jetzt.
         assert!(haupt.contains("call void @oida.lass.objekt(ptr"), "{haupt}");
         assert!(haupt.contains("call void @oida.lass.k1(ptr"), "{haupt}");
+    }
+
+    #[test]
+    fn kreise_im_speicher() {
+        // Ein Knoten, der auf seinesgleichen zeigt, kann im Kreis hängen: Er wird beim Loslassen
+        // vorgemerkt, und es gibt eine Funktion, die in ihn hineinschaut (sie steht bei der Klasse).
+        // Ein Blatt ohne solche Felder merkt von alldem nichts.
+        let ir = ir("KLASSE Knotn\n nam KETTN\n voda VIELLEICHT Knotn = NIX\n kinda LISTN VON Knotn = []\nPASST SCHO\n\
+             KLASSE Blattl\n nam KETTN\nPASST SCHO\nSOG AU k = Knotn(\"a\") OIDA\nSOG AU b = Blattl(\"b\") OIDA");
+        assert!(ir.contains("call void @oida_kreis_merken(ptr %objekt, ptr @oida.besuch.k0)"), "{ir}");
+        assert!(ir.contains("define internal void @oida.besuch.k0(ptr %objekt, ptr %wer, ptr %merk, i1 %weg)"), "{ir}");
+        assert!(ir.contains("ptr @oida.schreib.k0, ptr @oida.besuch.k0, "), "{ir}");
+        assert!(ir.contains("ptr @oida.schreib.k1, ptr null, "), "{ir}");
+        assert!(!ir.contains("@oida.besuch.k1"), "{ir}");
+        // Auch die Liste der Kinder kann im Kreis hängen (sie zeigt auf Knoten, die auf sie zeigen).
+        assert!(ir.contains("call void @oida_kreis_merken(ptr %liste, ptr @oida.besuch.l"), "{ir}");
+        // Ohne solche Klassen ruft das Programm die Suche nie auf.
+        let ohne = self::ir("KLASSE Blattl\n nam KETTN\n zoin LISTN VON ZOI = []\nPASST SCHO\nSOG AU b = Blattl(\"b\") OIDA");
+        assert!(!ohne.contains("call void @oida_kreis_merken("), "{ohne}");
+        assert!(!ohne.contains("define internal void @oida.besuch.k"), "{ohne}");
     }
 
     #[test]

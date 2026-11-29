@@ -1,0 +1,182 @@
+# Kreise im Speicher: Objekte, die nur noch aufeinander zeigen, räumt OIDA selbst weg.
+# (Geprüft wird das mit OIDA_TEXTE_PRUEFEN: Am Ende darf nichts übrig sein.)
+
+# 1. Vater und Kind zeigen fest aufeinander (ohne SCHWOCH).
+KLASSE Knotn
+    nam KETTN
+    voda VIELLEICHT Knotn = NIX
+    kinda LISTN VON Knotn = []
+
+    FUNKTIAUN häng_au(kind Knotn)
+        kind.voda = SÖWA OIDA
+        HAU EINE(SÖWA.kinda, kind) OIDA
+    PASST SCHO
+
+    FUNKTIAUN wia_vü() GIBT ZRUCK ZOI
+        SOG AU gsamt = 1 OIDA
+        FIA JEDE kind IN SÖWA.kinda TUA
+            gsamt += kind.wia_vü() OIDA
+        PASST SCHO
+        GIB ZRUCK gsamt OIDA
+    PASST SCHO
+PASST SCHO
+
+FUNKTIAUN bam(tiaf ZOI, nam KETTN) GIBT ZRUCK Knotn
+    SOG AU k = Knotn(nam) OIDA
+    WENN tiaf > 0 DAUN
+        k.häng_au(bam(tiaf - 1, nam + "l")) OIDA
+        k.häng_au(bam(tiaf - 1, nam + "r")) OIDA
+    PASST SCHO
+    GIB ZRUCK k OIDA
+PASST SCHO
+
+FUNKTIAUN baun_und_vagessn() GIBT ZRUCK ZOI
+    SOG AU wurzl = bam(4, "w") OIDA
+    GIB ZRUCK wurzl.wia_vü() OIDA
+PASST SCHO
+SCHREIB("Bam:", baun_und_vagessn()) OIDA
+
+# 2. Ein Objekt zeigt auf sich selbst, zwei zeigen im Ring.
+KLASSE Glied
+    numma ZOI
+    nächstes VIELLEICHT Glied = NIX
+PASST SCHO
+
+FUNKTIAUN ring(wia_vü ZOI) GIBT ZRUCK ZOI
+    SOG AU erstes = Glied(0) OIDA
+    SOG AU letztes = erstes OIDA
+    FIA i VON 1 BIS wia_vü - 1 TUA
+        SOG AU neichs = Glied(i) OIDA
+        letztes.nächstes = neichs OIDA
+        letztes = neichs OIDA
+    PASST SCHO
+    letztes.nächstes = erstes OIDA
+    # Einmal rundherum
+    SOG AU summe = 0 OIDA
+    SOG AU do = erstes OIDA
+    FIA i VON 1 BIS wia_vü TUA
+        summe += do.numma OIDA
+        SOG AU weida_gehts = do.nächstes OIDA
+        WENN weida_gehts != NIX DAUN
+            do = weida_gehts OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK summe OIDA
+PASST SCHO
+SCHREIB("Ring:", ring(1), ring(2), ring(1000), ring(100000)) OIDA
+
+# 3. Eine Struktur in einer Liste, die dieselbe Liste wieder enthält.
+STRUKTUR Ast
+    nam KETTN
+    äst LISTN VON Ast
+PASST SCHO
+
+FUNKTIAUN ast_im_kreis() GIBT ZRUCK ZOI
+    SOG AU a = Ast("a", []) OIDA
+    HAU EINE(a.äst, a) OIDA
+    HAU EINE(a.äst, Ast("b", a.äst)) OIDA
+    GIB ZRUCK LÄNGN(a.äst) OIDA
+PASST SCHO
+SCHREIB("Ast:", ast_im_kreis()) OIDA
+
+# 4. Was noch gebraucht wird, bleibt: ein Kreis, den eine Variable hält, übersteht jedes Aufräumen.
+SOG AU bleibt = bam(2, "b") OIDA
+SOG AU haufn = 0 OIDA
+FIA i VON 1 BIS 3000 TUA
+    haufn += baun_und_vagessn() OIDA
+PASST SCHO
+SCHREIB("Haufn:", haufn, "bleibt:", bleibt.wia_vü(), bleibt.kinda[1].kinda[0].nam) OIDA
+SOG AU kind = bleibt.kinda[0] OIDA
+SOG AU voda = kind.voda OIDA
+WENN voda != NIX DAUN
+    SCHREIB("Voda vom", kind.nam, "is", voda.nam) OIDA
+PASST SCHO
+
+# 5. Über ein Objekt, das selbst in keinem Kreis hängt: Die Schachtl hält ein Glied aus dem Ring.
+KLASSE Schachtl
+    inhalt Glied
+    zettl KETTN
+PASST SCHO
+
+KLASSE Trumm ERBT VON Glied
+    schachtl VIELLEICHT Schachtl = NIX
+PASST SCHO
+
+FUNKTIAUN mit_schachtl() GIBT ZRUCK KETTN
+    SOG AU a = Trumm(1) OIDA
+    SOG AU b = Glied(2) OIDA
+    a.nächstes = b OIDA
+    b.nächstes = a OIDA
+    a.schachtl = Schachtl(b, "drin is des zweite") OIDA
+    SOG AU s = a.schachtl OIDA
+    WENN s != NIX DAUN
+        GIB ZRUCK s.zettl OIDA
+    PASST SCHO
+    GIB ZRUCK "?" OIDA
+PASST SCHO
+SCHREIB("Schachtl:", mit_schachtl()) OIDA
+
+# 6. Mit SCHWOCH geht es weiter wie bisher, auch gemischt mit einem festen Kreis.
+KLASSE Bladl
+    nam KETTN
+    zweig SCHWOCH Bladl
+    freind VIELLEICHT Bladl = NIX
+PASST SCHO
+
+FUNKTIAUN bladln() GIBT ZRUCK KETTN
+    SOG AU a = Bladl("a") OIDA
+    SOG AU b = Bladl("b") OIDA
+    a.zweig = b OIDA
+    b.zweig = a OIDA
+    a.freind = b OIDA
+    b.freind = a OIDA
+    SOG AU z = a.zweig OIDA
+    WENN z != NIX DAUN
+        GIB ZRUCK z.nam OIDA
+    PASST SCHO
+    GIB ZRUCK "?" OIDA
+PASST SCHO
+SCHREIB("Bladl:", bladln()) OIDA
+
+# 7. Hinter einer Variable vom Typ der Eltern: Eine Schleifn kann im Kreis zeigen, ein Sackl
+#    nicht (es hält nur eine). Beide werden ganz normal freigegeben, wenn sie niemand mehr braucht.
+KLASSE Sach
+    nam KETTN
+PASST SCHO
+
+KLASSE Schleifn ERBT VON Sach
+    kreis VIELLEICHT Schleifn = NIX
+PASST SCHO
+
+KLASSE Sackl ERBT VON Sach
+    drin Schleifn
+PASST SCHO
+
+FUNKTIAUN sochn() GIBT ZRUCK KETTN
+    SOG AU schleifn = Schleifn("Schleifn") OIDA
+    schleifn.kreis = schleifn OIDA
+    SOG AU ans Sach = Sackl("Sackl", schleifn) OIDA
+    SOG AU zwa = ans OIDA
+    SOG AU olle LISTN VON Sach = [ans, zwa, schleifn] OIDA
+    GIB ZRUCK olle[0].nam + " und " + olle[2].nam OIDA
+PASST SCHO
+FIA i VON 1 BIS 3 TUA
+    SCHREIB("Sochn:", sochn()) OIDA
+PASST SCHO
+
+# 8. Ein Kreis, an dem noch Texte und eine Liste von Zahlen hängen: Die gehen mit.
+KLASSE Packl
+    zettl KETTN
+    zoin LISTN VON ZOI
+    mehr LISTN VON KETTN
+    aundas VIELLEICHT Packl = NIX
+PASST SCHO
+
+FUNKTIAUN packln() GIBT ZRUCK ZOI
+    SOG AU a = Packl("des erste " + KETTN(1), [1, 2, 3], ["x" + "y", "z"]) OIDA
+    SOG AU b = Packl("des zweite " + KETTN(2), [4, 5], []) OIDA
+    a.aundas = b OIDA
+    b.aundas = a OIDA
+    GIB ZRUCK LÄNGN(a.zoin) + LÄNGN(b.zoin) + LÄNGN(a.mehr) OIDA
+PASST SCHO
+SCHREIB("Packl:", packln()) OIDA

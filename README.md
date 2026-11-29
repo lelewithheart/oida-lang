@@ -410,7 +410,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.44)
+## Die Sprache (v0.45)
 
 ### Typen
 
@@ -1004,8 +1004,11 @@ PASST SCHO
 - Über eine Variable vom Typ `Wesen` erreicht man nur, was jedes Wesen hat (`w.staerke` geht nicht).
 - `SCHREIB(sepp)` gibt `Gegner("Sepp", 100, 30)` aus.
 - Um den Speicher kümmert sich OIDA: Ein Objekt wird freigegeben, sobald es niemand mehr braucht.
-  Eine Ausnahme: Zeigen zwei Objekte gegenseitig aufeinander, halten sie sich fest und bleiben
-  bis zum Ende des Programms liegen. Dagegen gibt es Felder mit `SCHWOCH`:
+  Das gilt auch für Objekte, die nur noch **im Kreis aufeinander zeigen** (das Kind auf den Vater,
+  der Vater über seine Liste auf das Kind): Die halten einander fest, aber OIDA schaut von Zeit zu
+  Zeit nach, findet solche Kreise und räumt sie weg, spätestens am Ende des Programms. Sofort
+  freigegeben wird, wenn eine der beiden Richtungen gar nicht erst festhält; dafür gibt es Felder
+  mit `SCHWOCH`:
 
 **Felder, die nicht festhalten: `SCHWOCH`.** Ein Kind kennt seine Eltern, die Eltern kennen ihre
 Kinder: Hielten beide einander fest, würde keines je freigegeben. Darum sagt man bei einer der
@@ -3632,8 +3635,12 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 
 ## Was OIDA noch nicht kann
 
-- Objekte, die im Kreis aufeinander zeigen, werden erst am Ende des Programms freigegeben, außer
-  eine der Richtungen ist ein Feld mit `SCHWOCH`. Von selbst erkennt OIDA Kreise nicht.
+- Kreise im Speicher findet OIDA, wenn sie aus Objekten und Listen bestehen (auch über Strukturen
+  und `VIELLEICHT`). Zeigt ein Kreis über ein Verzeichnis oder über eine Funktion mit mitgenommenen
+  Werten (ein Objekt hält eine Funktion ohne Namen, die das Objekt selbst kennt), bleibt er wie
+  bisher bis zum Ende des Programms liegen. Nachgeschaut wird nicht sofort, sondern wenn sich etwa
+  10000 Objekte angesammelt haben, die in einem Kreis hängen könnten, und am Ende (von Programm
+  und Thread); bis dahin belegt so ein Kreis Speicher. Wer das nicht will, nimmt `SCHWOCH`.
   `SCHWOCH` gibt es nur bei Feldern von Klassen, nicht für Listen (`LISTN VON SCHWOCH ...`).
 - Ob etwas `NIX` ist, merkt sich der Compiler bei Variablen und Feldern, nicht bei Stellen in einer
   Liste. Bei Feldern vergisst er es nach jedem Aufruf wieder, auch wenn der das Feld gar nicht ändert.
@@ -3798,7 +3805,7 @@ größeres Programm neben RogueWave.
 | 38 | [Eine Datenbank](#eine-datenbank-sqlite): `BRAUCH datnbank` (SQLite), ganz in OIDA geschrieben und über Schritt 29 angebunden; Werte kommen über `?` ins SQL, nie in den Text | fertig |
 | 39 | [`JE NOCHDEM` mit Mustern](#nach-fällen-je-nochdem): Klassen und Schnittstellen (`BEI Dackl OIS d`), Tupel (`BEI (0, _)`), feste Werte und Muster ineinander (`BEI Auftrog.ZEICHN(Form.KREIS(r), (0, 0))`) | fertig |
 | 40 | [Kleine Zahlentypen](#typen) zum Speichern: `BYTE`, `ZOI32`, `KOMMAZOI32`. Gerechnet wird mit `ZOI` und `KOMMAZOI`; hinein geht es nur mit Absicht (`BYTE(x)`), und was nicht passt, bricht ab | fertig |
-| 41 | Kreise im Speicher von selbst erkennen und freigeben | offen |
+| 41 | [Kreise im Speicher](#klassen): Objekte und Listen, die nur noch aufeinander zeigen, findet OIDA selbst und gibt sie frei. Programme ohne solche Typen merken davon nichts | fertig |
 | 42 | Objekte zwischen Threads teilen, mit Sperre | offen |
 | 43 | Reste vom Überladen: Methoden, Vorlagen, eigenes `==` | offen |
 | 44 | Musik unter Linux: WAV auf beiden Systemen, MP3 mit eigenem Entpacker | offen |
