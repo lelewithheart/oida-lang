@@ -182,6 +182,10 @@ IS        = IS A, IS AN
 PRIVATE   = GHEIM, PRIVAT
 #     voda SCHWOCH Knotn         ein Feld, das nicht mitzählt: Es hält sein Objekt nicht fest und ist NIX, wenn es weg ist
 WEAK      = SCHWOCH, SCHWACH
+#     BEIM BAUN ... PASST SCHO   in einer Klasse: läuft, sobald ein neues Objekt seine Felder hat
+INIT      = BEIM BAUN
+#     GMEINSAM FUNKTIAUN neich() gehört zur Klasse, nicht zu einem Objekt: Gegner.neich()
+STATIC    = GMEINSAM
 INTERFACE = SCHNITTSTÖ, SCHNITTSTELLE
 IMPLEMENTS = KAUN
 

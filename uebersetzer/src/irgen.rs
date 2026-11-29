@@ -519,6 +519,8 @@ struct Modul<'t> {
     nix: String,
     fehla: String,
     funktion_wort: String,
+    /// Wie `BEIM BAUN` gerade heißt (für den Namen im Debugger).
+    bau_wort: String,
     /// Was beim Übersetzen der Funktionen noch dazukommt: der Code der
     /// Funktionen ohne Namen, ihre Hüllen und die Umwege für Funktionen mit Namen.
     zusatz: String,
@@ -2084,6 +2086,17 @@ impl<'m, 't> FunktionsBau<'m, 't> {
                     self.zeile(&format!("{p} = getelementptr inbounds %k{klasse}, ptr {o}, i32 0, i32 {}", i + 2));
                     self.zeile(&format!("store {} {w}, ptr {p}{}", ir_typ(feld.typ), wert_hinweis(feld.typ)));
                 }
+                // BEIM BAUN: Jetzt hat das Objekt seine Felder. Erst läuft, was bei den Eltern steht, dann das Eigene.
+                let mut kette = vec![*klasse];
+                while let Some(eltern) = typen.klassen[*kette.last().unwrap() as usize].eltern {
+                    kette.push(eltern);
+                }
+                for k in kette.into_iter().rev() {
+                    if klassen[k as usize].methoden.iter().any(|m| m.name == BAU_METHODE) {
+                        let ziel = methoden_name(&typen.klassen[k as usize].name, BAU_METHODE);
+                        self.zeile(&format!("call void {ziel}(ptr {o})"));
+                    }
+                }
                 o
             }
             AusdruckArt::Methode { objekt, name, argumente, nummer } => {
@@ -3304,6 +3317,7 @@ fn baue_funktion(modul: &mut Modul, f: &Funktion, art: FunktionsArt) -> String {
             Some(test) => format!("TESTFOI {test}"),
             None => anzeige_name(&f.name),
         },
+        FunktionsArt::Methode(klasse) if f.name == BAU_METHODE => format!("{}: {}", anzeige_name(klasse), modul.bau_wort),
         FunktionsArt::Methode(klasse) => format!("{}.{}", anzeige_name(klasse), f.name),
         FunktionsArt::Lambda { .. } => format!("{} aus Zeile {}", modul.funktion_wort, f.pos.zeile),
     };
@@ -3423,6 +3437,7 @@ fn erzeugen_mit(programm: &Programm, wb: &Woerterbuch, tests: bool, ablagen: Opt
         nix: wb.wort(Schluessel::Null).to_string(),
         fehla: wb.wort(Schluessel::Error).to_string(),
         funktion_wort: wb.wort(Schluessel::Function).to_string(),
+        bau_wort: wb.wort(Schluessel::Init).to_string(),
         zusatz: String::new(),
         lambdas_gebaut: std::collections::HashSet::new(),
         werte_gebaut: std::collections::HashSet::new(),
@@ -3897,5 +3912,19 @@ ois_na").expect("der Block für: es ist keines");
         let nein = &haupt[anfang..anfang + haupt[anfang..].find("br label").unwrap()];
         assert!(nein.contains("call void @oida.lass.objekt(ptr") && !nein.contains("@oida.lass.v"), "{nein}");
         assert!(haupt.contains("= phi ptr ["), "{haupt}");
+    }
+
+    #[test]
+    fn beim_bauen_laufen_die_bloecke_der_kette() {
+        let ir = ir("KLASSE A\n n ZOI = 0\n BEIM BAUN\n  SÖWA.n = 1 OIDA\n PASST SCHO\nPASST SCHO\n\
+             KLASSE B ERBT VON A\nPASST SCHO\n\
+             KLASSE C ERBT VON B\n BEIM BAUN\n  SÖWA.n = SÖWA.n + 1 OIDA\n PASST SCHO\nPASST SCHO\n\
+             SOG AU c = C() OIDA\nSCHREIB(c.n) OIDA");
+        // Nach dem Anlegen: erst der Block von A, dann der von C (B hat keinen), jeder genau einmal.
+        let a = ir.find("call void @\"oida.m.A.\\23baun\"(ptr ").expect("der Block von A wird aufgerufen");
+        let c = ir.find("call void @\"oida.m.C.\\23baun\"(ptr ").expect("der Block von C wird aufgerufen");
+        assert!(a < c, "{ir}");
+        assert_eq!(ir.matches("call void @\"oida.m.A.\\23baun\"").count(), 1);
+        assert!(!ir.contains("oida.m.B.\\23baun"));
     }
 }

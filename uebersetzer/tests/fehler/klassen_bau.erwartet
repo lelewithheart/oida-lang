@@ -1,0 +1,11 @@
+:5:29: A KETTN + a ZOI? Des geht si ned aus. Nimm KETTN(...) zum Umwandln.
+:6:19: In BEIM BAUN gibt's nix zum Zruckgebn: Do wird nur des neiche Objekt hergricht.
+:12:25: SÖWA gibt's nur in ana Methode.
+:16:15: 'Wesen' hot ka FUNKTIAUN 'gibts_ned' mit GMEINSAM davua. Es gibt: neich. (A Methode ruaft ma an an Objekt auf, ned an da KLASSE.)
+:17:15: 'Wesen' hot kan festn Wert 'GIBTS_NED' (FIX in da KLASSE). A Föd lest ma an an Objekt, ned an da KLASSE.
+:18:15: 'Wesen' hot ka FUNKTIAUN 'sog' mit GMEINSAM davua. Es gibt: neich. (A Methode ruaft ma an an Objekt auf, ned an da KLASSE.)
+:19:15: 'Wesen' hot kan festn Wert 'nam' (FIX in da KLASSE). A Föd lest ma an an Objekt, ned an da KLASSE.
+:20:11: A Methode 'neich' gibt's in 'Wesen' ned. Es gibt: sog.
+:21:11: A Föd 'GRENZE' gibt's in 'Wesen' ned. Es gibt: nam.
+:22:15: 'Wesen.neich' wü kan Wert hom, du gibst eam an Wert.
+:23:7: Do kaun ma nix zuaweisn. Links vom = ghört a Variable, a Föd oda a Stö in ana LISTN.

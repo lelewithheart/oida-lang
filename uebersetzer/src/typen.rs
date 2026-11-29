@@ -2361,7 +2361,8 @@ impl Pruefer<'_> {
             } else if klasse.methoden.is_empty() {
                 format!("A Methode '{name}' gibt's in '{}' ned, de hot gor kane.", klasse.name)
             } else {
-                let namen: Vec<&str> = klasse.methoden.iter().map(|m| m.name.as_str()).collect();
+                // (Was aus BEIM BAUN entsteht, kann man nicht aufrufen und sieht man hier nicht.)
+                let namen: Vec<&str> = klasse.methoden.iter().map(|m| m.name.as_str()).filter(|n| !n.starts_with('#')).collect();
                 format!("A Methode '{name}' gibt's in '{}' ned. Es gibt: {}.", klasse.name, namen.join(", "))
             };
             self.melde(pos, meldung);
@@ -3117,6 +3118,10 @@ impl Pruefer<'_> {
                         );
                         self.melde(pos, meldung);
                     }
+                    (Some(wert), Typ::Nix) if fname == BAU_METHODE => {
+                        let meldung = format!("In {} gibt's nix zum Zruckgebn: Do wird nur des neiche Objekt hergricht.", self.wort(Schluessel::Init));
+                        self.melde(wert.pos, meldung);
+                    }
                     (Some(wert), Typ::Nix) => {
                         let meldung = format!(
                             "De {} '{fname}' gibt nix zruck. Schreib {} {} dazua, wennst wos zruckgebn wüst.",
@@ -3444,6 +3449,10 @@ impl Pruefer<'_> {
         }
         // `Foab.ROT`: ein Wert einer Aufzählung.
         if let Some(typ) = self.aufzaehlungswert(ausdruck) {
+            return typ;
+        }
+        // `Gegner.GRENZE`, `Gegner.neich()`: was zur Klasse gehört.
+        if let Some(typ) = self.klassen_teil(ausdruck) {
             return typ;
         }
         // `Form.KREIS(2.5)`: ein Wert einer Aufzählung mit seinen Daten.
@@ -4851,6 +4860,58 @@ impl Pruefer<'_> {
             }
         }
         anweisung.art = AnweisungArt::Folge(folge);
+    }
+}
+
+impl Pruefer<'_> {
+    /// `Gegner.GRENZE` und `Gegner.neich(...)`: ein fester Wert oder eine Funktion, die zur
+    /// Klasse gehört. Aus dem festen Wert wird sein Wert (dann kommt der Typ zurück), aus dem
+    /// Aufruf ein gewöhnlicher Aufruf der Funktion `Gegner.neich` (geprüft wird er danach).
+    fn klassen_teil(&mut self, ausdruck: &mut Ausdruck) -> Option<Typ> {
+        let (objekt, name, aufruf) = match &ausdruck.art {
+            AusdruckArt::Feld { objekt, name, .. } => (objekt, name, false),
+            AusdruckArt::Methode { objekt, name, .. } => (objekt, name, true),
+            _ => return None,
+        };
+        let AusdruckArt::Variable { name: klasse, .. } = &objekt.art else { return None };
+        if self.ist_variable(klasse) || !(self.klassen_nummern.contains_key(klasse) || self.klassen_vorlagen.contains_key(klasse)) {
+            return None;
+        }
+        let (klasse, name, pos) = (klasse.clone(), name.clone(), ausdruck.pos);
+        let voll = format!("{klasse}.{name}");
+        if aufruf {
+            if self.signaturen.contains_key(&voll) || self.funktions_vorlagen.contains_key(&voll) {
+                let AusdruckArt::Methode { argumente, .. } = std::mem::replace(&mut ausdruck.art, AusdruckArt::Nix) else {
+                    unreachable!()
+                };
+                ausdruck.art = AusdruckArt::Aufruf { name: voll, argumente };
+                return None;
+            }
+            let vorn = format!("{klasse}.");
+            let mut gibt: Vec<&str> = self.signaturen.keys().filter_map(|n| n.strip_prefix(&vorn)).collect();
+            gibt.sort_unstable();
+            let dazu = if gibt.is_empty() { String::new() } else { format!(" Es gibt: {}.", gibt.join(", ")) };
+            let meldung = format!(
+                "'{klasse}' hot ka {} '{name}' mit {} davua.{dazu} (A Methode ruaft ma an an Objekt auf, ned an da {}.)",
+                self.wort(Schluessel::Function),
+                self.wort(Schluessel::Static),
+                self.wort(Schluessel::Class)
+            );
+            self.melde(pos, meldung);
+        } else if let Some(wert) = self.konstante(&voll) {
+            *ausdruck = Ausdruck { pos, ..wert };
+            return Some(ausdruck.typ);
+        } else {
+            let meldung = format!(
+                "'{klasse}' hot kan festn Wert '{name}' ({} in da {}). A Föd lest ma an an Objekt, ned an da {}.",
+                self.wort(Schluessel::Const),
+                self.wort(Schluessel::Class),
+                self.wort(Schluessel::Class)
+            );
+            self.melde(pos, meldung);
+        }
+        ausdruck.typ = Typ::Fehler;
+        Some(Typ::Fehler)
     }
 }
 
@@ -6718,5 +6779,33 @@ mod tests {
         }
         assert!(fehler("SOG AU u = (1, NIX) OIDA").meldung.starts_with("Bei NIX steht da Typ ned fest, so kaun des ned in a Tupel."));
         assert!(fehler("SOG AU u = (1, []) OIDA").meldung.starts_with("Bei [] steht da Typ ned fest"));
+    }
+
+    #[test]
+    fn klasse_mit_bau_block_und_gemeinsamem() {
+        const WESEN: &str = "KLASSE Wesen\n FIX GRENZE = 10 OIDA\n nam KETTN\n lebn ZOI = 0\n BEIM BAUN\n  SÖWA.lebn = Wesen.GRENZE OIDA\n PASST SCHO\n \
+             GMEINSAM FUNKTIAUN neich(n KETTN = \"a\") GIBT ZRUCK Wesen\n  GIB ZRUCK Wesen(n) OIDA\n PASST SCHO\n \
+             FUNKTIAUN sog() GIBT ZRUCK KETTN\n  GIB ZRUCK SÖWA.nam OIDA\n PASST SCHO\nPASST SCHO\n";
+        let programm = ok(&format!("{WESEN}SOG AU w = Wesen.neich() OIDA\nSOG AU g = Wesen.GRENZE + 1 OIDA\nSOG AU x = Wesen.neich(n: \"b\").sog() OIDA"));
+        // Wesen.neich() ist ein gewöhnlicher Aufruf (mit der Vorgabe), Wesen.GRENZE der Wert selbst.
+        let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[0].art else { panic!() };
+        assert!(matches!(&wert.art, AusdruckArt::Aufruf { name, argumente } if name == "Wesen.neich" && argumente.len() == 1), "{:?}", wert.art);
+        let AnweisungArt::Deklaration { wert, .. } = &programm.haupt[1].art else { panic!() };
+        assert!(matches!(&wert.art, AusdruckArt::Binaer { links, .. } if matches!(links.art, AusdruckArt::Zoi(10))), "{:?}", wert.art);
+        // Der Block ist als Methode geprüft; in der Liste der Methoden für Meldungen kommt er nicht vor.
+        assert!(programm.typen.klassen[0].methoden.iter().any(|m| m.name == BAU_METHODE));
+        assert_eq!(fehler(&format!("{WESEN}Wesen(\"a\").gibts_ned() OIDA")).meldung, "A Methode 'gibts_ned' gibt's in 'Wesen' ned. Es gibt: sog.");
+        for (quelle, meldung) in [
+            ("SCHREIB(Wesen.gibts_ned()) OIDA", "'Wesen' hot ka FUNKTIAUN 'gibts_ned' mit GMEINSAM davua. Es gibt: neich. (A Methode ruaft ma an an Objekt auf, ned an da KLASSE.)"),
+            ("SCHREIB(Wesen.NED_DO) OIDA", "'Wesen' hot kan festn Wert 'NED_DO' (FIX in da KLASSE). A Föd lest ma an an Objekt, ned an da KLASSE."),
+            ("SCHREIB(Wesen.nam) OIDA", "'Wesen' hot kan festn Wert 'nam' (FIX in da KLASSE). A Föd lest ma an an Objekt, ned an da KLASSE."),
+            ("SCHREIB(Wesen(\"a\").neich()) OIDA", "A Methode 'neich' gibt's in 'Wesen' ned. Es gibt: sog."),
+            ("SCHREIB(Wesen.neich(1)) OIDA", "'Wesen.neich' wü ois 1. Wert a KETTN, du gibst eam a ZOI."),
+        ] {
+            assert_eq!(fehler(&format!("{WESEN}{quelle}")).meldung, meldung, "{quelle}");
+        }
+        // In einer Funktion der Klasse gibt es kein Objekt; aus dem Block kommt nichts zurück.
+        assert_eq!(fehler("KLASSE K\n n ZOI\n GMEINSAM FUNKTIAUN f() GIBT ZRUCK ZOI\n  GIB ZRUCK SÖWA.n OIDA\n PASST SCHO\nPASST SCHO").meldung, "SÖWA gibt's nur in ana Methode.");
+        assert!(fehler("KLASSE K\n BEIM BAUN\n  GIB ZRUCK 5 OIDA\n PASST SCHO\nPASST SCHO").meldung.starts_with("In BEIM BAUN gibt's nix zum Zruckgebn"));
     }
 }

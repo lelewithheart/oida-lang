@@ -1,0 +1,105 @@
+# Klassen: eigener Code beim Anlegen (BEIM BAUN) und was zur Klasse gehört (GMEINSAM, FIX).
+
+KLASSE Wesen
+    FIX STOAT_LEBN = 10 OIDA
+    FIX VUASILBN = "Sir " OIDA
+
+    nam KETTN
+    lebn ZOI = 0
+    logbuach LISTN VON KETTN = []
+
+    # Läuft, sobald das Objekt seine Felder hat.
+    BEIM BAUN
+        SÖWA.lebn = Wesen.STOAT_LEBN OIDA
+        HAU EINE(SÖWA.logbuach, "Wesen " + SÖWA.nam) OIDA
+    PASST SCHO
+
+    FUNKTIAUN sog() GIBT ZRUCK KETTN
+        GIB ZRUCK $"{SÖWA.nam} ({SÖWA.lebn})" OIDA
+    PASST SCHO
+
+    # Gehört zur Klasse: Es gibt noch kein Objekt, sie macht eines.
+    GMEINSAM FUNKTIAUN zufällig(wöcha ZOI) GIBT ZRUCK Wesen
+        SOG AU namen = ["Hansi", "Mitzi", "Sepp"] OIDA
+        GIB ZRUCK Wesen(Wesen.VUASILBN + namen[wöcha % LÄNGN(namen)]) OIDA
+    PASST SCHO
+
+    GMEINSAM FUNKTIAUN aus_text(text KETTN, trenna KETTN = ":") GIBT ZRUCK Wesen ODA FEHLA
+        SOG AU wo = SUACH(text, trenna) OIDA
+        WENN wo < 0 DAUN
+            GIB ZRUCK FEHLA("ka '" + trenna + "' in '" + text + "'") OIDA
+        PASST SCHO
+        SOG AU w = Wesen(STICKL(text, 0, wo)) OIDA
+        w.lebn = PROBIER ZOI AUS(STICKL(text, wo + 1)) OIDA
+        GIB ZRUCK w OIDA
+    PASST SCHO
+PASST SCHO
+
+# Erst läuft BEIM BAUN der Eltern, dann das eigene.
+KLASSE Gegner ERBT VON Wesen
+    FIX DOPPLT = Wesen.STOAT_LEBN * 2 OIDA
+    stärkn ZOI
+
+    BEIM BAUN
+        SÖWA.lebn = SÖWA.lebn + SÖWA.stärkn OIDA
+        HAU EINE(SÖWA.logbuach, "Gegner mit " + KETTN(SÖWA.stärkn)) OIDA
+        WENN SÖWA.stärkn > 100 DAUN
+            SÖWA.stärkn = 100 OIDA
+            GIB ZRUCK OIDA
+        PASST SCHO
+        HAU EINE(SÖWA.logbuach, "passt") OIDA
+    PASST SCHO
+
+    GMEINSAM FUNKTIAUN boss() GIBT ZRUCK Gegner
+        GIB ZRUCK Gegner("Boss", 500) OIDA
+    PASST SCHO
+PASST SCHO
+
+# Ohne eigenes BEIM BAUN läuft nur das der Eltern.
+KLASSE Geist ERBT VON Gegner
+    durchsichtig JONA = WOAHR
+PASST SCHO
+
+KLASSE Stapl VON T
+    drin LISTN VON T
+    wia_vü ZOI = 0
+
+    BEIM BAUN
+        SÖWA.wia_vü = LÄNGN(SÖWA.drin) OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU w = Wesen("Resi") OIDA
+SCHREIB(w.sog(), w.logbuach) OIDA
+SOG AU g = Gegner("Ork", 5) OIDA
+SCHREIB(g.sog(), g.logbuach) OIDA
+SOG AU b = Gegner.boss() OIDA
+SCHREIB(b.sog(), b.stärkn, b.logbuach) OIDA
+SOG AU geist = Geist("Hui", 1) OIDA
+SCHREIB(geist.sog(), geist.durchsichtig, LÄNGN(geist.logbuach)) OIDA
+
+SCHREIB(Wesen.STOAT_LEBN, Gegner.DOPPLT, Wesen.VUASILBN) OIDA
+SCHREIB(Wesen.zufällig(4).sog(), Wesen.zufällig(wöcha: 2).nam) OIDA
+PROBIER glesn = Wesen.aus_text("Franz:42")
+    SCHREIB(glesn.sog()) OIDA
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung) OIDA
+PASST SCHO
+PROBIER glesn = Wesen.aus_text("Franz 42")
+    SCHREIB(glesn.sog()) OIDA
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung) OIDA
+PASST SCHO
+PROBIER glesn = Wesen.aus_text("Franz-7", trenna: "-")
+    SCHREIB(glesn.sog()) OIDA
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung) OIDA
+PASST SCHO
+
+# Auch in einer Vorlage und in einer Liste von frisch gebauten Objekten.
+SOG AU s = Stapl VON KETTN(["a", "b", "c"]) OIDA
+SCHREIB(s.wia_vü) OIDA
+SOG AU olle = [Gegner("A", 1), Gegner("B", 2)] OIDA
+FIA JEDE ana IN olle TUA
+    SCHREIB(ana.sog()) OIDA
+PASST SCHO

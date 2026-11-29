@@ -400,7 +400,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.34)
+## Die Sprache (v0.35)
 
 ### Typen
 
@@ -907,6 +907,61 @@ So kann niemand den Kontostand ändern, ohne dass `prüf` gefragt wird. Die Meth
 kommen auch an das `GHEIME` eines anderen Objekts derselben Klasse (`aundas.stand`).
 
 Ein größeres Beispiel steht in [`beispiele/arena.oida`](beispiele/arena.oida).
+
+**Eigener Code beim Anlegen: `BEIM BAUN`.** Manchmal reicht es nicht, dass jedes Feld seinen
+Wert bekommt: Ein Feld soll aus anderen ausgerechnet oder ein Wert geprüft werden. Dafür gibt es
+in der Klasse einen Block, der läuft, sobald ein neues Objekt seine Felder hat:
+
+```
+KLASSE Kreis
+    radius KOMMAZOI
+    flächn KOMMAZOI = 0
+
+    BEIM BAUN
+        WENN SÖWA.radius < 0 DAUN
+            SÖWA.radius = 0 OIDA
+        PASST SCHO
+        SÖWA.flächn = SÖWA.radius * SÖWA.radius * 3.14159 OIDA
+    PASST SCHO
+PASST SCHO
+
+SCHREIB(Kreis(2).flächn) OIDA     # 12.56636
+```
+
+Erbt die Klasse, läuft zuerst der Block der Elternklasse, dann der eigene. Werte nimmt der
+Block keine; was ein Objekt beim Anlegen braucht, sind seine Felder.
+
+**Was zur Klasse gehört: `GMEINSAM` und `FIX`.** Eine `GMEINSAM FUNKTIAUN` gehört zur Klasse
+und nicht zu einem Objekt: Man ruft sie mit dem Namen der Klasse davor auf, und `SÖWA` gibt es
+darin nicht. Das passt für alles, was ein Objekt erst macht. Ein `FIX` in der Klasse ist ein
+fester Wert, der zu ihr gehört:
+
+```
+KLASSE Gegner
+    FIX HECHSTE_STÄRKN = 100 OIDA
+
+    nam KETTN
+    stärkn ZOI
+
+    GMEINSAM FUNKTIAUN boss() GIBT ZRUCK Gegner
+        GIB ZRUCK Gegner("Boss", Gegner.HECHSTE_STÄRKN) OIDA
+    PASST SCHO
+
+    # Kann schiefgehen: Darum eine Funktion der Klasse und nicht BEIM BAUN.
+    GMEINSAM FUNKTIAUN aus_text(text KETTN) GIBT ZRUCK Gegner ODA FEHLA
+        SOG AU stärkn = PROBIER ZOI AUS(text) OIDA
+        GIB ZRUCK Gegner("Namenlos", stärkn) OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU b = Gegner.boss() OIDA
+SCHREIB(b.nam, Gegner.HECHSTE_STÄRKN) OIDA    # Boss 100
+```
+
+Auch in den Methoden der Klasse selbst schreibt man den Namen der Klasse davor
+(`Gegner.HECHSTE_STÄRKN`). Ein Feld, das sich alle Objekte teilen und das sich ändern lässt,
+gibt es absichtlich nicht: In OIDA teilen sich zwei Threads nie einen Wert, und Funktionen sehen
+nur, was sie bekommen. Wer so etwas braucht, gibt ein Objekt weiter, das den gemeinsamen Stand hält.
 
 ### Schnittstellen
 
@@ -3161,6 +3216,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   (`bis ZOI = LÄNGN(liste)` geht nicht). Felder einer Klasse, die schon einen eigenen Wert haben,
   lassen sich beim Bauen nicht mit Namen setzen. Eine Funktion als Wert kennt weder Vorgaben
   noch Namen.
+- Klassen: `BEIM BAUN` nimmt keine eigenen Werte und kann nicht scheitern (dafür eine
+  `GMEINSAM FUNKTIAUN`, die das Objekt macht). `GMEINSAM` geht nicht zusammen mit `GHEIM` und
+  nicht in einer Vorlage (`KLASSE Stapl VON T`); ein `FIX` nimmt nur Zahlen, Texte und `JONA`.
 - Tupel: `NIX` und `[]` gehen nicht direkt in ein hingeschriebenes Tupel (erst in eine Variable
   mit Typ). Zerlegen geht nur eine Stufe tief (kein `SOG AU (a, (b, c)) = ...`). Als JSON ist
   ein Tupel ein Objekt mit den Schlüsseln `"0"`, `"1"` ..., keine Liste.
@@ -3269,7 +3327,7 @@ größeres Programm neben RogueWave.
 | 28 | [Parameter mit Vorgabe](#vorgaben-und-werte-mit-namen) (`foab KETTN = "rot"`) und Werte mit Namen beim Aufruf und beim Bauen (`zeichn(1, 2, dick: 3)`) | fertig |
 | 29 | [C-Bibliotheken aufrufen](#c-bibliotheken-aufrufen-von-draussn): `FUNKTIAUN ... VON DRAUSSN "name"` im eigenen Programm, `BRAUCH VON DRAUSSN "sqlite3"` oder eine `.c`-Datei, Speicher für C mit `BRAUCH speicha` | fertig |
 | 30 | [Tupel](#tupel): mehrere Werte als einer (`(ZOI, KETTN)`), zurückgeben und zerlegen (`SOG AU (a, b) = f()`), tauschen (`(a, b) = (b, a)`) | fertig |
-| 31 | Klassen: eigener Code beim Anlegen eines Objekts; Felder und Methoden, die zur Klasse gehören statt zu einem Objekt | offen |
+| 31 | [Klassen](#klassen): eigener Code beim Anlegen (`BEIM BAUN`); Funktionen und feste Werte, die zur Klasse gehören (`GMEINSAM FUNKTIAUN`, `FIX`, aufgerufen als `Gegner.boss()`). Ein veränderliches Feld für alle Objekte gibt es absichtlich nicht | fertig |
 | 32 | Funktionen ohne Namen, die Variablen von außen ändern können (bisher bekommen sie eine Kopie) | offen |
 | 33 | Verzeichnis mit beliebigen Schlüsseln (bisher nur `ZOI` und `KETTN`) und eine Menge | offen |
 | 34 | Überladen (mehrere Funktionen mit demselben Namen) und Operatoren für eigene Typen (`a + b` bei Vektoren) | offen |

@@ -577,7 +577,10 @@ impl Parser<'_> {
                 }
                 TokenArt::Schluessel(Schluessel::Class) => {
                     let gheim = std::mem::take(&mut self.gheim_als_naechstes);
-                    let klasse = self.klasse()?;
+                    let mut klasse = self.klasse()?;
+                    // Was zur Klasse gehört, ist eine Funktion oder ein fester Wert wie jeder andere, nur mit ihrem Namen davor.
+                    programm.funktionen.append(&mut klasse.gemeinsam);
+                    programm.konstanten.append(&mut klasse.feste);
                     programm.klassen.push(KlassenDef { gheim, ..klasse });
                 }
                 TokenArt::Schluessel(Schluessel::Interface) => {
@@ -763,9 +766,72 @@ impl Parser<'_> {
         }
         let mut felder = Vec::new();
         let mut methoden = Vec::new();
+        let mut gemeinsam = Vec::new();
+        let mut feste = Vec::new();
         while !self.ist(Schluessel::End) && self.aktuell().art != TokenArt::DateiEnde {
             // GHEIM: nur die Methoden dieser Klasse kommen an das Feld oder die Methode.
             let gheim = self.nimm(Schluessel::Private);
+            // BEIM BAUN ... PASST SCHO: läuft, sobald ein neues Objekt seine Felder hat.
+            if self.ist(Schluessel::Init) {
+                let b_pos = self.weiter().pos;
+                if methoden.iter().any(|m: &Funktion| m.name == BAU_METHODE) {
+                    let meldung = format!("{} gibt's in '{name}' scho. Ana reicht.", self.wort(Schluessel::Init));
+                    return Err(Fehler::neu(b_pos, meldung));
+                }
+                let rumpf = self.block()?;
+                self.erwarte_end(b_pos, Schluessel::Init)?;
+                methoden.push(Funktion {
+                    name: BAU_METHODE.to_string(),
+                    parameter: Vec::new(),
+                    rueckgabe_angabe: None,
+                    rueckgabe: Typ::Nix,
+                    rumpf,
+                    pos: b_pos,
+                    selbst_id: 0,
+                    typ_parameter: Vec::new(),
+                    typ_bedingungen: Vec::new(),
+                    aussen: None,
+                    gheim: false,
+                    per_zeiger: Vec::new(),
+                    c_typen: None,
+                });
+                continue;
+            }
+            // GMEINSAM FUNKTIAUN neich(...): gehört zur Klasse, nicht zu einem Objekt.
+            if self.ist(Schluessel::Static) {
+                let g_pos = self.weiter().pos;
+                if !self.ist(Schluessel::Function) {
+                    let meldung = format!(
+                        "Noch {} ghört a {}. A Föd fia olle gibt's ned; an festn Wert schreibst mit {}.",
+                        self.wort(Schluessel::Static),
+                        self.wort(Schluessel::Function),
+                        self.wort(Schluessel::Const)
+                    );
+                    return Err(Fehler::neu(g_pos, meldung));
+                }
+                if gheim || !typ_parameter.is_empty() {
+                    let meldung = if gheim {
+                        format!("{} und {} zamm gibt's no ned.", self.wort(Schluessel::Private), self.wort(Schluessel::Static))
+                    } else {
+                        format!("In ana Vurlog ({} ... {} T) gibt's no nix mit {}.", self.wort(Schluessel::Class), self.wort(Schluessel::From), self.wort(Schluessel::Static))
+                    };
+                    return Err(Fehler::neu(g_pos, meldung));
+                }
+                let funktion = self.funktion()?;
+                gemeinsam.push(Funktion { name: format!("{name}.{}", funktion.name), ..funktion });
+                continue;
+            }
+            // FIX GRENZE = 10 OIDA: ein fester Wert, der zur Klasse gehört (Klasse.GRENZE).
+            if self.ist(Schluessel::Const) {
+                let k_pos = self.weiter().pos;
+                let (k_name, _) = self.name("den festn Wert")?;
+                let angabe = if self.aktuell().art != TokenArt::Gleich && self.kann_typ_anfangen() { Some(self.typ_angabe()?) } else { None };
+                self.erwarte(TokenArt::Gleich, "a '='")?;
+                let wert = self.ausdruck()?;
+                self.erwarte_oida()?;
+                feste.push(Konstante { name: format!("{name}.{k_name}"), angabe, wert, pos: k_pos, gheim: false });
+                continue;
+            }
             if self.ist(Schluessel::Function) {
                 let methode = self.funktion()?;
                 methoden.push(Funktion { gheim, ..methode });
@@ -805,7 +871,20 @@ impl Parser<'_> {
             felder.push(KlassenFeldDef { name: feld, angabe, standard, pos: feld_pos, gheim, schwach });
         }
         self.erwarte_end(pos, Schluessel::Class)?;
-        Ok(KlassenDef { name, typ_parameter, typ_bedingungen, eltern, felder, methoden, pos, gheim: false, schnittstelle: false, kann })
+        Ok(KlassenDef {
+            name,
+            typ_parameter,
+            typ_bedingungen,
+            eltern,
+            felder,
+            methoden,
+            pos,
+            gheim: false,
+            schnittstelle: false,
+            kann,
+            gemeinsam,
+            feste,
+        })
     }
 
     /// `SCHNITTSTÖ Bella` und darunter die Köpfe der Methoden, ohne Inhalt, bis PASST SCHO.
@@ -862,6 +941,8 @@ impl Parser<'_> {
             pos,
             gheim: false,
             schnittstelle: true,
+            gemeinsam: Vec::new(),
+            feste: Vec::new(),
             kann: Vec::new(),
         })
     }
@@ -2443,5 +2524,30 @@ PASST SCHO");
         assert!(matches!(&p.haupt[3].art, AnweisungArt::Ausdruck(a) if matches!(a.art, AusdruckArt::Methode { .. })));
         assert!(fehler("SOG AU (a) = 1 OIDA").meldung.starts_with("A Tupel hot mindestens zwa Werte"));
         assert!(fehler("SOG AU x (ZOI) = 1 OIDA").meldung.starts_with("A Tupel hot mindestens zwa Typen"));
+    }
+
+    #[test]
+    fn klasse_mit_bau_block_und_gemeinsamem() {
+        let p = parse(
+            "KLASSE Wesen\n FIX GRENZE = 10 OIDA\n nam KETTN\n BEIM BAUN\n  SÖWA.nam = \"x\" OIDA\n PASST SCHO\n \
+             GMEINSAM FUNKTIAUN neich(n KETTN = \"a\") GIBT ZRUCK Wesen\n  GIB ZRUCK Wesen(n) OIDA\n PASST SCHO\n \
+             FUNKTIAUN sog()\n PASST SCHO\nPASST SCHO",
+        );
+        // Der Block ist eine Methode mit einem Namen, den man nicht hinschreiben kann.
+        let namen: Vec<&str> = p.klassen[0].methoden.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(namen, vec![BAU_METHODE, "sog"]);
+        assert_eq!(p.klassen[0].methoden[0].rumpf.len(), 1);
+        // Was zur Klasse gehört, steht bei den Funktionen und festen Werten des Programms, mit ihrem Namen davor.
+        assert_eq!(p.funktionen[0].name, "Wesen.neich");
+        assert!(p.funktionen[0].parameter[0].vorgabe.is_some());
+        assert_eq!(p.konstanten[0].name, "Wesen.GRENZE");
+        assert!(p.klassen[0].gemeinsam.is_empty() && p.klassen[0].feste.is_empty());
+        // Die zwei Wörter von BEIM BAUN sind einzeln gewöhnliche Namen.
+        parse("SOG AU beim = 1 OIDA\nSOG AU baun = beim OIDA");
+        assert_eq!(fehler("KLASSE K\n BEIM BAUN\n PASST SCHO\n BEIM BAUN\n PASST SCHO\nPASST SCHO").meldung, "BEIM BAUN gibt's in 'K' scho. Ana reicht.");
+        assert!(fehler("KLASSE K\n GMEINSAM x ZOI = 1\nPASST SCHO").meldung.starts_with("Noch GMEINSAM ghört a FUNKTIAUN."));
+        assert!(fehler("KLASSE K\n GHEIM GMEINSAM FUNKTIAUN f()\n PASST SCHO\nPASST SCHO").meldung.contains("zamm gibt's no ned"));
+        assert!(fehler("KLASSE K VON T\n GMEINSAM FUNKTIAUN f()\n PASST SCHO\nPASST SCHO").meldung.contains("In ana Vurlog"));
+        assert!(fehler("KLASSE K\n BEIM BAUN\n").meldung.contains("PASST SCHO"));
     }
 }

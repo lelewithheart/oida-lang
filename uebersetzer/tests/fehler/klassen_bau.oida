@@ -1,0 +1,23 @@
+KLASSE Wesen
+    FIX GRENZE = 10 OIDA
+    nam KETTN
+    BEIM BAUN
+        SÖWA.nam = SÖWA.nam + 1 OIDA
+        GIB ZRUCK 5 OIDA
+    PASST SCHO
+    FUNKTIAUN sog() GIBT ZRUCK KETTN
+        GIB ZRUCK SÖWA.nam OIDA
+    PASST SCHO
+    GMEINSAM FUNKTIAUN neich() GIBT ZRUCK Wesen
+        GIB ZRUCK Wesen(SÖWA.nam) OIDA
+    PASST SCHO
+PASST SCHO
+SOG AU w = Wesen("a") OIDA
+SCHREIB(Wesen.gibts_ned()) OIDA
+SCHREIB(Wesen.GIBTS_NED) OIDA
+SCHREIB(Wesen.sog()) OIDA
+SCHREIB(Wesen.nam) OIDA
+SCHREIB(w.neich()) OIDA
+SCHREIB(w.GRENZE) OIDA
+SCHREIB(Wesen.neich(1)) OIDA
+Wesen.GRENZE = 5 OIDA

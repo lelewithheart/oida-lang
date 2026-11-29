@@ -777,6 +777,10 @@ pub enum FallWert {
     Bereich(Ausdruck, Ausdruck),
 }
 
+/// Wie die Methode heißt, die aus `BEIM BAUN ... PASST SCHO` entsteht. Den Namen kann man im
+/// Programm nicht hinschreiben; aufgerufen wird sie nur beim Anlegen eines Objekts.
+pub const BAU_METHODE: &str = "#baun";
+
 /// Ein Feld in `KLASSE ... PASST SCHO`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KlassenFeldDef {
@@ -811,6 +815,11 @@ pub struct KlassenDef {
     pub schnittstelle: bool,
     /// `KLASSE Hund KAUN Bella, Laufa`: die Schnittstellen, die die Klasse verspricht.
     pub kann: Vec<(String, Position)>,
+    /// `GMEINSAM FUNKTIAUN neich()`: Funktionen, die zur Klasse gehören. Sie heißen schon
+    /// `Klasse.neich`; der Parser stellt sie gleich zu den Funktionen des Programms.
+    pub gemeinsam: Vec<Funktion>,
+    /// `FIX GRENZE = 10 OIDA` in der Klasse: feste Werte, die `Klasse.GRENZE` heißen.
+    pub feste: Vec<Konstante>,
 }
 
 /// `BRAUCH listen OIDA` oder `BRAUCH "gegner.oida" OIDA`: Die Funktionen,

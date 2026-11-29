@@ -1,0 +1,64 @@
+# Klassen: eigener Code beim Anlegen (BEIM BAUN) und was zur Klasse gehört (GMEINSAM, FIX).
+
+KLASSE Sparbuach
+    FIX ZINSN = 2 OIDA                  # Prozent im Jahr, für alle Sparbücher
+    FIX MINDESTNS = 10 OIDA             # weniger legt man nicht an
+
+    inhaba KETTN
+    einlog ZOI
+    numma KETTN = ""
+    bewegungen LISTN VON KETTN = []
+
+    # Läuft, sobald das neue Sparbuch seine Felder hat: prüfen und ausrechnen.
+    BEIM BAUN
+        WENN SÖWA.einlog < Sparbuach.MINDESTNS DAUN
+            SÖWA.einlog = Sparbuach.MINDESTNS OIDA
+        PASST SCHO
+        SÖWA.numma = "AT-" + SCHREI(STICKL(SÖWA.inhaba, 0, 3)) + "-" + KETTN(LÄNGN(SÖWA.inhaba) * 1000 + SÖWA.einlog) OIDA
+        HAU EINE(SÖWA.bewegungen, $"aufgmocht mit {SÖWA.einlog}") OIDA
+    PASST SCHO
+
+    FUNKTIAUN noch_joahr(joahr ZOI) GIBT ZRUCK KOMMAZOI
+        SOG AU stand = KOMMAZOI(SÖWA.einlog) OIDA
+        FIA j VON 1 BIS joahr TUA
+            stand = stand * (100 + Sparbuach.ZINSN) / 100 OIDA
+        PASST SCHO
+        GIB ZRUCK stand OIDA
+    PASST SCHO
+
+    # Gehört zur Klasse: Sie macht erst ein Sparbuch, und das kann schiefgehen.
+    GMEINSAM FUNKTIAUN aus_zeiln(zeiln KETTN) GIBT ZRUCK Sparbuach ODA FEHLA
+        SOG AU wo = SUACH(zeiln, ";") OIDA
+        WENN wo < 1 DAUN
+            GIB ZRUCK FEHLA("Do ghört 'Nom;Betrog' her, ned '" + zeiln + "'") OIDA
+        PASST SCHO
+        SOG AU betrog = PROBIER ZOI AUS(STUTZ(STICKL(zeiln, wo + 1))) OIDA
+        GIB ZRUCK Sparbuach(STUTZ(STICKL(zeiln, 0, wo)), betrog) OIDA
+    PASST SCHO
+PASST SCHO
+
+# Ein Sparbuch für Kinder: erst läuft BEIM BAUN vom Sparbuach, dann das eigene.
+KLASSE Kindasparbuach ERBT VON Sparbuach
+    BEIM BAUN
+        SÖWA.einlog = SÖWA.einlog + 5 OIDA
+        HAU EINE(SÖWA.bewegungen, "5 gschenkt") OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU ans = Sparbuach("Mitzi", 500) OIDA
+SCHREIB(ans.numma, ans.einlog, ans.bewegungen) OIDA
+SCHREIB($"Noch 10 Joahr bei {Sparbuach.ZINSN} Prozent: {ans.noch_joahr(10):2}") OIDA
+
+SOG AU z_weng = Sparbuach("Sepp", 3) OIDA
+SCHREIB(z_weng.numma, z_weng.einlog) OIDA
+
+SOG AU klans = Kindasparbuach("Resi", 20) OIDA
+SCHREIB(klans.numma, klans.einlog, klans.bewegungen) OIDA
+
+FIA JEDE zeiln IN ["Franz; 250", "Hansi 100", "Poldi; vü"] TUA
+    PROBIER buach = Sparbuach.aus_zeiln(zeiln)
+        SCHREIB(buach.inhaba, buach.einlog, buach.numma) OIDA
+    WONNS SCHIEFGEHT f
+        SCHREIB("Des woa nix:", f.meldung) OIDA
+    PASST SCHO
+PASST SCHO
