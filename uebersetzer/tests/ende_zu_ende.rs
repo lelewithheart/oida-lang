@@ -1,8 +1,9 @@
 //! Tests von Anfang bis Ende: `.oida`-Datei -> `oida` -> Programm -> Ausgabe.
 //!
 //! Diese Tests brauchen `clang` (unter Windows das aus llvm-mingw, siehe README).
-//! Sie laufen unter Windows und unter Linux; was Fenster oder Ton braucht, gibt
-//! es derzeit nur unter Windows und wird anderswo ausgelassen.
+//! Sie laufen unter Windows und unter Linux. Fenster zeichnen dabei in Bilder im Speicher
+//! (ein echtes Fenster geht nur in einem einzigen Test auf); nur Musik aus MP3-Dateien gibt
+//! es derzeit allein unter Windows.
 //!
 //! - `beispiele/*.oida` und `tests/programme/*.oida`: müssen sich übersetzen
 //!   lassen und genau das ausgeben, was in der `.erwartet`-Datei daneben steht.
@@ -47,17 +48,10 @@ fn oida_dateien(ordner: &Path) -> Vec<PathBuf> {
         .unwrap_or_else(|e| panic!("{}: {e}", ordner.display()))
         .map(|eintrag| eintrag.unwrap().path())
         .filter(|pfad| pfad.extension().is_some_and(|e| e == "oida"))
-        .filter(|pfad| geht_hier(pfad))
         .collect();
     dateien.sort();
     assert!(!dateien.is_empty(), "keine .oida-Dateien in {}", ordner.display());
     dateien
-}
-
-/// Fenster und Ton gibt es derzeit nur unter Windows: Programme, die sie
-/// dazuholen, lassen die Tests anderswo aus.
-fn geht_hier(quelle: &Path) -> bool {
-    cfg!(windows) || !["BRAUCH fensta", "BRAUCH ton"].iter().any(|brauch| lies(quelle).contains(brauch))
 }
 
 fn name(datei: &Path) -> String {
@@ -745,22 +739,6 @@ fn datei_die_es_nicht_gibt() {
     assert!(text(&ergebnis.stderr).starts_with("Heast! I kaun gibts_ned.oida ned lesn"), "{}", text(&ergebnis.stderr));
 }
 
-/// Außerhalb von Windows sagt schon der Compiler, dass es Fenster und Ton dort noch nicht gibt
-/// (statt eines Programms, das dann nicht läuft).
-#[test]
-#[cfg(not(windows))]
-fn fenster_und_ton_gibt_es_nur_unter_windows() {
-    let arbeit = arbeitsordner("nur-windows");
-    for (quelle, teil) in [("programme/toene.oida", "ton"), ("laufzeitfehler/zeichnen_ohne_fenster.oida", "fensta")] {
-        let exe = arbeit.join("x");
-        let ergebnis = oida().arg(tests().join(quelle)).arg("-o").arg(&exe).output().unwrap();
-        let meldung = text(&ergebnis.stderr);
-        assert_eq!(ergebnis.status.code(), Some(1), "{quelle}:\n{meldung}");
-        assert!(meldung.contains(&format!("De Bibliothek '{teil}' gibt's derweil nur unter Windows")), "{quelle}:\n{meldung}");
-        assert!(!exe.exists());
-    }
-}
-
 /// Ein Bild, wie es die Laufzeit beim Zeichnen ohne Fenster schreibt
 /// (BMP mit 32 Bit, die unterste Zeile steht zuerst in der Datei).
 struct Bild {
@@ -800,7 +778,6 @@ impl Bild {
 }
 
 #[test]
-#[cfg_attr(not(windows), ignore = "Fenster und Ton gibt es derzeit nur unter Windows")]
 fn fenster_zeichnet_die_richtigen_formen() {
     // Das Programm zeichnet in Bilder statt in ein Fenster; hier werden einzelne Punkte nachgeschaut.
     let arbeit = arbeitsordner("fenster");
@@ -875,7 +852,6 @@ fn fenster_zeichnet_die_richtigen_formen() {
 }
 
 #[test]
-#[cfg_attr(not(windows), ignore = "Fenster und Ton gibt es derzeit nur unter Windows")]
 fn echtes_fenster_geht_auf_und_zu() {
     // Hier geht für einen Augenblick wirklich ein Fenster auf. Geprüft wird,
     // dass Windows mitspielt und das Programm sauber aufhört; was im Fenster
@@ -893,7 +869,34 @@ fn echtes_fenster_geht_auf_und_zu() {
 }
 
 #[test]
-#[cfg_attr(not(windows), ignore = "Fenster und Ton gibt es derzeit nur unter Windows")]
+fn fenster_sagt_was_falsch_bedient_ist() {
+    // Wer das Fenster falsch bedient, bekommt unter Windows und unter Linux dieselbe Meldung.
+    let arbeit = arbeitsordner("fenster_falsch");
+    let in_der_schleife = |zeilen: &str| format!("fensta_auf(\"x\", 100, 100) OIDA\nSOLONG fensta_offn() TUA\n{zeilen}\nPASST SCHO\n");
+    let faelle = [
+        ("fensta_auf(\"x\", 100, 100) OIDA\nrechteck(0, 0, 5, 5) OIDA\n".to_string(), "Zeichnen geht nur in da Schleifn: SOLONG fensta_offn() TUA ... PASST SCHO"),
+        ("fensta_auf(\"x\", 100, 100) OIDA\nfensta_auf(\"y\", 100, 100) OIDA\n".to_string(), "Des Fensta is scho offn. Mehr ois ans gibt's ned."),
+        ("fensta_auf(\"x\", 5, 100) OIDA\n".to_string(), "A Fensta mit 5 moi 100 Punkte? Des geht ned."),
+        ("fensta_auf(\"x\", 100, 100) OIDA\nSOG AU b = neichs_büd(0, 5) OIDA\n".to_string(), "A Büd mit 0 moi 5 Punkte? Des geht ned."),
+        (in_der_schleife("    lage_zruck() OIDA"), "lage_zruck() ohne lage_merkn() davua."),
+        (in_der_schleife("    ausschnitt_aus() OIDA"), "ausschnitt_aus() ohne an Ausschnitt davua."),
+        (
+            in_der_schleife("    SOG AU b = neichs_büd(8, 8) OIDA\n    moi_in(b) OIDA\n    moi_büd(b, 0, 0) OIDA"),
+            "A Büd kaun ma ned in si söwa einezeichnen.",
+        ),
+    ];
+    for (nummer, (programm, meldung)) in faelle.iter().enumerate() {
+        let quelle = arbeit.join(format!("falsch{nummer}.oida"));
+        fs::write(&quelle, format!("BRAUCH fensta OIDA\n{programm}")).unwrap();
+        let exe = arbeit.join(format!("falsch{nummer}.exe"));
+        uebersetze(&quelle, &exe, &[]);
+        let lauf = befehl(&exe, None).env("OIDA_FENSTER_BILDER", &arbeit).env("OIDA_FENSTER_ENDE", "3").output().unwrap();
+        assert!(!lauf.status.success(), "Fall {nummer} läuft durch");
+        assert_eq!(text(&lauf.stderr), format!("Heast! {meldung}\n"), "Fall {nummer}");
+    }
+}
+
+#[test]
 fn spiel_laeuft_nach_drehbuch() {
     // Das Beispielspiel, ohne Fenster und mit Tasten nach Drehbuch: nach
     // rechts und dann hinauf zum Stern (der Zufall ist festgelegt).
@@ -933,7 +936,6 @@ fn zaehle(bild: &Bild, x: std::ops::Range<usize>, y: std::ops::Range<usize>, pas
 }
 
 #[test]
-#[cfg_attr(not(windows), ignore = "Fenster und Ton gibt es derzeit nur unter Windows")]
 fn roguewave_geht_durch_alle_zustaende() {
     // Das große Beispiel: ein ganzes Spiel in OIDA. Ein Prüfprogramm holt sich
     // seine Teile dazu und führt es durch Anfangsbild, Waffenwahl, Spiel mit
@@ -1010,7 +1012,8 @@ fn roguewave_geht_durch_alle_zustaende() {
     pause.pruefe(5, 5, (10, 10, 30), "Hintergrund der Pause");
     assert!(zaehle(&pause, 340..620, 120..540, blau) > 10000, "die Knöpfe der Pause fehlen");
     assert!(zaehle(&pause, 28..264, 60..580, blau) > 500, "die Übersicht in der Pause fehlt");
-    assert!(zaehle(&pause, 708..932, 230..410, blau) > 350, "der Stand vom Lauf fehlt");
+    // (Wie viele Punkte es genau sind, hängt an der Schrift: Unter Linux ist sie dünner.)
+    assert!(zaehle(&pause, 708..932, 230..410, blau) > 300, "der Stand vom Lauf fehlt");
 
     // Der Endboss: sein Leben steht oben, noch voll und in der Farbe der ersten Phase.
     bild(3750).pruefe(340, 48, (255, 0, 255), "Lebensbalken vom Endboss");
@@ -1037,7 +1040,6 @@ fn roguewave_geht_durch_alle_zustaende() {
 }
 
 #[test]
-#[cfg_attr(not(windows), ignore = "Fenster und Ton gibt es derzeit nur unter Windows")]
 fn roguewave_spielt_sich() {
     // Das Spiel selbst, wie es jemand startet: ENTER, die erste Waffe nehmen,
     // herumlaufen, ausweichen, bei jedem Aufstieg die erste Verbesserung nehmen.
@@ -1077,7 +1079,6 @@ fn roguewave_spielt_sich() {
 }
 
 #[test]
-#[cfg_attr(not(windows), ignore = "Fenster und Ton gibt es derzeit nur unter Windows")]
 fn fenster_kann_verlaeufe_leuchten_formen_und_bilder() {
     // Farbverläufe, additives Mischen, Leuchten, freie Formen, Ausschnitte, Bilder
     // aus einer Datei und selbst gezeichnete, Textbreite: einzelne Punkte nachgeschaut.
@@ -1094,9 +1095,21 @@ fn fenster_kann_verlaeufe_leuchten_formen_und_bilder() {
         .output()
         .unwrap();
     assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    // Wie breit ein Text wird, hängt an der Schrift: Unter Windows ist es Segoe UI, unter Linux
+    // die Schrift, die das System für "sans-serif" hergibt.
+    let ausgabe = text(&lauf.stdout);
+    let (erste, rest) = ausgabe.split_once('\n').unwrap();
+    let worte: Vec<&str> = erste.split(' ').collect();
+    assert_eq!((worte[0], worte[1], worte[3]), ("64", "64", "0.0"), "{erste}");
+    let breite: f64 = worte[2].parse().unwrap();
+    if cfg!(windows) {
+        assert_eq!(breite, 127.0);
+    } else {
+        assert!((90.0..190.0).contains(&breite), "Textbreite: {breite}");
+    }
     assert_eq!(
-        text(&lauf.stdout),
-        "64 64 127.0 0.0\nMaus: 2 320.5 240.0 Radl: 2.0\ngladn: 48 48\ngibts_ned.png: De gibt's ned.\nka_büd.png: Des is ka Büd, des i lesn kaun.\n"
+        rest,
+        "Maus: 2 320.5 240.0 Radl: 2.0\ngladn: 48 48\ngibts_ned.png: De gibt's ned.\nka_büd.png: Des is ka Büd, des i lesn kaun.\n"
     );
     assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n");
 
@@ -1167,8 +1180,14 @@ fn fenster_kann_verlaeufe_leuchten_formen_und_bilder() {
         assert!(f == (255, 0, 0) || f == (0, 255, 0), "PNG groß bei x = {x}: {f:?}");
     }
 
-    // Der Rahmen ist genau so breit wie der Text (127 Punkte): rechts davon ist nichts mehr.
-    bild.pruefe(20 + 127 + 6, 434, grund, "rechts vom Textrahmen");
+    // Der Rahmen ist genau so breit wie der Text (unter Windows 127 Punkte): rechts davon ist
+    // nichts mehr, und der Text selber bleibt im Rahmen.
+    let rand = 20 + breite as usize;
+    bild.pruefe(rand + 6, 434, grund, "rechts vom Textrahmen");
+    let weiss = zaehle(&bild, 20..rand, 420..448, |f| f.0 > 200 && f.1 > 200 && f.2 > 200);
+    assert!(weiss > 150, "vom Text im Rahmen sind nur {weiss} helle Punkte da");
+    let draussen = zaehle(&bild, rand + 2..rand + 40, 420..448, |f| f.0 > 200 && f.1 > 200 && f.2 > 200);
+    assert_eq!(draussen, 0, "der Text ragt rechts über den Rahmen hinaus");
 
     // Linien: gerade abgeschnitten, mit runden Enden, und danach wieder gerade.
     let gelb = (255, 238, 85);
@@ -1176,13 +1195,15 @@ fn fenster_kann_verlaeufe_leuchten_formen_und_bilder() {
     bild.pruefe(336, 440, grund, "vor der geraden Linie");
     bild.pruefe(455, 440, gelb, "rundes Ende, links über die Linie hinaus");
     bild.pruefe(525, 440, gelb, "rundes Ende, rechts über die Linie hinaus");
-    bild.pruefe(454, 433, grund, "das Ende ist rund, nicht eckig");
+    // (Je nach Kantenglättung färbt der Rand der Rundung den Punkt um einen Hauch.)
+    let ecke = bild.farbe(454, 433);
+    assert!(ecke.0 < 40 && ecke.1 < 40 && ecke.2 < 50, "das Ende ist rund, nicht eckig: {ecke:?}");
     bild.pruefe(556, 440, grund, "nach linien_rund(FOISCH) wieder gerade");
     bild.pruefe(580, 440, gelb, "die dritte Linie");
 }
 
 #[test]
-#[cfg_attr(not(windows), ignore = "Fenster und Ton gibt es derzeit nur unter Windows")]
+#[cfg_attr(not(windows), ignore = "Musik aus MP3-Dateien gibt es derzeit nur unter Windows")]
 fn musik_aus_einer_mp3_datei() {
     // Laden (nebenher), Länge, abspielen, wiederholen, ausblenden, und was schiefgehen kann.
     let arbeit = arbeitsordner("musik");

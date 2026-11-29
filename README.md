@@ -50,7 +50,7 @@ Zuletzt dazugekommen: [Texte mit eingesetzten Werten](#texte-mit-eingesetzten-we
 und die Verzweigung nach Fällen, [`JE NOCHDEM`](#nach-fällen-je-nochdem).
 Wohin es geht, steht unten im [Fahrplan](#fahrplan).
 Für VS Code gibt es eine [Erweiterung](#in-vs-code-programmieren).
-Für Windows und Linux (64 Bit). Fenster und Ton gibt es derzeit nur unter Windows.
+Für Windows und Linux (64 Bit); seit v0.41 gibt es auch [Fenster und Ton unter Linux](#windows-und-linux).
 
 
 ## Installieren
@@ -162,6 +162,16 @@ Unter Fedora heißt es `sudo dnf install clang`, unter Arch `sudo pacman -S clan
 braucht man nicht: In [`.cargo/config.toml`](.cargo/config.toml) steht, dass `clang` auch für Rust
 linkt. `oida` sucht `clang` im `PATH` (und nimmt sonst das neueste `clang-<nummer>`); mit
 `OIDA_CLANG` gibt man ein bestimmtes an.
+
+Programme mit einem **Fenster** brauchen beim Laufen Cairo und X11, Programme mit **Ton** ALSA.
+Auf einem Rechner mit Bildschirm ist das fast immer schon da; sonst:
+
+```
+sudo apt install libcairo2 libx11-6 libasound2      # neueres Ubuntu: libasound2t64
+```
+
+Zum Übersetzen braucht man davon nichts (keine `-dev`-Pakete): Das Programm sucht sich die
+Bibliotheken erst, wenn es das Fenster aufmacht oder den ersten Ton spielt.
 
 Gebaut und getestet ist das unter Ubuntu 26.04 auf x86_64 (in WSL). Andere Distributionen und
 ARM sollten gehen, sind aber nicht ausprobiert.
@@ -400,7 +410,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.40)
+## Die Sprache (v0.41)
 
 ### Typen
 
@@ -2238,9 +2248,20 @@ als Baum.
 Dasselbe OIDA-Programm lässt sich unter Windows und unter Linux übersetzen und tut auf beiden
 dasselbe. Übersetzt wird immer für das System, auf dem man gerade ist. Was man wissen muss:
 
-- **Fenster und Ton** (`BRAUCH fensta`, `BRAUCH ton`) gibt es derzeit nur unter Windows. Unter
-  Linux sagt das schon der Compiler: `De Bibliothek 'fensta' gibt's derweil nur unter Windows`.
-  Alles andere (die Sprache, Dateien, Ordner, das Programm und seine Umgebung, JSON) geht auf beiden.
+- **Fenster und Ton** (`BRAUCH fensta`, `BRAUCH ton`) gehen auf beiden, mit denselben Funktionen.
+  Unter Windows zeichnet Direct2D, unter Linux Cairo in ein Fenster von X11 (auch unter Wayland,
+  dort über XWayland); der Ton geht unter Linux an ALSA. Was unter Linux anders ist:
+  - Die Schrift ist die, die das System für `sans-serif` hergibt, nicht Segoe UI. Ein Text ist
+    darum anders breit; wer `text_breite()` nimmt statt fester Zahlen, merkt davon nichts.
+    Emoji im Text erscheinen unter Linux als Kästchen.
+  - Kanten sind um einen Hauch anders geglättet. Die Formen, Farben, Verläufe, das Leuchten und
+    die Bilder sind dieselben (das prüfen dieselben Tests auf beiden Systemen).
+  - **Musik aus MP3-Dateien geht unter Linux noch nicht** (das Stück lädt nicht, `musik_fehla` sagt
+    es); die errechneten Töne gehen. Das Spiel [RogueWave](#ein-ganzes-spiel-roguewave) läuft darum unter
+    Linux, aber ohne Musik.
+  - Bilder aus Dateien: PNG immer; JPG, BMP und GIF, wenn `gdk-pixbuf` da ist.
+  - Fehlt Cairo oder X11, sagt das Programm das beim Aufmachen des Fensters. Fehlt ALSA oder ein
+    Gerät zum Abspielen, bleibt das Programm stumm und läuft sonst gleich weiter.
 - **Pfade** schreibt man mit `/`; das versteht jedes System, und so kommen sie auch zurück.
   Ein `\` trennt nur unter Windows.
 - **Zeilenenden**: Beim Lesen Zeile für Zeile verschwindet ein `\r\n` von Windows genauso wie ein `\n`.
@@ -3011,7 +3032,9 @@ ein Bild und legt dann in jedem Bild nur noch das hin.
 | `text_drüba(x, y, inhalt)`, `text_drunta(x, y, inhalt)` | mittig über bzw. unter dem Punkt |
 | `text_breite(inhalt)` | wie breit der Text in der aktuellen Schrift wird |
 
-Die Schrift ist Segoe UI. Bunte Zeichen (Emoji wie 🏆 oder 🔥) gehen im Text und bleiben bunt.
+Die Schrift ist unter Windows Segoe UI; bunte Zeichen (Emoji wie 🏆 oder 🔥) gehen dort im Text und
+bleiben bunt. Unter Linux ist es die Schrift, die das System für `sans-serif` hergibt, und nur
+diese eine: Zeichen, die sie nicht hat (die meisten Emoji), erscheinen dort als Kästchen.
 
 | Verschieben, drehen, vergrößern | |
 |---|---|
@@ -3101,7 +3124,7 @@ wart(0.5) OIDA
 | `ton_um(wann, art, höhe, dauer, laut)` | ein Ton, der anfängt, wenn die Uhr der Töne bei `wann` steht |
 | `ton_gleitend_um(wann, art, von_höhe, bis_höhe, dauer, laut)` | dasselbe für einen gleitenden Ton |
 
-**Musik aus Dateien.** MP3-Dateien spielt `ton` auch ab. Ein Stück wird nebenher geladen (das
+**Musik aus Dateien.** MP3-Dateien spielt `ton` auch ab (derzeit nur unter Windows). Ein Stück wird nebenher geladen (das
 Programm stockt dabei nicht) und bekommt eine Nummer. Mehrere Stücke können zugleich laufen,
 jedes mit eigener Lautstärke; so blendet man von einem ins andere über.
 
@@ -3373,10 +3396,11 @@ laufzeit/              Laufzeitbibliothek (Rust), wird in jedes Programm gelinkt
   src/muster.rs          reguläre Ausdrücke: Muster übersetzen und in linearer Zeit suchen
   src/tabelle.rs         die offenen Dateien und Verbindungen, für alle Threads zusammen
   src/testlauf.rs        was beim Testen mitschreibt und meldet
-  src/fenster.rs         Fenster, Zeichnen (Direct2D, DirectWrite), Tasten und Maus; nur unter Windows
+  src/fenster.rs         Fenster, Zeichnen (Direct2D, DirectWrite), Tasten und Maus unter Windows
   src/fenster/           Farbverläufe, Leuchten, Mischen; freie Formen, Ausschnitte; Bilder
-  src/ton.rs             Töne errechnen, mischen und an Windows geben; nur unter Windows
-  src/ton/               Musik aus Dateien: MP3 entpacken, abspielen, wiederholen, überblenden
+  src/fenster_linux.rs   dasselbe unter Linux: Cairo und X11, erst beim Laufen dazugeholt
+  src/ton.rs             Töne errechnen, mischen und ausgeben (Windows: waveOut, Linux: ALSA)
+  src/ton/               Musik aus Dateien: MP3 entpacken (nur Windows), abspielen, wiederholen, überblenden
 vscode/                Erweiterung für VS Code
   oida_lldb.py           zeigt dem Debugger lldb, wie die Werte von OIDA aussehen
 installer/             die Installer: windows/ (oida-setup.exe, Rust), linux/ (install.sh, .deb),
@@ -3476,7 +3500,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Für eine Stelle mitten in einer Kette (`spü.gegna[3].nam ODA HOID "?"`) gilt der Ersatz noch
   nicht; dort schreibt man `(spü.gegna[3] ODA HOID ersatz).nam`.
 - Die Meldungen beim Laufen (`Durch nix kaun ma ned teilen`) richten sich nicht nach dem Wörterbuch.
-- Fenster und Ton gibt es nur unter Windows; unter Linux läuft alles andere. macOS ist nicht ausprobiert.
+- Unter Linux fehlen noch die Musik aus MP3-Dateien und Emoji im Text (sie erscheinen als Kästchen).
+  Der Ton über ALSA ist dort geschrieben, aber nicht mit einem echten Gerät ausprobiert (im
+  Testsystem gibt es keines). macOS ist nicht ausprobiert.
 - Ein Programm für das andere System übersetzen (unter Windows eines für Linux) geht nicht.
 - Nur 64 Bit.
 
@@ -3521,7 +3547,7 @@ größeres Programm neben RogueWave.
 | 11 | [JSON](#json) lesen und schreiben, direkt aus einer `STRUKTUR` und zurück, und frei mit dem Typ `Json` | fertig |
 | 11a | Unabhängig von Windows: Compiler und alle Programme ohne Fenster und Ton laufen auch unter [Linux](#windows-und-linux) | fertig |
 | 11b | [Installer](#installieren): eine `setup.exe` für Windows, für Linux eine Datei, die sich selbst auspackt, und ein `.deb` | fertig |
-| 11c | Fenster und Ton unter Linux | jetzt Schritt 37 |
+| 11c | Fenster und Ton unter Linux | fertig (Schritt 37) |
 | 12 | Die Sprache selbst, Teil 1: [Texte mit eingesetzten Werten](#texte-mit-eingesetzten-werten), Kommastellen, Zahlen wie `1_000`, `0xFF`, `1e9`; `==` für Strukturen, Listen und Verzeichnisse | fertig |
 | 13 | [Netzwerk](#netzwerk): HTTP und HTTPS als Client, dazu TCP-Verbindungen in beide Richtungen | fertig |
 | 14 | Die Sprache selbst, Teil 2: [Aufzählungen](#aufzählungen), [`JE NOCHDEM`](#nach-fällen-je-nochdem) mit Prüfung, dass kein Fall fehlt; fragen, was ein Objekt wirklich ist (`OIS`, `IS A`) | fertig |
@@ -3548,7 +3574,7 @@ größeres Programm neben RogueWave.
 | 34 | [Mehrere Fassungen](#mehrere-fassungen-und-eigene-rechenzeichen) einer Funktion (gleicher Name, andere Werte) und Rechenzeichen für eigene Typen (`FUNKTIAUN +(a Vektor, b Vektor)`) | fertig |
 | 35 | [Vorlagen](#vorlagen-von-t): eingebaute Bedingungen (`VON T IS A Rechnzoi`, `Vagleichboa`, `Schlissl`) und Klassen mit `VON`, die eine Schnittstelle können (`KLASSE Stapl VON T KAUN Zöhboa`) | fertig |
 | 36 | Werkzeuge: [`oida format`](#ordnung-und-beschreibung-oida-format-und-oida-doku) bringt Dateien in Form (auch aus VS Code), `oida doku` macht aus den Kommentaren eine Beschreibung | fertig |
-| 37 | Fenster und Ton unter Linux | offen |
+| 37 | [Fenster und Ton unter Linux](#windows-und-linux): Cairo und X11, Töne über ALSA; MP3-Musik dort noch nicht | fertig |
 | 38 | Eine Datenbank (SQLite) als erste Bibliothek, die über Schritt 29 angebunden ist | offen |
 
 Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen

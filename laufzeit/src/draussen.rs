@@ -11,19 +11,19 @@
 //! freigeben, und umgekehrt. Eine Adresse ist in OIDA eine gewöhnliche `ZOI`.
 
 use super::{TextKopf, abbruch_ohne_zeile, bytes, neuer_text};
-use std::ffi::{CStr, c_char};
+use std::ffi::{CStr, c_char, c_void};
 
 unsafe extern "C" {
-    fn malloc(bytes: usize) -> *mut u8;
-    fn calloc(anzahl: usize, bytes: usize) -> *mut u8;
-    fn free(speicher: *mut u8);
+    fn malloc(bytes: usize) -> *mut c_void;
+    fn calloc(anzahl: usize, bytes: usize) -> *mut c_void;
+    fn free(speicher: *mut c_void);
 }
 
 fn c_kopie(inhalt: &[u8]) -> *mut c_char {
     // Ein 0-Byte mitten im Text wäre für C das Ende: Dort wird abgeschnitten.
     let laenge = inhalt.iter().position(|b| *b == 0).unwrap_or(inhalt.len());
     unsafe {
-        let ziel = malloc(laenge + 1);
+        let ziel = malloc(laenge + 1).cast::<u8>();
         if ziel.is_null() {
             abbruch_ohne_zeile("Da Speicha is aus.");
         }
@@ -88,7 +88,7 @@ pub extern "C" fn oida_sp_hol(bytes: i64) -> i64 {
     if bytes <= 0 {
         abbruch_ohne_zeile(&format!("hol_speicha: {bytes} Bytes kaun ma ned hoin, es muass mindestens ans sei."));
     }
-    let speicher = unsafe { calloc(1, bytes as usize) };
+    let speicher = unsafe { calloc(1, bytes as usize) }.cast::<u8>();
     if speicher.is_null() {
         abbruch_ohne_zeile("Da Speicha is aus.");
     }
@@ -99,7 +99,7 @@ pub extern "C" fn oida_sp_hol(bytes: i64) -> i64 {
 /// `adresse` muss 0 sein oder von `malloc` stammen und darf danach nicht mehr verwendet werden.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oida_sp_frei(adresse: i64) {
-    unsafe { free(adresse as usize as *mut u8) };
+    unsafe { free(adresse as usize as *mut c_void) };
 }
 
 /// Eine ganze Zahl lesen: `bytes` ist 1, 2, 4 oder 8; mit `vorzeichen` wird das oberste Bit

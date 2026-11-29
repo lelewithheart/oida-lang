@@ -7,6 +7,7 @@
 //! weggeschnitten, was beim Packen als Vor- und Nachlauf dazugekommen ist.
 //! Sonst hätte ein Stück, das sich im Kreis wiederholen soll, eine Lücke.
 
+#[cfg(windows)]
 use super::{GetProcAddress, LoadLibraryW, Zeiger};
 
 /// Was am Anfang einer MP3-Datei über die Töne darin steht.
@@ -126,6 +127,7 @@ pub(super) fn kopf_lesen(daten: &[u8]) -> Option<Kopf> {
 }
 
 // Die Strukturen von Windows sind hier ohne Lücken gepackt (pshpack1.h).
+#[cfg(windows)]
 #[repr(C, packed)]
 struct TonArt {
     art: u16,
@@ -137,6 +139,7 @@ struct TonArt {
     extra: u16,
 }
 
+#[cfg(windows)]
 #[repr(C, packed)]
 struct Mp3Art {
     grund: TonArt,
@@ -147,6 +150,7 @@ struct Mp3Art {
     verzug: u16,
 }
 
+#[cfg(windows)]
 #[repr(C, packed)]
 struct WandelKopf {
     groesse: u32,
@@ -163,6 +167,7 @@ struct WandelKopf {
     reserviert: [u32; 15],
 }
 
+#[cfg(windows)]
 unsafe fn acm<F: Copy>(name: &[u8]) -> Option<F> {
     unsafe {
         let dll: Vec<u16> = "msacm32.dll".encode_utf16().chain(std::iter::once(0)).collect();
@@ -177,6 +182,13 @@ unsafe fn acm<F: Copy>(name: &[u8]) -> Option<F> {
 
 /// Lässt Windows die Stücke entpacken: heraus kommen die Werte, wie sie in der Datei stehen
 /// (in ihrer Rate, mit ihren Kanälen), mit dem Vorlauf vom Packen noch dran.
+#[cfg(not(windows))]
+fn roh_entpacken(_daten: &[u8], _kopf: &Kopf) -> Result<Vec<i16>, String> {
+    // Das Entpacken macht unter Windows ein Baustein von Windows; für Linux gibt es noch keinen eigenen.
+    Err("Musik aus ana MP3-Datei geht unta Linux no ned (Tön scho).".to_string())
+}
+
+#[cfg(windows)]
 fn roh_entpacken(daten: &[u8], kopf: &Kopf) -> Result<Vec<i16>, String> {
     type Auf = unsafe extern "system" fn(*mut Zeiger, Zeiger, *const Mp3Art, *const TonArt, Zeiger, usize, usize, u32) -> u32;
     type Groesse = unsafe extern "system" fn(Zeiger, u32, *mut u32, u32) -> u32;
@@ -343,7 +355,7 @@ pub(super) fn entpacken(daten: &[u8]) -> Result<Vec<i16>, String> {
 }
 
 /// Für die Prüfung von außen: die Werte, wie Windows sie liefert, und der Kopf dazu.
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub(super) fn roh_fuer_test(daten: &[u8]) -> Option<(Vec<i16>, Kopf)> {
     let kopf = kopf_lesen(daten)?;
     roh_entpacken(daten, &kopf).ok().map(|roh| (roh, kopf))
@@ -357,6 +369,7 @@ mod tests {
     /// schreibt, was Windows aus der Datei macht (16 Bit, roh), und den Kopf dazu.
     #[test]
     #[ignore]
+    #[cfg(windows)]
     fn mp3_probe() {
         let angabe = std::env::var("OIDA_MP3_PROBE").unwrap();
         let (ein, aus) = angabe.split_once(';').unwrap();
@@ -370,6 +383,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn strukturen_wie_bei_windows() {
         assert_eq!(std::mem::size_of::<TonArt>(), 18);
         assert_eq!(std::mem::size_of::<Mp3Art>(), 30);
@@ -448,7 +462,20 @@ mod tests {
         let aus = zuschneiden(&roh, &ohne, 529);
         assert_eq!(aus[0], 576 + 529);
         assert_eq!(aus.len(), (4000 - 1105) * 2);
+    }
 
+    /// Unter Linux gibt es noch keinen, der entpackt: Das sagt die Meldung.
+    #[test]
+    #[cfg(not(windows))]
+    fn sagt_unter_linux_dass_es_noch_nicht_geht() {
+        let fehler = entpacken(include_bytes!("ton_test.mp3")).unwrap_err();
+        assert!(fehler.contains("geht unta Linux no ned"), "{fehler}");
+    }
+
+    /// Entpackt wird mit dem Codec von Windows: Diesen Test gibt es nur dort.
+    #[test]
+    #[cfg(windows)]
+    fn entpackt_eine_echte_datei() {
         // Eine echte Datei (von ffmpeg/LAME gepackt): eine Sekunde, 0,2 s Stille,
         // dann 0,6 s lang links 440 und rechts 660 Hertz, dann Stille.
         let fertig = entpacken(include_bytes!("ton_test.mp3")).unwrap();

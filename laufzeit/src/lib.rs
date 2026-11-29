@@ -33,10 +33,12 @@
 mod dateien;
 mod draussen;
 mod fehlerart;
-// Fenster und Ton reden direkt mit Windows (Direct2D, DirectWrite, waveOut);
-// für andere Systeme gibt es sie noch nicht.
+// Fenster und Ton reden direkt mit dem System: unter Windows mit Direct2D, DirectWrite und
+// waveOut, unter Linux mit Cairo, X11 und ALSA. Für andere Systeme gibt es sie noch nicht.
 #[cfg(windows)]
 mod fenster;
+#[cfg(target_os = "linux")]
+mod fenster_linux;
 mod json;
 mod muster;
 mod nebnbei;
@@ -46,7 +48,7 @@ mod schwach;
 mod tabelle;
 mod testlauf;
 mod zeit;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod ton;
 
 use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
@@ -1095,13 +1097,14 @@ pub extern "C" fn oida_ende() {
     if pruefen() {
         eprintln!("OIDA: {} Texte, Listen und Objekte übrig", LEBENDE.load(Reihenfolge::SeqCst));
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     fenster_und_ton_berichten();
 }
 
 /// Was die Tests über Fenster und Ton wissen wollen (`OIDA_FENSTER_PRUEFEN`, `OIDA_TON_PRUEFEN`).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn fenster_und_ton_berichten() {
+    #[cfg(windows)]
     if std::env::var_os("OIDA_FENSTER_PRUEFEN").is_some_and(|w| !w.is_empty()) {
         use std::sync::atomic::Ordering;
         let bilder = fenster::GEZAEHLTE_BILDER.load(Ordering::Relaxed);
@@ -1121,8 +1124,9 @@ fn fenster_und_ton_berichten() {
     if std::env::var_os("OIDA_TON_PRUEFEN").is_some_and(|w| !w.is_empty()) {
         use std::sync::atomic::Ordering;
         eprintln!(
-            "OIDA: {} Tonstücke hot Windows gnumma, {} davon mit Ton",
+            "OIDA: {} Tonstücke hot {} gnumma, {} davon mit Ton",
             ton::ANGENOMMEN.load(Ordering::Relaxed),
+            if cfg!(windows) { "Windows" } else { "de Tonausgab" },
             ton::MIT_TON.load(Ordering::Relaxed)
         );
     }

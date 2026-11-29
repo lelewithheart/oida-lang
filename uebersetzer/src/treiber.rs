@@ -26,9 +26,6 @@ const SYSTEM_BIBLIOTHEKEN: &[&str] =
 #[cfg(not(windows))]
 const SYSTEM_BIBLIOTHEKEN: &[&str] = &["-lgcc_s", "-lutil", "-lrt", "-lpthread", "-lm", "-ldl", "-lc"];
 
-/// Teile der Bibliothek, die direkt mit Windows reden und die es anderswo noch nicht gibt.
-const NUR_WINDOWS: [&str; 2] = ["fensta", "ton"];
-
 /// Die mitgelieferte Bibliothek: in OIDA geschrieben und in den Compiler
 /// eingebaut. `BRAUCH listen OIDA` holt den Teil mit diesem Namen dazu.
 pub const BIBLIOTHEK: [(&str, &str); 14] = [
@@ -287,11 +284,6 @@ fn lade_alles(
                     namen.join(", ")
                 )));
             };
-            if !cfg!(windows) && NUR_WINDOWS.contains(teil) {
-                return Err(melde(format!(
-                    "De Bibliothek '{teil}' gibt's derweil nur unter Windows: Fensta und Ton san fia Linux no ned baut."
-                )));
-            }
             (format!("oida:{teil}"), format!("bibliothek/{teil}.oida"), text.to_string(), teil.to_string(), PathBuf::new())
         } else {
             let datei = finde_brauch(&ordner, &import.ziel, &haupt_ordner);
@@ -907,12 +899,6 @@ mod tests {
         let wb = Woerterbuch::eingebaut();
         let mut alle = String::new();
         for (teil, _) in BIBLIOTHEK {
-            if !cfg!(windows) && NUR_WINDOWS.contains(&teil) {
-                // Fenster und Ton gibt es nur unter Windows; anderswo sagt das eine Meldung.
-                let fehler = zu_ir(&format!("BRAUCH {teil} OIDA\n"), &wb).expect_err("geht hier noch nicht");
-                assert!(fehler[0].meldung.contains("gibt's derweil nur unter Windows"), "{fehler:?}");
-                continue;
-            }
             let quelltext = format!("BRAUCH {teil} OIDA\n");
             zu_ir(&quelltext, &wb).unwrap_or_else(|f| panic!("{teil}: {f:?}"));
             alle.push_str(&quelltext);

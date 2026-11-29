@@ -133,8 +133,10 @@ fn stimmen_summe(stimmen: &mut Vec<Stimme>, summe: &mut [f32]) {
 
 // --------------------------------------------------------- Ausgabe über Windows
 
+#[cfg(windows)]
 type Zeiger = *mut c_void;
 
+#[cfg(windows)]
 #[repr(C)]
 struct TonFormat {
     art: u16,
@@ -146,6 +148,7 @@ struct TonFormat {
     extra: u16,
 }
 
+#[cfg(windows)]
 #[repr(C)]
 struct TonKopf {
     daten: *mut i16,
@@ -158,12 +161,14 @@ struct TonKopf {
     reserviert: usize,
 }
 
+#[cfg(windows)]
 unsafe extern "system" {
     fn LoadLibraryW(name: *const u16) -> Zeiger;
     fn GetProcAddress(bibliothek: Zeiger, name: *const u8) -> Zeiger;
 }
 
 /// Sucht eine Funktion in winmm.dll (null, wenn es sie nicht gibt).
+#[cfg(windows)]
 unsafe fn winmm(name: &[u8]) -> Zeiger {
     unsafe {
         let dll: Vec<u16> = "winmm.dll".encode_utf16().chain(std::iter::once(0)).collect();
@@ -173,6 +178,7 @@ unsafe fn winmm(name: &[u8]) -> Zeiger {
 }
 
 /// Der Faden, der die Töne an Windows weitergibt. Läuft, bis das Programm aufhört.
+#[cfg(windows)]
 fn ausgabe() {
     unsafe {
         let (auf, vorbereiten, schreiben) =
@@ -255,6 +261,93 @@ fn ausgabe() {
                 }
             }
             std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+    }
+}
+
+// ----------------------------------------------------------- Ausgabe unter Linux
+
+/// Der Faden, der die Töne ausgibt: über ALSA (`libasound.so.2`, erst hier geladen). Gibt es
+/// keine Tonausgabe (keine Bibliothek, kein Gerät), läuft die Uhr der Töne trotzdem weiter, im
+/// selben Takt: Das Programm bleibt dann einfach stumm.
+#[cfg(not(windows))]
+fn ausgabe() {
+    use std::ffi::c_char;
+    unsafe extern "C" {
+        fn dlopen(name: *const c_char, art: i32) -> *mut c_void;
+        fn dlsym(bibliothek: *mut c_void, name: *const c_char) -> *mut c_void;
+    }
+    type Auf = unsafe extern "C" fn(*mut *mut c_void, *const c_char, i32, i32) -> i32;
+    type Einstellen = unsafe extern "C" fn(*mut c_void, i32, i32, u32, u32, i32, u32) -> i32;
+    type Schreiben = unsafe extern "C" fn(*mut c_void, *const i16, u64) -> i64;
+    type Erholen = unsafe extern "C" fn(*mut c_void, i32, i32) -> i32;
+    // Das Gerät und die zwei Funktionen zum Schreiben, wenn alles da ist und sich öffnen lässt.
+    let geraet: Option<(*mut c_void, Schreiben, Erholen)> = unsafe {
+        let alsa = dlopen(c"libasound.so.2".as_ptr(), 2);
+        let hole = |name: &std::ffi::CStr| if alsa.is_null() { std::ptr::null_mut() } else { dlsym(alsa, name.as_ptr()) };
+        let (auf, einstellen, schreiben, erholen) =
+            (hole(c"snd_pcm_open"), hole(c"snd_pcm_set_params"), hole(c"snd_pcm_writei"), hole(c"snd_pcm_recover"));
+        if auf.is_null() || einstellen.is_null() || schreiben.is_null() || erholen.is_null() {
+            None
+        } else {
+            let auf: Auf = std::mem::transmute(auf);
+            let einstellen: Einstellen = std::mem::transmute(einstellen);
+            let mut pcm: *mut c_void = std::ptr::null_mut();
+            // Das Standardgerät zum Abspielen; 16 Bit (2), Werte der Kanäle abwechselnd (3), zwei Kanäle, 50 ms Vorrat.
+            if auf(&mut pcm, c"default".as_ptr(), 0, 0) == 0 && einstellen(pcm, 2, 3, 2, RATE as u32, 1, 50_000) == 0 {
+                Some((pcm, std::mem::transmute::<*mut c_void, Schreiben>(schreiben), std::mem::transmute::<*mut c_void, Erholen>(erholen)))
+            } else {
+                None
+            }
+        }
+    };
+    let mut daten = vec![0i16; STUECK * 2];
+    let mut mitte = vec![0f32; STUECK];
+    let mut beide = vec![0f32; STUECK * 2];
+    let anfang = std::time::Instant::now();
+    let mut stuecke: u64 = 0;
+    loop {
+        let gesamt = f32::from_bits(GESAMT.load(Ordering::Relaxed));
+        mitte.fill(0.0);
+        beide.fill(0.0);
+        {
+            let _takt = TAKT.lock();
+            if let Ok(mut stimmen) = STIMMEN.lock() {
+                stimmen_summe(&mut stimmen, &mut mitte);
+            }
+            musik::dazumischen(&mut beide);
+            GEMISCHT.fetch_add(STUECK as u64, Ordering::Relaxed);
+        }
+        for (j, paar) in daten.chunks_exact_mut(2).enumerate() {
+            paar[0] = begrenzt((mitte[j] + beide[j * 2]) * gesamt);
+            paar[1] = begrenzt((mitte[j] + beide[j * 2 + 1]) * gesamt);
+        }
+        stuecke += 1;
+        match geraet {
+            // ALSA nimmt das Stück, sobald Platz ist: Das gibt den Takt.
+            Some((pcm, schreiben, erholen)) => unsafe {
+                let mut geschrieben = schreiben(pcm, daten.as_ptr(), STUECK as u64);
+                if geschrieben < 0 {
+                    // Die Ausgabe ist ins Stocken gekommen: wieder anwerfen und das Stück noch einmal geben.
+                    erholen(pcm, geschrieben as i32, 1);
+                    geschrieben = schreiben(pcm, daten.as_ptr(), STUECK as u64);
+                }
+                if geschrieben > 0 {
+                    ANGENOMMEN.fetch_add(1, Ordering::Relaxed);
+                    if daten.iter().any(|w| *w != 0) {
+                        MIT_TON.fetch_add(1, Ordering::Relaxed);
+                    }
+                } else {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+            },
+            // Keine Tonausgabe: so lange warten, wie das Stück gedauert hätte.
+            None => {
+                let soll = std::time::Duration::from_secs_f64(stuecke as f64 * STUECK as f64 / RATE);
+                if let Some(rest) = soll.checked_sub(anfang.elapsed()) {
+                    std::thread::sleep(rest);
+                }
+            }
         }
     }
 }
@@ -473,6 +566,7 @@ mod tests {
         assert_eq!(art_von("säge".as_bytes()), Some(Art::Saege));
         assert_eq!(art_von("rauschn".as_bytes()), Some(Art::Rauschen));
         assert_eq!(art_von(b"geige"), None);
+        #[cfg(windows)]
         assert_eq!(std::mem::size_of::<TonKopf>(), 48);
     }
 }
