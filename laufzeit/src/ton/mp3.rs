@@ -1,11 +1,12 @@
 //! Macht aus einer MP3-Datei Töne zum Abspielen: 44100 Werte pro Sekunde,
 //! zwei Kanäle (links, rechts, links, rechts ...), 16 Bit.
 //!
-//! Das Entpacken selbst macht Windows (der MP3-Baustein der "Audio
-//! Compression Manager"-Schnittstelle, msacm32.dll). Hier wird nur die Datei
-//! so weit gelesen, dass Windows weiß, was es bekommt, und am Ende
-//! weggeschnitten, was beim Packen als Vor- und Nachlauf dazugekommen ist.
-//! Sonst hätte ein Stück, das sich im Kreis wiederholen soll, eine Lücke.
+//! Das Entpacken selbst macht unter Windows Windows (der MP3-Baustein der "Audio
+//! Compression Manager"-Schnittstelle, msacm32.dll) und unter Linux die Bibliothek
+//! libmpg123, die das Programm erst beim Laden eines Stücks dazuholt. Hier wird nur die
+//! Datei so weit gelesen, dass feststeht, was drin ist, und am Ende weggeschnitten, was
+//! beim Packen als Vor- und Nachlauf dazugekommen ist. Sonst hätte ein Stück, das sich im
+//! Kreis wiederholen soll, eine Lücke.
 
 #[cfg(windows)]
 use super::{GetProcAddress, LoadLibraryW, Zeiger};
@@ -183,9 +184,91 @@ unsafe fn acm<F: Copy>(name: &[u8]) -> Option<F> {
 /// Lässt Windows die Stücke entpacken: heraus kommen die Werte, wie sie in der Datei stehen
 /// (in ihrer Rate, mit ihren Kanälen), mit dem Vorlauf vom Packen noch dran.
 #[cfg(not(windows))]
-fn roh_entpacken(_daten: &[u8], _kopf: &Kopf) -> Result<Vec<i16>, String> {
-    // Das Entpacken macht unter Windows ein Baustein von Windows; für Linux gibt es noch keinen eigenen.
-    Err("Musik aus ana MP3-Datei geht unta Linux no ned (Tön scho).".to_string())
+fn roh_entpacken(daten: &[u8], kopf: &Kopf) -> Result<Vec<i16>, String> {
+    use std::ffi::{c_char, c_void};
+    unsafe extern "C" {
+        fn dlopen(name: *const c_char, art: i32) -> *mut c_void;
+        fn dlsym(bibliothek: *mut c_void, name: *const c_char) -> *mut c_void;
+    }
+    // Aus mpg123.h: die Schalter und was die Funktionen zurückgeben.
+    const DAZU: i32 = 2; // MPG123_ADD_FLAGS
+    const WEG: i32 = 13; // MPG123_REMOVE_FLAGS
+    const STILL: isize = 0x20; // MPG123_QUIET
+    const OHNE_LUECKE: isize = 0x40; // MPG123_GAPLESS: schneidet selbst zu; das macht hier `zuschneiden`
+    const NEUE_ART: i32 = -11; // MPG123_NEW_FORMAT
+    const FERTIG: i32 = -12; // MPG123_DONE
+    const MEHR: i32 = -10; // MPG123_NEED_MORE
+    const GANZ_16: i32 = 0xD0; // MPG123_ENC_SIGNED_16
+    unsafe {
+        let b = dlopen(c"libmpg123.so.0".as_ptr(), 2);
+        if b.is_null() {
+            return Err("Fia MP3 brauch i unta Linux de Bibliothek libmpg123 (zum Beispü: sudo apt install libmpg123-0). WAV geht ohne.".to_string());
+        }
+        macro_rules! hol {
+            ($name:literal, $typ:ty) => {{
+                let z = dlsym(b, $name.as_ptr());
+                if z.is_null() {
+                    return Err("De Bibliothek libmpg123 is z'oid oda kaputt: Do fehlt wos.".to_string());
+                }
+                std::mem::transmute::<*mut c_void, $typ>(z)
+            }};
+        }
+        let anfangen = dlsym(b, c"mpg123_init".as_ptr());
+        if !anfangen.is_null() {
+            std::mem::transmute::<*mut c_void, unsafe extern "C" fn() -> i32>(anfangen)();
+        }
+        let neu = hol!(c"mpg123_new", unsafe extern "C" fn(*const c_char, *mut i32) -> *mut c_void);
+        let schalter = hol!(c"mpg123_param", unsafe extern "C" fn(*mut c_void, i32, isize, f64) -> i32);
+        let auf = hol!(c"mpg123_open_feed", unsafe extern "C" fn(*mut c_void) -> i32);
+        let geben = hol!(c"mpg123_feed", unsafe extern "C" fn(*mut c_void, *const u8, usize) -> i32);
+        let lesen = hol!(c"mpg123_read", unsafe extern "C" fn(*mut c_void, *mut u8, usize, *mut usize) -> i32);
+        let art = hol!(c"mpg123_getformat", unsafe extern "C" fn(*mut c_void, *mut isize, *mut i32, *mut i32) -> i32);
+        let weg = hol!(c"mpg123_delete", unsafe extern "C" fn(*mut c_void));
+
+        let m = neu(std::ptr::null(), std::ptr::null_mut());
+        if m.is_null() {
+            return Err("libmpg123 losst si ned startn.".to_string());
+        }
+        schalter(m, DAZU, STILL, 0.0);
+        schalter(m, WEG, OHNE_LUECKE, 0.0);
+        // Wie unter Windows: Entpackt wird ab dem ersten Stück mit Tönen, der Zettel vom Packer nicht.
+        let stuecke = &daten[kopf.anfang.min(daten.len())..];
+        if auf(m) != 0 || geben(m, stuecke.as_ptr(), stuecke.len()) != 0 {
+            weg(m);
+            return Err("libmpg123 kaun des MP3 ned entpockn.".to_string());
+        }
+        let mut werte: Vec<i16> = Vec::new();
+        let mut happen = vec![0i16; 16384];
+        let mut gut = true;
+        loop {
+            let mut bytes: usize = 0;
+            let ergebnis = lesen(m, happen.as_mut_ptr().cast(), happen.len() * 2, &mut bytes);
+            if ergebnis == NEUE_ART {
+                // Vor den ersten Tönen sagt die Bibliothek, was kommt: Es muss sein, was der Kopf sagt.
+                let (mut rate, mut kanaele, mut wie) = (0isize, 0i32, 0i32);
+                art(m, &mut rate, &mut kanaele, &mut wie);
+                if wie != GANZ_16 || kanaele != kopf.kanaele as i32 || rate != kopf.rate as isize {
+                    gut = false;
+                    break;
+                }
+            }
+            werte.extend_from_slice(&happen[..bytes / 2]);
+            match ergebnis {
+                0 | NEUE_ART => {}
+                // Mehr ist nicht da: Die ganze Datei wurde schon hineingegeben.
+                FERTIG | MEHR => break,
+                _ => {
+                    gut = !werte.is_empty();
+                    break;
+                }
+            }
+        }
+        weg(m);
+        if !gut || werte.is_empty() {
+            return Err("libmpg123 kaun des MP3 ned entpockn.".to_string());
+        }
+        Ok(werte)
+    }
 }
 
 #[cfg(windows)]
@@ -464,18 +547,16 @@ mod tests {
         assert_eq!(aus.len(), (4000 - 1105) * 2);
     }
 
-    /// Unter Linux gibt es noch keinen, der entpackt: Das sagt die Meldung.
+    /// Entpackt wird unter Windows von Windows, unter Linux von libmpg123. (Fehlt die dort, sagt
+    /// die Meldung, was zu tun ist, und dieser Test hat nichts zu prüfen.)
     #[test]
-    #[cfg(not(windows))]
-    fn sagt_unter_linux_dass_es_noch_nicht_geht() {
-        let fehler = entpacken(include_bytes!("ton_test.mp3")).unwrap_err();
-        assert!(fehler.contains("geht unta Linux no ned"), "{fehler}");
-    }
-
-    /// Entpackt wird mit dem Codec von Windows: Diesen Test gibt es nur dort.
-    #[test]
-    #[cfg(windows)]
     fn entpackt_eine_echte_datei() {
+        if let Err(fehler) = entpacken(include_bytes!("ton_test.mp3"))
+            && fehler.contains("libmpg123 (zum Beispü")
+        {
+            eprintln!("ausgelassen: {fehler}");
+            return;
+        }
         // Eine echte Datei (von ffmpeg/LAME gepackt): eine Sekunde, 0,2 s Stille,
         // dann 0,6 s lang links 440 und rechts 660 Hertz, dann Stille.
         let fertig = entpacken(include_bytes!("ton_test.mp3")).unwrap();

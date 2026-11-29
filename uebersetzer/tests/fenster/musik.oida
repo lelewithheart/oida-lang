@@ -51,3 +51,7 @@ SOG AU ka_liadl = musik_lodn(ordna + "ka_musik.mp3") OIDA
 SCHREIB("ka MP3:", wart_auf(ka_liadl), musik_fehla(ka_liadl)) OIDA
 # Abspielen von etwas, das nicht geladen ist, tut einfach nichts.
 musik_spü(fehlt, 1) OIDA
+
+# Eine WAV-Datei geht genauso (auch die legt der Test daneben: eine halbe Sekunde, ein Kanal).
+SOG AU wav = musik_lodn(ordna + "ton.wav") OIDA
+SCHREIB("WAV:", wart_auf(wav), musik_läng(wav), musik_fehla(wav) == "") OIDA

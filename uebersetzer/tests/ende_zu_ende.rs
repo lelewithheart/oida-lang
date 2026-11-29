@@ -2,8 +2,8 @@
 //!
 //! Diese Tests brauchen `clang` (unter Windows das aus llvm-mingw, siehe README).
 //! Sie laufen unter Windows und unter Linux. Fenster zeichnen dabei in Bilder im Speicher
-//! (ein echtes Fenster geht nur in einem einzigen Test auf); nur Musik aus MP3-Dateien gibt
-//! es derzeit allein unter Windows.
+//! (ein echtes Fenster geht nur in einem einzigen Test auf). Für die Musik aus MP3-Dateien
+//! braucht es unter Linux die Bibliothek libmpg123.
 //!
 //! - `beispiele/*.oida` und `tests/programme/*.oida`: müssen sich übersetzen
 //!   lassen und genau das ausgeben, was in der `.erwartet`-Datei daneben steht.
@@ -1203,14 +1203,30 @@ fn fenster_kann_verlaeufe_leuchten_formen_und_bilder() {
 }
 
 #[test]
-#[cfg_attr(not(windows), ignore = "Musik aus MP3-Dateien gibt es derzeit nur unter Windows")]
 fn musik_aus_einer_mp3_datei() {
     // Laden (nebenher), Länge, abspielen, wiederholen, ausblenden, und was schiefgehen kann.
+    // (Unter Linux entpackt libmpg123 das MP3; die muss auf dem Rechner sein, auf dem getestet wird.)
     let arbeit = arbeitsordner("musik");
     let exe = arbeit.join("musik.exe");
     let quelle = tests().join("fenster").join("musik.oida");
     uebersetze(&quelle, &exe, &[]);
     fs::copy(tests().join("fenster").join("ton.mp3"), arbeit.join("ton.mp3")).unwrap();
+    // Dazu eine WAV-Datei: eine halbe Sekunde, ein Kanal, 22050 Werte in der Sekunde, 16 Bit.
+    let werte: Vec<i16> = (0..11025).map(|i| ((i as f64 * 0.125).sin() * 12000.0) as i16).collect();
+    let mut wav: Vec<u8> = Vec::new();
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + werte.len() as u32 * 2).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    for teil in [16u32.to_le_bytes().to_vec(), 1u16.to_le_bytes().to_vec(), 1u16.to_le_bytes().to_vec()] {
+        wav.extend_from_slice(&teil);
+    }
+    for teil in [22050u32.to_le_bytes().to_vec(), 44100u32.to_le_bytes().to_vec(), 2u16.to_le_bytes().to_vec(), 16u16.to_le_bytes().to_vec()] {
+        wav.extend_from_slice(&teil);
+    }
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(werte.len() as u32 * 2).to_le_bytes());
+    wav.extend(werte.iter().flat_map(|w| w.to_le_bytes()));
+    fs::write(arbeit.join("ton.wav"), wav).unwrap();
     let lauf = befehl(&exe, None).env("OIDA_TEXTE_PRUEFEN", "1").output().unwrap();
     assert!(lauf.status.success(), "{}", text(&lauf.stderr));
     assert_eq!(text(&lauf.stdout), lies(&quelle.with_extension("erwartet")));

@@ -163,11 +163,12 @@ braucht man nicht: In [`.cargo/config.toml`](.cargo/config.toml) steht, dass `cl
 linkt. `oida` sucht `clang` im `PATH` (und nimmt sonst das neueste `clang-<nummer>`); mit
 `OIDA_CLANG` gibt man ein bestimmtes an.
 
-Programme mit einem **Fenster** brauchen beim Laufen Cairo und X11, Programme mit **Ton** ALSA.
-Auf einem Rechner mit Bildschirm ist das fast immer schon da; sonst:
+Programme mit einem **Fenster** brauchen beim Laufen Cairo und X11, Programme mit **Ton** ALSA,
+und wer **MP3-Dateien** abspielt, dazu libmpg123. Auf einem Rechner mit Bildschirm ist das fast
+immer schon da; sonst:
 
 ```
-sudo apt install libcairo2 libx11-6 libasound2      # neueres Ubuntu: libasound2t64
+sudo apt install libcairo2 libx11-6 libasound2 libmpg123-0      # neueres Ubuntu: libasound2t64, libmpg123-0t64
 ```
 
 Zum Übersetzen braucht man davon nichts (keine `-dev`-Pakete): Das Programm sucht sich die
@@ -410,7 +411,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.47)
+## Die Sprache (v0.48)
 
 ### Typen
 
@@ -2422,9 +2423,9 @@ dasselbe. Übersetzt wird immer für das System, auf dem man gerade ist. Was man
     Emoji im Text erscheinen unter Linux als Kästchen.
   - Kanten sind um einen Hauch anders geglättet. Die Formen, Farben, Verläufe, das Leuchten und
     die Bilder sind dieselben (das prüfen dieselben Tests auf beiden Systemen).
-  - **Musik aus MP3-Dateien geht unter Linux noch nicht** (das Stück lädt nicht, `musik_fehla` sagt
-    es); die errechneten Töne gehen. Das Spiel [RogueWave](#ein-ganzes-spiel-roguewave) läuft darum unter
-    Linux, aber ohne Musik.
+  - MP3-Dateien entpackt unter Linux die Bibliothek libmpg123 (unter Windows macht das Windows
+    selbst). Fehlt sie, lädt das Stück nicht, und `musik_fehla` sagt, was zu installieren ist;
+    WAV-Dateien und die errechneten Töne gehen ohne.
   - Bilder aus Dateien: PNG immer; JPG, BMP und GIF, wenn `gdk-pixbuf` da ist.
   - Fehlt Cairo oder X11, sagt das Programm das beim Aufmachen des Fensters. Fehlt ALSA oder ein
     Gerät zum Abspielen, bleibt das Programm stumm und läuft sonst gleich weiter.
@@ -3426,7 +3427,7 @@ wart(0.5) OIDA
 | `ton_um(wann, art, höhe, dauer, laut)` | ein Ton, der anfängt, wenn die Uhr der Töne bei `wann` steht |
 | `ton_gleitend_um(wann, art, von_höhe, bis_höhe, dauer, laut)` | dasselbe für einen gleitenden Ton |
 
-**Musik aus Dateien.** MP3-Dateien spielt `ton` auch ab (derzeit nur unter Windows). Ein Stück wird nebenher geladen (das
+**Musik aus Dateien.** MP3- und WAV-Dateien spielt `ton` auch ab. Ein Stück wird nebenher geladen (das
 Programm stockt dabei nicht) und bekommt eine Nummer. Mehrere Stücke können zugleich laufen,
 jedes mit eigener Lautstärke; so blendet man von einem ins andere über.
 
@@ -3702,7 +3703,7 @@ laufzeit/              Laufzeitbibliothek (Rust), wird in jedes Programm gelinkt
   src/fenster/           Farbverläufe, Leuchten, Mischen; freie Formen, Ausschnitte; Bilder
   src/fenster_linux.rs   dasselbe unter Linux: Cairo und X11, erst beim Laufen dazugeholt
   src/ton.rs             Töne errechnen, mischen und ausgeben (Windows: waveOut, Linux: ALSA)
-  src/ton/               Musik aus Dateien: MP3 entpacken (nur Windows), abspielen, wiederholen, überblenden
+  src/ton/               Musik aus Dateien: MP3 (Windows selbst, Linux: libmpg123) und WAV lesen, abspielen, wiederholen, überblenden
 vscode/                Erweiterung für VS Code
   oida_lldb.py           zeigt dem Debugger lldb, wie die Werte von OIDA aussehen
 installer/             die Installer: windows/ (oida-setup.exe, Rust), linux/ (install.sh, .deb),
@@ -3791,7 +3792,7 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   Leuchten gibt es nur beim Zeichnen ins Fenster, nicht in ein Bild.
 - Tasten heißen nach dem, was auf ihnen steht, nicht nach ihrem Platz: Auf einer französischen
   Tastatur liegt `"W"` woanders.
-- Musik aus Dateien geht nur als MP3 (kein WAV, kein OGG).
+- Musik aus Dateien geht als MP3 und als WAV (ungepackt, 8 bis 32 Bit), nicht als OGG oder FLAC.
 - Datenbank: nur SQLite. Die Zeilen einer Antwort kommen alle auf einmal (nicht Stück für Stück),
   für rohe Bytes (`BLOB`) gibt es keinen eigenen Wert, und eine Anweisung lässt sich nicht
   vorbereiten und mehrmals verwenden.
@@ -3816,9 +3817,9 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Für eine Stelle mitten in einer Kette (`spü.gegna[3].nam ODA HOID "?"`) gilt der Ersatz noch
   nicht; dort schreibt man `(spü.gegna[3] ODA HOID ersatz).nam`.
 - Die Meldungen beim Laufen (`Durch nix kaun ma ned teilen`) richten sich nicht nach dem Wörterbuch.
-- Unter Linux fehlen noch die Musik aus MP3-Dateien und Emoji im Text (sie erscheinen als Kästchen).
-  Der Ton über ALSA ist dort geschrieben, aber nicht mit einem echten Gerät ausprobiert (im
-  Testsystem gibt es keines). macOS ist nicht ausprobiert.
+- Unter Linux fehlen noch Emoji im Text (sie erscheinen als Kästchen). Der Ton ist dort über ALSA
+  und den Tonserver von WSLg geprüft (mitgeschnitten, was am Ausgang ankommt), nicht an einer
+  echten Soundkarte. macOS ist nicht ausprobiert.
 - Ein Programm für das andere System übersetzen (unter Windows eines für Linux) geht nicht.
 - Nur 64 Bit.
 
@@ -3897,7 +3898,7 @@ größeres Programm neben RogueWave.
 | 41 | [Kreise im Speicher](#klassen): Objekte und Listen, die nur noch aufeinander zeigen, findet OIDA selbst und gibt sie frei. Programme ohne solche Typen merken davon nichts | fertig |
 | 42 | [Ein Topf](#ein-topf-ein-wert-für-alle-threads): ein Wert, an den alle Threads kommen, mit `rühr_um` zum Ändern in einem Zug. Objekte einer `KLASSE` bleiben bei ihrem Thread | fertig |
 | 43 | Mehr vom [Überladen](#mehrere-fassungen-und-eigene-rechenzeichen): eigenes `==` (und `!=` daraus), eine Funktion mit `VON` neben festen Fassungen, mehrere Fassungen einer Methode | fertig |
-| 44 | Musik unter Linux: WAV auf beiden Systemen, MP3 mit eigenem Entpacker | offen |
+| 44 | Musik unter Linux und WAV: MP3 entpackt dort libmpg123 (kein eigener Entpacker), [WAV-Dateien](#töne) gehen auf beiden Systemen; der Ton unter Linux ist jetzt wirklich geprüft | fertig |
 | 45 | Im Fenster: getippter Text als Eingabe, Vollbild | offen |
 | 46 | Eine Bedienoberfläche mit Knöpfen, Textfeldern und Listen | offen |
 | 47 | Ein HTTP-Server als Bibliothek | offen |

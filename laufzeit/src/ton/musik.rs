@@ -130,6 +130,8 @@ pub unsafe extern "C" fn oida_musik_laden(pfad: *const TextKopf) -> i64 {
     };
     let laden = move || {
         let ergebnis = match std::fs::read(&pfad) {
+            // Eine WAV-Datei erkennt man an ihrem Anfang; alles andere muss ein MP3 sein.
+            Ok(daten) if super::wav::ist_wav(&daten) => super::wav::entpacken(&daten),
             Ok(daten) => mp3::entpacken(&daten),
             Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => Err("De gibt's ned.".to_string()),
             Err(fehler) => Err(fehler.to_string()),

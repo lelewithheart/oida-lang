@@ -23,6 +23,7 @@ use super::{TextKopf, bytes};
 
 mod mp3;
 mod musik;
+mod wav;
 
 /// So viele Werte pro Sekunde.
 const RATE: f64 = 44100.0;
@@ -285,6 +286,15 @@ fn ausgabe() {
     let geraet: Option<(*mut c_void, Schreiben, Erholen)> = unsafe {
         let alsa = dlopen(c"libasound.so.2".as_ptr(), 2);
         let hole = |name: &std::ffi::CStr| if alsa.is_null() { std::ptr::null_mut() } else { dlsym(alsa, name.as_ptr()) };
+        // Findet ALSA kein Gerät, schreibt es von sich aus etliche Zeilen auf die Fehlerausgabe. Die
+        // will hier niemand lesen: Ohne Gerät bleibt das Programm einfach stumm.
+        let still_stellen = hole(c"snd_lib_error_set_handler");
+        if !still_stellen.is_null() {
+            type Still = unsafe extern "C" fn(*const c_char, i32, *const c_char, i32, *const c_char);
+            unsafe extern "C" fn still(_: *const c_char, _: i32, _: *const c_char, _: i32, _: *const c_char) {}
+            let still_stellen: unsafe extern "C" fn(Still) -> i32 = std::mem::transmute(still_stellen);
+            still_stellen(still);
+        }
         let (auf, einstellen, schreiben, erholen) =
             (hole(c"snd_pcm_open"), hole(c"snd_pcm_set_params"), hole(c"snd_pcm_writei"), hole(c"snd_pcm_recover"));
         if auf.is_null() || einstellen.is_null() || schreiben.is_null() || erholen.is_null() {
