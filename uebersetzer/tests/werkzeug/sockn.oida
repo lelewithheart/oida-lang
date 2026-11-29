@@ -1,0 +1,58 @@
+# Ein Wirt mit einem Sockn (WebSocket): eine Plauderstube. Die Gäste spielt der Test.
+BRAUCH wirt OIDA
+
+FUNKTIAUN kurz(inhalt KETTN) GIBT ZRUCK KETTN
+    WENN LÄNGN(inhalt) > 40 DAUN
+        GIB ZRUCK STICKL(inhalt, 0, 10) + "... (" + KETTN(LÄNGN(inhalt)) + " Zeichn)" OIDA
+    PASST SCHO
+    GIB ZRUCK inhalt OIDA
+PASST SCHO
+
+FUNKTIAUN haupt() GIBT ZRUCK NIX ODA FEHLA
+    SOG AU w = Wirt() OIDA
+    w.höchstns = 500 OIDA
+    # Wer gerade da ist. Die Funktion unten läuft im Hauptthread: Die Liste gehört ihr allein.
+    SOG AU gäst LISTN VON ZOI = [] OIDA
+    SOG AU plaudan = FUNKTIAUN(e SocknEreignis)
+        SOG AU nam = frog_wert(e.anfrog, "nam") OIDA
+        WENN e.oat == "auf" DAUN
+            HAU EINE(gäst, e.wer) OIDA
+            SCHREIB("auf:", nam, "-", LÄNGN(gäst), "do") OIDA
+            sockn_schick(e.wer, "Servas " + nam + "!") OIDA
+        SUNST WENN e.oat == "nochricht" DAUN
+            SCHREIB(nam + ":", kurz(e.inhalt)) OIDA
+            WENN e.inhalt == "pfiat eich" DAUN
+                sockn_zua(e.wer) OIDA
+            SUNST
+                FIA JEDE gost IN gäst TUA
+                    sockn_schick(gost, nam + ": " + e.inhalt) OIDA
+                PASST SCHO
+            PASST SCHO
+        SUNST
+            SOG AU i = 0 OIDA
+            SOLONG i < LÄNGN(gäst) TUA
+                WENN gäst[i] == e.wer DAUN
+                    HAU AUSSE(gäst, i) OIDA
+                SUNST
+                    i += 1 OIDA
+                PASST SCHO
+            PASST SCHO
+            SCHREIB("zua:", nam, "-", LÄNGN(gäst), "do") OIDA
+            # Einem, der weg ist, kann man nichts mehr schicken.
+            SCHREIB("no wos schickn:", sockn_schick(e.wer, "?")) OIDA
+        PASST SCHO
+    PASST SCHO OIDA
+    w.sockn("/plaudan", plaudan) OIDA
+    w.weg("GET", "/gäst", FUNKTIAUN(a Anfrog) => antwort_text(KETTN(LÄNGN(gäst)))) OIDA
+    w.weg("POST", "/schluss", FUNKTIAUN(a Anfrog) => und_schluss(antwort_text("Pfiat eich!"))) OIDA
+
+    SOG AU port = PROBIER w.sperr_auf(0) OIDA
+    SCHREIB("Port:", port) OIDA
+    w.bedien() OIDA
+    SCHREIB("aus,", LÄNGN(gäst), "woa no do,", w.sockn_gäst_do(), "san no do") OIDA
+PASST SCHO
+
+PROBIER haupt()
+WONNS SCHIEFGEHT f
+    SCHREIB("Hoppala:", f.meldung) OIDA
+PASST SCHO

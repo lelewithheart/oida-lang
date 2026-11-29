@@ -1,0 +1,72 @@
+# Eine Plauderstube im Browser: Wer die Seite offen hat, sieht sofort, was die anderen schreiben.
+# Zeigt die Sockn (WebSockets) aus BRAUCH wirt.
+#
+#     oida plaudastubn.oida --renn
+#
+# und dann im Browser, am besten in zwei Fenstern: http://localhost:8080
+BRAUCH wirt OIDA
+
+# Die Seite: ein Feld für den Namen, eines zum Schreiben, und was gesagt wurde. Das JavaScript
+# darin macht den Sockn auf und hängt jede Nachricht als Zeile an (als Text, nie als HTML).
+FUNKTIAUN seitn() GIBT ZRUCK KETTN
+    SOG AU s = "<!doctype html><html lang=de><meta charset=utf-8><title>Plaudastubn</title>" OIDA
+    s += "<body style=\"font-family: sans-serif; max-width: 34em; margin: 2em auto\">" OIDA
+    s += "<h1>Plaudastubn</h1>" OIDA
+    s += "<p><input id=nam placeholder=\"Wia haaßt?\"> <button id=eine>Eine</button></p>" OIDA
+    s += "<div id=stubn style=\"display: none\">" OIDA
+    s += "<div id=gsogt style=\"height: 16em; overflow: auto; border: 1px solid #999; padding: .5em\"></div>" OIDA
+    s += "<p><input id=wos size=40 placeholder=\"Wos wüst sogn?\"> <button id=schick>Sogn</button></p>" OIDA
+    s += "</div><script>" OIDA
+    s += "const el = id => document.getElementById(id);" OIDA
+    s += "const zeile = text => { const p = document.createElement('p'); p.textContent = text; p.style.margin = '.2em 0'; el('gsogt').append(p); el('gsogt').scrollTop = el('gsogt').scrollHeight; };" OIDA
+    s += "let sockn;" OIDA
+    s += "el('eine').onclick = () => {" OIDA
+    s += "  sockn = new WebSocket('ws://' + location.host + '/plaudan?nam=' + encodeURIComponent(el('nam').value));" OIDA
+    s += "  sockn.onopen = () => { el('stubn').style.display = ''; el('eine').disabled = true; el('wos').focus(); };" OIDA
+    s += "  sockn.onmessage = e => zeile(e.data);" OIDA
+    s += "  sockn.onclose = () => zeile('(Die Vabindung is zua.)');" OIDA
+    s += "};" OIDA
+    s += "const sogs = () => { if (el('wos').value) { sockn.send(el('wos').value); el('wos').value = ''; } };" OIDA
+    s += "el('schick').onclick = sogs;" OIDA
+    s += "el('wos').onkeydown = e => { if (e.key == 'Enter') sogs(); };" OIDA
+    s += "</script></body></html>" OIDA
+    GIB ZRUCK s OIDA
+PASST SCHO
+
+# Wer gerade da ist: die Nummer vom Sockn und der Name dazu. Alle Funktionen des Wirts laufen im
+# selben Thread: Sie teilen sich dieses Verzeichnis.
+SOG AU gäst = VAZEICHNIS VON ZOI UND KETTN() OIDA
+
+SOG AU an_olle = FUNKTIAUN(wos KETTN)
+    FIA JEDE gost IN gäst TUA
+        sockn_schick(gost, wos) OIDA
+    PASST SCHO
+PASST SCHO OIDA
+
+SOG AU plaudan = FUNKTIAUN(e SocknEreignis)
+    WENN e.oat == "auf" DAUN
+        SOG AU nam = STUTZ(frog_wert(e.anfrog, "nam")) OIDA
+        WENN nam == "" DAUN
+            nam = "Gost " + KETTN(e.wer) OIDA
+        PASST SCHO
+        gäst[e.wer] = nam OIDA
+        an_olle(nam + " is kumma. Jetzt san " + KETTN(LÄNGN(gäst)) + " do.") OIDA
+    SUNST WENN e.oat == "nochricht" DAUN
+        an_olle((gäst[e.wer] ODA HOID "?") + ": " + e.inhalt) OIDA
+    SUNST
+        SOG AU nam = gäst[e.wer] ODA HOID "?" OIDA
+        HAU AUSSE(gäst, e.wer) OIDA
+        an_olle(nam + " is gaunga.") OIDA
+    PASST SCHO
+PASST SCHO OIDA
+
+SOG AU w = Wirt() OIDA
+w.mitschreibn = WOAHR OIDA
+w.weg("GET", "/", FUNKTIAUN(a Anfrog) => antwort_html(seitn())) OIDA
+w.sockn("/plaudan", plaudan) OIDA
+
+SCHREIB("De Plaudastubn is auf http://localhost:8080 (Strg+C hört auf)") OIDA
+PROBIER w.horch(8080)
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung) OIDA
+PASST SCHO

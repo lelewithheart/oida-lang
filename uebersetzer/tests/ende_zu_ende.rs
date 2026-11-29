@@ -656,6 +656,204 @@ fn netz_holt_und_schickt() {
     assert_eq!(lauf.status.code(), Some(0));
 }
 
+/// Ein Gast an einem Sockn (WebSocket), für den Test von Hand gebaut: Handschlag und Rahmen.
+struct SocknGast {
+    strom: std::net::TcpStream,
+}
+
+impl SocknGast {
+    fn neu(port: u16, weg: &str) -> SocknGast {
+        use std::io::{Read, Write};
+        let mut strom = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        strom.set_read_timeout(Some(std::time::Duration::from_secs(20))).unwrap();
+        write!(
+            strom,
+            "GET {weg} HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        )
+        .unwrap();
+        // Die Zusage, Byte für Byte bis zur leeren Zeile (dahinter kommen schon Rahmen).
+        let mut kopf = Vec::new();
+        let mut byte = [0u8; 1];
+        while !kopf.ends_with(b"\r\n\r\n") {
+            strom.read_exact(&mut byte).unwrap();
+            kopf.push(byte[0]);
+        }
+        let kopf = String::from_utf8(kopf).unwrap();
+        assert!(kopf.starts_with("HTTP/1.1 101 Switching Protocols\r\n"), "{kopf}");
+        // Der Schlüssel und die Antwort darauf sind das Beispiel aus RFC 6455.
+        assert!(kopf.contains("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n"), "{kopf}");
+        SocknGast { strom }
+    }
+
+    /// Schickt einen Rahmen. Mit Maske, wie es sich für einen Gast gehört; `ohne_maske` ist ein Verstoß.
+    fn rahmen(&mut self, letzter: bool, art: u8, inhalt: &[u8], ohne_maske: bool) {
+        use std::io::Write;
+        let maske = if ohne_maske { [0u8; 4] } else { [7u8, 99, 250, 31] };
+        let bit = if ohne_maske { 0 } else { 0x80 };
+        let mut rahmen = vec![if letzter { 0x80 } else { 0 } | art];
+        if inhalt.len() < 126 {
+            rahmen.push(bit | inhalt.len() as u8);
+        } else {
+            rahmen.push(bit | 126);
+            rahmen.extend_from_slice(&(inhalt.len() as u16).to_be_bytes());
+        }
+        if !ohne_maske {
+            rahmen.extend_from_slice(&maske);
+        }
+        rahmen.extend(inhalt.iter().enumerate().map(|(i, b)| b ^ maske[i % 4]));
+        self.strom.write_all(&rahmen).unwrap();
+    }
+
+    fn schick(&mut self, inhalt: &str) {
+        self.rahmen(true, 1, inhalt.as_bytes(), false);
+    }
+
+    /// Der nächste Rahmen vom Wirt: seine Art und sein Inhalt. `None`: Die Verbindung ist zu.
+    fn lies(&mut self) -> Option<(u8, Vec<u8>)> {
+        use std::io::Read;
+        let mut kopf = [0u8; 2];
+        self.strom.read_exact(&mut kopf).ok()?;
+        assert_eq!(kopf[0] & 0xF0, 0x80, "ein Rahmen in einem Stück");
+        assert_eq!(kopf[1] & 0x80, 0, "vom Wirt ohne Maske");
+        let laenge = match kopf[1] {
+            126 => {
+                let mut zwei = [0u8; 2];
+                self.strom.read_exact(&mut zwei).ok()?;
+                u16::from_be_bytes(zwei) as usize
+            }
+            127 => panic!("so lang ist hier nichts"),
+            kurz => kurz as usize,
+        };
+        let mut inhalt = vec![0u8; laenge];
+        self.strom.read_exact(&mut inhalt).ok()?;
+        Some((kopf[0] & 0x0F, inhalt))
+    }
+
+    fn text(&mut self) -> String {
+        match self.lies() {
+            Some((1, inhalt)) => String::from_utf8(inhalt).unwrap(),
+            anderes => panic!("kein Text: {anderes:?}"),
+        }
+    }
+
+    /// Der Abschied vom Wirt: sein Code. Danach ist die Verbindung zu.
+    fn abschied(&mut self) -> u16 {
+        let code = match self.lies() {
+            Some((8, inhalt)) => u16::from_be_bytes([inhalt[0], inhalt[1]]),
+            anderes => panic!("kein Abschied: {anderes:?}"),
+        };
+        assert_eq!(self.lies(), None, "nach dem Abschied ist zu");
+        code
+    }
+}
+
+/// Schickt genau diesen Text an den Port und gibt zurück, was kommt, bis die andere Seite zumacht.
+fn http_roh(port: u16, anfrage: &str) -> String {
+    use std::io::{Read, Write};
+    let mut strom = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    strom.set_read_timeout(Some(std::time::Duration::from_secs(20))).unwrap();
+    strom.write_all(anfrage.as_bytes()).unwrap();
+    let mut antwort = Vec::new();
+    let _ = strom.read_to_end(&mut antwort);
+    String::from_utf8_lossy(&antwort).into_owned()
+}
+
+#[test]
+fn wirt_hat_sockn() {
+    // WebSockets: Der Wirt (ein OIDA-Programm) führt eine Plauderstube, die Gäste sind hier von
+    // Hand gebaut. Geprüft wird, was bei den Gästen ankommt und was der Wirt dabei ausgibt.
+    use std::io::{BufRead, BufReader, Read};
+    let arbeit = arbeitsordner("sockn");
+    let quelle = tests().join("werkzeug").join("sockn.oida");
+    let exe = arbeit.join("sockn.exe");
+    uebersetze(&quelle, &exe, &[]);
+    // Scheitert der Test mittendrin, darf der Wirt nicht übrig bleiben.
+    struct Wirt(std::process::Child);
+    impl Drop for Wirt {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let mut lauf = Wirt(
+        befehl(&exe, None).env("OIDA_TEXTE_PRUEFEN", "1").stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap(),
+    );
+    let mut ausgabe = BufReader::new(lauf.0.stdout.take().unwrap());
+    let mut erste = String::new();
+    ausgabe.read_line(&mut erste).unwrap();
+    let port: u16 = erste.trim().strip_prefix("Port: ").unwrap_or_else(|| panic!("{erste}")).parse().unwrap();
+    // Wartet, bis der Wirt so viele Gäste zählt: Dann hat er alles davor fertig bearbeitet.
+    let warte_auf = |gaeste: usize| {
+        for _ in 0..200 {
+            if http_roh(port, "GET /g%C3%A4st HTTP/1.1\r\nHost: x\r\n\r\n").ends_with(&format!("\r\n\r\n{gaeste}")) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        panic!("der Wirt zählt nicht {gaeste} Gäste");
+    };
+
+    let mut mitzi = SocknGast::neu(port, "/plaudan?nam=Mitzi");
+    assert_eq!(mitzi.text(), "Servas Mitzi!");
+    let mut sepp = SocknGast::neu(port, "/plaudan?nam=Sepp");
+    assert_eq!(sepp.text(), "Servas Sepp!");
+    // Was eine sagt, hören beide.
+    mitzi.schick("Grüß eich");
+    assert_eq!(mitzi.text(), "Mitzi: Grüß eich");
+    assert_eq!(sepp.text(), "Mitzi: Grüß eich");
+    // Eine Nachricht in zwei Stücken, dazwischen ein Ping: Der wird sofort beantwortet.
+    sepp.rahmen(false, 1, "Ser".as_bytes(), false);
+    sepp.rahmen(true, 9, b"do?", false);
+    assert_eq!(sepp.lies(), Some((10, b"do?".to_vec())));
+    sepp.rahmen(true, 0, "vas".as_bytes(), false);
+    assert_eq!(sepp.text(), "Sepp: Servas");
+    assert_eq!(mitzi.text(), "Sepp: Servas");
+    // Eine längere Nachricht (ihre Länge steht in zwei Bytes).
+    let lang = "o".repeat(300);
+    mitzi.schick(&lang);
+    assert_eq!(mitzi.text(), format!("Mitzi: {lang}"));
+    assert_eq!(sepp.text(), format!("Mitzi: {lang}"));
+
+    // Wer zu viel schickt (der Wirt nimmt hier 500 Bytes) oder sich nicht an die Regeln hält, fliegt.
+    let mut resi = SocknGast::neu(port, "/plaudan?nam=Resi");
+    assert_eq!(resi.text(), "Servas Resi!");
+    resi.schick(&"x".repeat(600));
+    assert_eq!(resi.abschied(), 1009);
+    warte_auf(2);
+    let mut hansi = SocknGast::neu(port, "/plaudan?nam=Hansi");
+    assert_eq!(hansi.text(), "Servas Hansi!");
+    hansi.rahmen(true, 1, b"ohne Maske", true);
+    assert_eq!(hansi.abschied(), 1002);
+    warte_auf(2);
+
+    // Der Wirt verabschiedet einen Gast von sich aus; der andere reißt einfach ab.
+    sepp.schick("pfiat eich");
+    assert_eq!(sepp.abschied(), 1000);
+    warte_auf(1);
+    drop(mitzi);
+    warte_auf(0);
+
+    // Ohne die Bitte um einen Sockn gibt es dort nichts; gewöhnliche Wege gehen daneben weiter.
+    let ohne = http_roh(port, "GET /plaudan HTTP/1.1\r\nHost: x\r\n\r\n");
+    assert!(ohne.starts_with("HTTP/1.1 426 OIDA\r\n") || ohne.starts_with("HTTP/1.1 426 "), "{ohne}");
+    assert!(ohne.contains("upgrade: websocket\r\n"), "{ohne}");
+
+    // Wer beim Schluss noch da ist, wird verabschiedet.
+    let mut letzte = SocknGast::neu(port, "/plaudan?nam=Poldi");
+    assert_eq!(letzte.text(), "Servas Poldi!");
+    assert!(http_roh(port, "POST /schluss HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n").ends_with("Pfiat eich!"));
+    assert_eq!(letzte.abschied(), 1000);
+
+    let mut rest = String::new();
+    ausgabe.read_to_string(&mut rest).unwrap();
+    let mut fehler = String::new();
+    lauf.0.stderr.take().unwrap().read_to_string(&mut fehler).unwrap();
+    assert!(lauf.0.wait().unwrap().success(), "{fehler}");
+    assert_eq!(rest.replace("\r\n", "\n"), lies(&quelle.with_extension("erwartet")));
+    assert_eq!(fehler.replace("\r\n", "\n"), "OIDA: 0 Texte, Listen und Objekte übrig\n");
+}
+
 #[test]
 fn eigenes_woerterbuch() {
     let arbeit = arbeitsordner("woerterbuch");

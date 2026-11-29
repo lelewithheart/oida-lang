@@ -411,7 +411,7 @@ Was der Debugger noch nicht kann:
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
 
-## Die Sprache (v0.51)
+## Die Sprache (v0.52)
 
 ### Typen
 
@@ -2722,9 +2722,9 @@ ist ein kleiner Server, mit dem man plaudern kann.
 Der Server oben bedient einen Gast nach dem anderen. Wie er viele zugleich bedient, steht bei
 [Nebenbei](#ein-server-für-viele-zugleich).
 
-Einen fertigen Server für HTTP gibt es auch: [`BRAUCH wirt`](#ein-http-server-brauch-wirt).
+Einen fertigen Server für HTTP und WebSockets gibt es auch: [`BRAUCH wirt`](#ein-http-server-brauch-wirt).
 
-Was noch fehlt: Einen Server für `https` gibt es nicht, auch kein UDP und keine WebSockets. Antworten werden ungepackt verlangt (kein gzip). Unter Linux geht eine Anfrage
+Was noch fehlt: Einen Server für `https` gibt es nicht, auch kein UDP und keine WebSockets als Gast. Antworten werden ungepackt verlangt (kein gzip). Unter Linux geht eine Anfrage
 immer direkt hinaus, ohne Proxy; Windows nimmt den Proxy, der dort eingestellt ist.
 
 Darunter: Unter Windows macht HTTP und HTTPS WinHTTP, das zu Windows gehört. Unter Linux spricht
@@ -2824,10 +2824,55 @@ wer will, baut sie selbst zusammen.
 Ein ganzes Beispiel, ein Gästebuch für den Browser:
 [`beispiele/netz/gästebuach.oida`](beispiele/netz/gästebuach.oida).
 
-Was noch fehlt: HTTPS und WebSockets (das ist der nächste Schritt), Verbindungen, die offen bleiben
-(nach jeder Antwort wird zugemacht), Inhalte in Stücken (`Transfer-Encoding: chunked` gibt 501) und
-gepackte Antworten. Der Inhalt einer Anfrage kommt als Text an: Für Bilder zum Hochladen ist das
-nichts. Bricht eine Funktion zu einem Weg mit einer Meldung ab, hört das ganze Programm auf.
+**Sockn (WebSockets).** Bei HTTP fragt der Gast, und der Wirt antwortet. Über einen Sockn reden
+beide, solange sie wollen, und jeder, wann er will: So kommt im Browser etwas an, ohne dass die
+Seite neu lädt. Für Plauderstuben, Spiele zu mehreren, Anzeigen, die sich von selbst erneuern.
+
+```
+SOG AU gäst LISTN VON ZOI = [] OIDA
+w.sockn("/plaudan", FUNKTIAUN(e SocknEreignis)
+    WENN e.oat == "auf" DAUN                        # ein Gast ist gekommen
+        HAU EINE(gäst, e.wer) OIDA
+        sockn_schick(e.wer, "Servas!") OIDA
+    SUNST WENN e.oat == "nochricht" DAUN            # er hat etwas geschickt: an alle weiter
+        FIA JEDE gost IN gäst TUA
+            sockn_schick(gost, e.inhalt) OIDA
+        PASST SCHO
+    PASST SCHO                                      # ("zua": er ist weg; siehe das Beispiel unten)
+PASST SCHO) OIDA
+```
+
+Im Browser dazu: `sockn = new WebSocket("ws://localhost:8080/plaudan")`, dann `sockn.send("...")`
+und `sockn.onmessage = e => ...`.
+
+| Sockn | |
+|---|---|
+| `w.sockn(weg, funktion)` | macht aus dem Weg einen Sockn; die Funktion erfährt, was dort geschieht |
+| `e.oat` | `"auf"`: ein Gast ist gekommen; `"nochricht"`: er hat etwas geschickt; `"zua"`: er ist weg |
+| `e.wer` | der Gast: eine Nummer, die ihm bleibt, solange er da ist |
+| `e.inhalt` | bei `"nochricht"`: was er geschickt hat |
+| `e.anfrog` | womit er gekommen ist: `frog_wert(e.anfrog, "nam")`, `kopf_wert(e.anfrog, "Origin")`, `e.anfrog.pfad` |
+| `sockn_schick(wer, inhalt)` | schickt dem Gast einen Text; `FOISCH` heißt: Er ist nicht mehr da |
+| `sockn_zua(wer)` | verabschiedet den Gast; seine Funktion bekommt danach noch `"zua"` |
+| `w.sockn_gäst_do()` | wie viele Gäste gerade an einem Sockn hängen |
+
+- Auch diese Funktion läuft im Thread von `horch`, nie zugleich mit einer anderen: Die Liste der
+  Gäste oben gehört ihr allein. Auf jeden Gast wartet nebenher ein eigener Thread.
+- Jeder Gast bekommt genau ein `"auf"` und, solange der Wirt läuft, genau ein `"zua"`: ob er sich
+  verabschiedet, die Leitung reißt oder der Wirt ihn hinauswirft.
+- Eine Nachricht darf so groß sein wie `w.höchstns`; wer mehr schickt oder sich nicht an die
+  Regeln für Sockn hält, wird hinausgeworfen. Hört der Wirt auf, verabschiedet er alle.
+- Wer von einer fremden Seite aus kommen darf, entscheidet das Programm selbst:
+  `kopf_wert(e.anfrog, "Origin")` sagt, von wo, und `sockn_zua(e.wer)` wirft hinaus.
+
+Ein ganzes Beispiel, eine Plauderstube für zwei Browserfenster:
+[`beispiele/netz/plaudastubn.oida`](beispiele/netz/plaudastubn.oida).
+
+Was noch fehlt: HTTPS (und damit `wss://`), Verbindungen, die bei HTTP offen bleiben (nach jeder
+Antwort wird zugemacht), Inhalte in Stücken (`Transfer-Encoding: chunked` gibt 501) und gepackte
+Antworten. Der Inhalt einer Anfrage und eine Nachricht am Sockn kommen als Text an: Für Bilder zum
+Hochladen ist das nichts. Bricht eine Funktion zu einem Weg mit einer Meldung ab, hört das ganze
+Programm auf. Einen Sockn als Gast aufmachen (von OIDA aus zu einem anderen Wirt) geht noch nicht.
 
 Darunter: Der Wirt ist in OIDA geschrieben ([`bibliothek/wirt.oida`](bibliothek/wirt.oida)), mit
 [Threads und Kanälen](#nebenbei-mehrere-dinge-gleichzeitig): Einer nimmt Verbindungen an, einige
@@ -3970,7 +4015,7 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   hingehört. Ein Paket, das C-Code mitbringt, wird beim Übersetzen mitgebaut wie eigener.
 - `oida format` bricht keine langen Zeilen um und ordnet nichts neu (etwa die `BRAUCH`-Zeilen);
   `oida doku` beschreibt eine Datei für sich, ohne Verweise zwischen Dateien und ohne Suche.
-- Im Netz: kein Server für `https`, kein UDP, keine WebSockets, kein gzip; unter Linux kein Proxy.
+- Im Netz: kein Server für `https`, kein UDP, WebSockets nur als Wirt (nicht als Gast), kein gzip; unter Linux kein Proxy.
   Der HTTP-Server (`BRAUCH wirt`) macht nach jeder Antwort zu und nimmt den Inhalt einer Anfrage nur als Text.
 - Tests: `ERWOAT` geht nur direkt im `TESTFOI`, nicht in einer Funktion, die er aufruft. Es
   gibt nichts, das vor oder nach jedem Test läuft, und keine Zeitgrenze: Ein Test, der nie
@@ -4106,7 +4151,7 @@ größeres Programm neben RogueWave.
 | 45 | Im [Fenster](#ein-fenster-zeichnen-tasten-und-maus): getippter Text (`eingabe_text()`), Tasten, die sich beim Halten wiederholen (`taste_wieda`), Vollbild (`voibüd`) | fertig |
 | 46 | Eine [Bedienoberfläche](#knöpfe-textfelder-und-listen-brauch-knepf) im Fenster (`BRAUCH knepf`): Knöpfe, Textfelder, Häkchen, Schieber und Listen zum Auswählen, ganz in OIDA geschrieben | fertig |
 | 47 | Ein [HTTP-Server](#ein-http-server-brauch-wirt) als Bibliothek (`BRAUCH wirt`): Wege mit benannten Stücken, Formulare, JSON, Dateien aus einem Ordner; in OIDA geschrieben, mit Threads zum Lesen und Schicken | fertig |
-| 48 | HTTPS-Server und WebSockets | offen |
+| 48 | HTTPS-Server und WebSockets: die [WebSockets](#ein-http-server-brauch-wirt) sind da (`w.sockn`, `sockn_schick`), HTTPS noch nicht | zum Teil |
 | 49 | Datenbank: Zeilen Stück für Stück, rohe Bytes, eine Zeile direkt in eine `STRUKTUR` | offen |
 | 50 | Schnelleres Übersetzen großer Programme | offen |
 | 51 | Editor-Hilfe außerhalb von VS Code (Language Server) | offen |

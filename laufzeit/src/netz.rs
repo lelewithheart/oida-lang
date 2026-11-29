@@ -22,10 +22,13 @@ use super::dateien::{merke_fehler, merke_meldung};
 use super::tabelle::{Geliehen, Tabelle};
 use super::{ListenKopf, TextKopf, bytes, liste_aus_texten, liste_aus_zahlen, neuer_text};
 
+/// Worüber eine Verbindung läuft.
+type Strom = TcpStream;
+
 /// Eine offene Verbindung: zum Lesen mit Puffer (für Zeilen), zum Schreiben direkt.
 struct Verbindung {
-    lesen: BufReader<TcpStream>,
-    schreiben: TcpStream,
+    lesen: BufReader<Strom>,
+    schreiben: Strom,
 }
 
 /// Was von der letzten HTTP-Anfrage zurückkam.
@@ -420,6 +423,7 @@ fn anfrage(methode: &str, adresse: &str, koepfe: &[String], inhalt: &[u8]) -> Re
 }
 
 /// Die Meldungen, die auf allen Systemen gleich lauten sollen.
+mod sockn;
 mod wirt;
 
 mod meldung {

@@ -22,6 +22,7 @@
 # Leitung hält die anderen nicht auf. Eine Funktion, die selbst lang rechnet, schon.
 #
 # Geredet wird HTTP/1.1 ohne Verschlüsselung; nach jeder Antwort wird die Verbindung zugemacht.
+# Wer länger reden will, nimmt einen Sockn (WebSocket): w.sockn(...), weiter unten.
 
 BRAUCH netz OIDA
 BRAUCH nebnbei OIDA
@@ -33,6 +34,9 @@ FUNKTIAUN wirt_roh_antwort(numma ZOI, code ZOI, köpf LISTN VON KETTN, inhalt KE
 FUNKTIAUN wirt_roh_datei(numma ZOI, code ZOI, köpf LISTN VON KETTN, pfad KETTN, nur_kopf JONA) GIBT ZRUCK JONA VON DRAUSSN "oida_netz_http_datei" OIDA
 FUNKTIAUN wirt_roh_zua(numma ZOI) VON DRAUSSN "oida_netz_http_zu" OIDA
 FUNKTIAUN wirt_roh_auspockn(inhalt KETTN, plus JONA) GIBT ZRUCK KETTN VON DRAUSSN "oida_netz_url_auspacken" OIDA
+FUNKTIAUN wirt_roh_sockn_auf(numma ZOI, schlüssl KETTN) GIBT ZRUCK JONA VON DRAUSSN "oida_netz_sockn_auf" OIDA
+FUNKTIAUN wirt_roh_sockn_lies(numma ZOI, höchstns ZOI) GIBT ZRUCK VIELLEICHT KETTN VON DRAUSSN "oida_netz_sockn_lesen" OIDA
+FUNKTIAUN wirt_roh_sockn_weg(numma ZOI) VON DRAUSSN "oida_netz_sockn_weg" OIDA
 
 # Macht einen Text sicher für eine Adresse: "Grüß di" wird zu "Gr%C3%BC%C3%9F%20di".
 FUNKTIAUN url_eipockn(inhalt KETTN) GIBT ZRUCK KETTN VON DRAUSSN "oida_netz_url_einpacken" OIDA
@@ -151,6 +155,33 @@ FUNKTIAUN wirt_oat_von(pfad KETTN) GIBT ZRUCK KETTN
     PASST SCHO
     GIB ZRUCK "application/octet-stream" OIDA
 PASST SCHO
+
+# ------------------------------------------------------------- Sockn (WebSockets)
+#
+# Über einen Sockn reden Wirt und Gast, solange sie wollen, und jeder, wann er will: Der Gast
+# muss nicht erst fragen. So kommt im Browser etwas an, ohne dass die Seite neu lädt.
+#
+#     w.sockn("/plaudan", FUNKTIAUN(e SocknEreignis)
+#         WENN e.oat == "nochricht" DAUN
+#             sockn_schick(e.wer, "Du sogst: " + e.inhalt) OIDA
+#         PASST SCHO
+#     PASST SCHO) OIDA
+#
+# Im Browser dazu:  neich = new WebSocket("ws://localhost:8080/plaudan")
+
+# Was an einem Sockn geschehen ist.
+STRUKTUR SocknEreignis
+    oat KETTN           # "auf": ein Gast ist gekommen; "nochricht": er hat etwas geschickt; "zua": er ist weg
+    wer ZOI             # der Gast: eine Nummer, die ihm bleibt, solange er da ist
+    inhalt KETTN        # bei "nochricht": was er geschickt hat
+    anfrog Anfrog       # womit er gekommen ist: der Weg, die Köpfe, das hinter dem Fragezeichen
+PASST SCHO
+
+# Schickt dem Gast einen Text. FOISCH heißt: Er ist nicht mehr da.
+FUNKTIAUN sockn_schick(wer ZOI, inhalt KETTN) GIBT ZRUCK JONA VON DRAUSSN "oida_netz_sockn_schicken" OIDA
+
+# Verabschiedet den Gast und macht zu. Seine Funktion bekommt danach noch "zua".
+FUNKTIAUN sockn_zua(wer ZOI) VON DRAUSSN "oida_netz_sockn_zu" OIDA
 
 # ------------------------------------------------------------- zerlegen
 
@@ -414,7 +445,32 @@ FUNKTIAUN wirt_schicka(sendungen Kanal VON Sendung) GIBT ZRUCK ZOI
     GIB ZRUCK wia_vü OIDA
 PASST SCHO
 
+# Wartet an einem Sockn auf Nachrichten und gibt jede dem Wirt (oblehnung -2). Ist der Gast weg,
+# sagt es das auch (oblehnung -3) und hört auf.
+FUNKTIAUN wirt_sockn_lesa(numma ZOI, anfrogn Kanal VON Anfrog, höchstns ZOI) GIBT ZRUCK ZOI
+    SOG AU wia_vü = 0 OIDA
+    SOLONG WOAHR TUA
+        SOG AU nochricht = wirt_roh_sockn_lies(numma, höchstns) OIDA
+        SOG AU e = Anfrog("SOCKN", "", VAZEICHNIS VON KETTN UND KETTN(), VAZEICHNIS VON KETTN UND KETTN(), "", VAZEICHNIS VON KETTN UND KETTN(), "", numma, -2) OIDA
+        WENN nochricht == NIX DAUN
+            e.oblehnung = -3 OIDA
+            schick_eine(anfrogn, e) OIDA
+            GIB ZRUCK wia_vü OIDA
+        PASST SCHO
+        e.inhalt = nochricht OIDA
+        schick_eine(anfrogn, e) OIDA
+        wia_vü += 1 OIDA
+    PASST SCHO
+    GIB ZRUCK wia_vü OIDA
+PASST SCHO
+
 # ------------------------------------------------------------- der Wirt
+
+# Ein Weg für Sockn und die Funktion, die erfährt, was dort geschieht.
+STRUKTUR WirtSockn
+    musta LISTN VON KETTN
+    wos FUNKTIAUN(SocknEreignis)
+PASST SCHO
 
 # Ein Weg und die Funktion, die ihn bedient.
 STRUKTUR WirtWeg
@@ -436,6 +492,10 @@ KLASSE Wirt
     GHEIM ordna_wo LISTN VON KETTN = []
     GHEIM horcha ZOI = -1
     GHEIM aus JONA = FOISCH
+    GHEIM sockn_wege LISTN VON WirtSockn = []
+    # Die Gäste am Sockn: womit jeder gekommen ist, und zu welchem Weg er gehört.
+    GHEIM sockn_gäst VAZEICHNIS VON ZOI UND Anfrog = VAZEICHNIS VON ZOI UND Anfrog()
+    GHEIM sockn_wo VAZEICHNIS VON ZOI UND ZOI = VAZEICHNIS VON ZOI UND ZOI()
 
     # Sagt, was bei einer Anfrage dieser Art auf diesem Weg geschieht:
     #     w.weg("GET", "/griaß/:nam", FUNKTIAUN(a Anfrog) => antwort_text("Griaß di, " + weg_teil(a, "nam"))) OIDA
@@ -443,6 +503,35 @@ KLASSE Wirt
     # passt, gewinnt. Auf "GET" wird auch "HEAD" beantwortet (ohne Inhalt).
     FUNKTIAUN weg(oat KETTN, weg KETTN, wos FUNKTIAUN(Anfrog) GIBT ZRUCK Antwort)
         HAU EINE(MEI.wege, WirtWeg(SCHREI(oat), wirt_weg_stickl(weg), wos)) OIDA
+    PASST SCHO
+
+    # Macht aus dem Weg einen Sockn (WebSocket): Die Funktion erfährt, wenn ein Gast kommt
+    # ("auf"), etwas schickt ("nochricht") und wieder geht ("zua"). Geschickt wird mit
+    # sockn_schick(e.wer, text). Auch diese Funktion läuft im Thread von horch(), nie zugleich
+    # mit einer anderen.
+    FUNKTIAUN sockn(weg KETTN, wos FUNKTIAUN(SocknEreignis))
+        HAU EINE(MEI.sockn_wege, WirtSockn(wirt_weg_stickl(weg), wos)) OIDA
+    PASST SCHO
+
+    # Wie viele Gäste gerade an einem Sockn hängen.
+    FUNKTIAUN sockn_gäst_do() GIBT ZRUCK ZOI
+        GIB ZRUCK LÄNGN(MEI.sockn_gäst) OIDA
+    PASST SCHO
+
+    # Will die Anfrage einen Sockn, und gibt es dort einen? Dann die Stelle seines Wegs, sonst -1.
+    GHEIM FUNKTIAUN sockn_fia(a Anfrog) GIBT ZRUCK ZOI
+        WENN a.oblehnung != 0 ODA a.oat != "GET" DAUN
+            GIB ZRUCK -1 OIDA
+        PASST SCHO
+        SOG AU stickl = wirt_weg_stickl(a.pfad) OIDA
+        SOG AU i = 0 OIDA
+        SOLONG i < LÄNGN(MEI.sockn_wege) TUA
+            WENN wirt_passt(MEI.sockn_wege[i].musta, stickl) != NIX DAUN
+                GIB ZRUCK i OIDA
+            PASST SCHO
+            i += 1 OIDA
+        PASST SCHO
+        GIB ZRUCK -1 OIDA
     PASST SCHO
 
     # Gibt die Dateien aus einem Ordner her: Mit w.ordna_unta("/seitn", "öffentlich") liefert
@@ -564,11 +653,62 @@ KLASSE Wirt
             HAU EINE(leit, NEBNBEI wirt_schicka(sendungen)) OIDA
         PASST SCHO
 
+        # Zu jedem Gast am Sockn gehört ein Thread, der auf seine Nachrichten wartet.
+        SOG AU sockn_lesa = VAZEICHNIS VON ZOI UND Aufgab VON ZOI() OIDA
+
         SOLONG NED MEI.aus TUA
             SOG AU a = hol_aussa(anfrogn) OIDA
+            WENN a.oblehnung == -2 ODA a.oblehnung == -3 DAUN
+                # Etwas von einem Sockn: eine Nachricht, oder der Gast ist weg.
+                SOG AU kumma = MEI.sockn_gäst[a.vabindung] OIDA
+                SOG AU wo = MEI.sockn_wo[a.vabindung] ODA HOID -1 OIDA
+                WENN kumma != NIX UND wo >= 0 DAUN
+                    WENN a.oblehnung == -2 DAUN
+                        MEI.sockn_wege[wo].wos(SocknEreignis("nochricht", a.vabindung, a.inhalt, kumma)) OIDA
+                    SUNST
+                        WENN MEI.mitschreibn DAUN
+                            SCHREIB("SOCKN", kumma.pfad, "zua") OIDA
+                        PASST SCHO
+                        MEI.sockn_wege[wo].wos(SocknEreignis("zua", a.vabindung, "", kumma)) OIDA
+                    PASST SCHO
+                PASST SCHO
+                WENN a.oblehnung == -3 DAUN
+                    HAU AUSSE(MEI.sockn_gäst, a.vabindung) OIDA
+                    HAU AUSSE(MEI.sockn_wo, a.vabindung) OIDA
+                    wirt_roh_sockn_weg(a.vabindung) OIDA
+                    SOG AU lesa = sockn_lesa[a.vabindung] OIDA
+                    WENN lesa != NIX DAUN
+                        SOG AU glesn = WOAT AUF lesa OIDA
+                        HAU AUSSE(sockn_lesa, a.vabindung) OIDA
+                    PASST SCHO
+                PASST SCHO
+                WEIDA OIDA
+            PASST SCHO
             WENN a.oblehnung < 0 DAUN
                 # Verbunden und nichts gesagt: einfach zumachen.
                 netz_roh_zua(a.vabindung) OIDA
+                WEIDA OIDA
+            PASST SCHO
+            SOG AU sockn_weg = MEI.sockn_fia(a) OIDA
+            WENN sockn_weg >= 0 DAUN
+                # Der Gast will einen Sockn: zusagen, und ab jetzt wartet ein Thread auf ihn.
+                SOG AU schlüssl = kopf_wert(a, "sec-websocket-key") OIDA
+                WENN FLÜSTER(kopf_wert(a, "upgrade")) == "websocket" UND schlüssl != "" UND kopf_wert(a, "sec-websocket-version") == "13" DAUN
+                    WENN wirt_roh_sockn_auf(a.vabindung, schlüssl) DAUN
+                        MEI.sockn_gäst[a.vabindung] = a OIDA
+                        MEI.sockn_wo[a.vabindung] = sockn_weg OIDA
+                        WENN MEI.mitschreibn DAUN
+                            SCHREIB("SOCKN", a.pfad, "auf") OIDA
+                        PASST SCHO
+                        MEI.sockn_wege[sockn_weg].wos(SocknEreignis("auf", a.vabindung, "", a)) OIDA
+                        sockn_lesa[a.vabindung] = NEBNBEI wirt_sockn_lesa(a.vabindung, anfrogn, MEI.höchstns) OIDA
+                    SUNST
+                        netz_roh_zua(a.vabindung) OIDA
+                    PASST SCHO
+                SUNST
+                    SOG AU so_ned = mit_kopf(mit_kopf(antwort_mit(426, "Do geht's nur mit an Sockn (WebSocket)."), "upgrade", "websocket"), "sec-websocket-version", "13") OIDA
+                    schick_eine(sendungen, Sendung(a.vabindung, so_ned, FOISCH)) OIDA
+                PASST SCHO
                 WEIDA OIDA
             PASST SCHO
             SOG AU antwort = MEI.antwort_auf(a) OIDA
@@ -581,7 +721,20 @@ KLASSE Wirt
             schick_eine(sendungen, Sendung(a.vabindung, antwort, a.oat == "HEAD")) OIDA
         PASST SCHO
 
-        # Schluss: erst der Türsteher (eine eigene Verbindung weckt ihn auf), dann die Leser,
+        # Schluss: zuerst die Gäste am Sockn verabschieden und auf ihre Threads warten.
+        FIA JEDE gost IN sockn_lesa TUA
+            wirt_roh_sockn_weg(gost) OIDA
+        PASST SCHO
+        FIA JEDE gost IN sockn_lesa TUA
+            SOG AU lesa = sockn_lesa[gost] OIDA
+            WENN lesa != NIX DAUN
+                SOG AU glesn = WOAT AUF lesa OIDA
+            PASST SCHO
+        PASST SCHO
+        MEI.sockn_gäst = VAZEICHNIS VON ZOI UND Anfrog() OIDA
+        MEI.sockn_wo = VAZEICHNIS VON ZOI UND ZOI() OIDA
+
+        # Dann der Türsteher (eine eigene Verbindung weckt ihn auf), dann die Leser,
         # dann, wer noch gewartet hat, dann die Schicker.
         leg_eine(schluss, WOAHR) OIDA
         SOG AU wecka = netz_roh_vabindn("127.0.0.1", port) OIDA

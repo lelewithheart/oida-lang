@@ -187,7 +187,8 @@ pub unsafe extern "C" fn oida_netz_http_datei(
 pub extern "C" fn oida_netz_http_zu(nummer: i64) {
     if let Some(mut verbindung) = VERBINDUNGEN.nimm(nummer) {
         let _ = verbindung.schreiben.shutdown(Shutdown::Write);
-        let _ = verbindung.schreiben.set_read_timeout(Some(Duration::from_millis(500)));
+        // (Die Wartezeit gehört unter Windows zum einzelnen Griff: Sie muss an dem stehen, der liest.)
+        let _ = verbindung.lesen.get_ref().set_read_timeout(Some(Duration::from_millis(500)));
         let mut rest = [0u8; 4096];
         let mut gelesen = 0usize;
         while gelesen < (1 << 20) {
