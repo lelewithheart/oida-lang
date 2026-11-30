@@ -717,6 +717,7 @@ unsafe fn gleich(a: *const u8, b: *const u8, typ: &JsonTyp, tiefe: usize, zeile:
                 if va == vb {
                     return true;
                 }
+                crate::oida_wb_dicht(va);
                 let innen = typ.innen();
                 let groesse = innen.groesse as usize;
                 // Dieselben Schlüssel mit denselben Werten; die Reihenfolge zählt nicht.
@@ -910,7 +911,9 @@ impl Schreiber {
                     });
                 }
                 ART_VAZEICHNIS => {
-                    let verzeichnis = &*(wert as *const *const WbKopf).read_unaligned();
+                    let roh = (wert as *const *mut WbKopf).read_unaligned();
+                    crate::oida_wb_dicht(roh);
+                    let verzeichnis = &*roh;
                     let innen = typ.innen();
                     self.klammern('{', '}', verzeichnis.laenge as usize, tiefe, |s, i| {
                         s.name(bytes(*verzeichnis.schluessel.add(i) as *const TextKopf));
@@ -1350,6 +1353,7 @@ mod tests {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oida_wb_schluessel_lesen(zeiger: *mut super::WbKopf, typ: *const JsonTyp, ziel: *mut u8) {
     unsafe {
+        super::oida_wb_dicht(zeiger);
         let v = super::verzeichnis(zeiger);
         let mut alles = vec![b'['];
         for stelle in 0..v.laenge as usize {

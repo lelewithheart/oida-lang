@@ -218,8 +218,25 @@ def listn_kurz(wert, intern):
 # ---------------------------------------------------------- Verzeichnisse
 
 
+def _verdichten(kopf):
+    """Herausgenommene Einträge hinterlassen im Speicher Löcher, bis das Programm aufräumt. Damit
+    nur die echten Einträge zu sehen sind, räumt der Debugger vorher selbst auf (oida_wb_dicht).
+    Das Programm steht dabei zwischen zwei Anweisungen, wo das nichts verändert, was es noch braucht."""
+    try:
+        adresse = kopf.GetLoadAddress()
+        if adresse in (0, lldb.LLDB_INVALID_ADDRESS):
+            return
+        optionen = lldb.SBExpressionOptions()
+        optionen.SetIgnoreBreakpoints(True)
+        optionen.SetTimeoutInMicroSeconds(500000)
+        kopf.GetTarget().EvaluateExpression("((void (*)(void *))oida_wb_dicht)((void *)%d)" % adresse, optionen)
+    except Exception:
+        pass
+
+
 def _eintraege(kopf, hoechstens):
     """Die Schlüssel und Werte eines Verzeichnisses, in der Reihenfolge, in der sie dazugekommen sind."""
+    _verdichten(kopf)
     laenge = max(0, min(_zahl(kopf, "laenge"), hoechstens))
     schluessel = kopf.GetChildMemberWithName("schluessel")
     werte = kopf.GetChildMemberWithName("werte")

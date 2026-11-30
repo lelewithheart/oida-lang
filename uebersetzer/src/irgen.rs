@@ -144,6 +144,7 @@ declare void @oida_wb_raus(ptr, i64, i64)
 declare ptr @oida_wb_schluessel(ptr)
 declare void @oida_wb_schluessel_lesen(ptr, ptr, ptr)
 declare void @oida_wb_frei(ptr, i64)
+declare void @oida_wb_dicht(ptr)
 
 ; Objekte
 declare ptr @oida_objekt_neu(i64)
@@ -878,7 +879,8 @@ impl Modul<'_> {
             let _ = writeln!(aus, "define internal void @oida.lass.w{n}(ptr %v) {{\nstart:");
             aus.push_str(
                 "  %z = load i64, ptr %v\n  %weniger = sub i64 %z, 1\n  store i64 %weniger, ptr %v\n  \
-                 %keiner = icmp eq i64 %weniger, 0\n  br i1 %keiner, label %frei, label %ende\nfrei:\n",
+                 %keiner = icmp eq i64 %weniger, 0\n  br i1 %keiner, label %frei, label %ende\nfrei:\n  \
+                 call void @oida_wb_dicht(ptr %v)\n",
             );
             if let Some(befehl) = lass_befehl(typen, *w, "%e") {
                 aus.push_str(lesen);
@@ -902,7 +904,7 @@ impl Modul<'_> {
             if roh == "roh" {
                 let _ = writeln!(aus, "  %kz = alloca {kt}");
             }
-            let _ = writeln!(aus, "  call void @oida_schreib_text(ptr {auf})");
+            let _ = writeln!(aus, "  call void @oida_schreib_text(ptr {auf})\n  call void @oida_wb_dicht(ptr %v)");
             aus.push_str(lesen);
             let _ = writeln!(
                 aus,

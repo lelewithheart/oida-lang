@@ -1,0 +1,65 @@
+# Herausnehmen aus einem Verzeichnis lässt Löcher, die erst später weggeräumt werden. Überall,
+# wo jemand die Einträge der Reihe nach braucht, muss trotzdem genau das Richtige herauskommen.
+
+STRUKTUR Kistl
+    nam KETTN
+    inhalt LISTN VON ZOI
+PASST SCHO
+
+FUNKTIAUN zöh(v VAZEICHNIS VON ZOI UND KETTN) GIBT ZRUCK KETTN
+    SOG AU aus = "" OIDA
+    FIA JEDE k IN v TUA
+        aus += KETTN(k) + "=" + (v[k] ODA HOID "?") + " " OIDA
+    PASST SCHO
+    GIB ZRUCK STUTZ(aus) OIDA
+PASST SCHO
+
+SOG AU v = VAZEICHNIS VON ZOI UND KETTN() OIDA
+FIA i VON 0 BIS 39 TUA
+    v[i] = "w" + KETTN(i) OIDA
+PASST SCHO
+# Zwei von drei heraus: Jetzt gibt es mehr Löcher als Einträge.
+FIA i VON 0 BIS 39 TUA
+    WENN i % 3 != 0 DAUN
+        HAU AUSSE(v, i) OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB(LÄNGN(v), v[9] ODA HOID "-", v[10] ODA HOID "-") OIDA
+SCHREIB(v) OIDA
+SCHREIB(zöh(v)) OIDA
+
+# Ein paar heraus, ohne dass aufgeräumt wird; dann ausgeben, umwandeln, vergleichen, als JSON.
+HAU AUSSE(v, 0) OIDA
+HAU AUSSE(v, 21) OIDA
+v[100] = "neu" OIDA
+v[3] = "drei" OIDA
+SCHREIB(LÄNGN(v), KETTN(v)) OIDA
+SOG AU gleich = VAZEICHNIS VON ZOI UND KETTN() OIDA
+FIA JEDE k IN v TUA
+    gleich[k] = v[k] ODA HOID "" OIDA
+PASST SCHO
+SCHREIB(v == gleich) OIDA
+
+# Texte als Schlüssel, Werte mit Listen darin (die müssen beim Herausnehmen freigegeben werden).
+SOG AU kistln = VAZEICHNIS VON KETTN UND Kistl() OIDA
+FIA i VON 1 BIS 30 TUA
+    kistln["k" + KETTN(i)] = Kistl("Kistl " + KETTN(i), [i, i * i]) OIDA
+PASST SCHO
+FIA i VON 1 BIS 30 TUA
+    WENN i % 5 != 0 DAUN
+        HAU AUSSE(kistln, "k" + KETTN(i)) OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB(LÄNGN(kistln), kistln) OIDA
+SOG AU k25 = kistln["k25"] OIDA
+WENN k25 != NIX DAUN
+    SCHREIB(k25.inhalt) OIDA
+PASST SCHO
+SCHREIB(OIS JSON(kistln)) OIDA
+
+# Alles heraus und wieder hinein: Es fängt wieder vorne an.
+FIA JEDE k IN kistln TUA
+    HAU AUSSE(kistln, k) OIDA
+PASST SCHO
+kistln["neu"] = Kistl("neu", []) OIDA
+SCHREIB(LÄNGN(kistln), kistln) OIDA

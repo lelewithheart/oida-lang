@@ -727,8 +727,139 @@ pub struct WbKopf {
     werte: *mut u8,
     platz: i64,
     text: bool,
-    /// Zum schnellen Finden: Prüfsumme des Schlüssels -> Stellen mit dieser Prüfsumme.
-    index: *mut std::collections::HashMap<u64, Vec<usize>>,
+    /// Zum schnellen Finden (siehe [`WbIndex`]).
+    index: *mut WbIndex,
+    /// Wie viele Plätze vorne belegt sind, samt Löchern: Herausnehmen lässt ein Loch, statt alles
+    /// dahinter nachrücken zu lassen (siehe [`wb_verdichten`]). Ohne Löcher ist das `laenge`.
+    ende: i64,
+    /// Wie groß ein Wert ist, in Bytes (das sagt der Compiler bei jedem Hinzufügen und Herausnehmen).
+    wert_groesse: i64,
+}
+
+/// Der Index eines Verzeichnisses: eine Tabelle mit offener Adressierung. Jeder Platz hält die
+/// Prüfsumme eines Schlüssels und seine Stelle in `schluessel` (um eins mehr; 0 heißt leer).
+/// Gesucht wird ab dem Platz, den die Prüfsumme sagt, und dann der Reihe nach weiter. So braucht
+/// ein Schlüssel keinen eigenen Speicher am Heap, und Suchen heißt meist: ein Platz, ein Vergleich.
+#[derive(Default)]
+struct WbIndex {
+    plaetze: Vec<(u64, usize)>,
+    belegt: usize,
+    /// Für jeden belegten Platz vorne (bis `ende`): Ist dort ein Loch?
+    tot: Vec<bool>,
+    loecher: usize,
+}
+
+/// Räumt die Löcher weg: Danach liegen die `laenge` Einträge dicht vorne, in ihrer Reihenfolge.
+/// Das geschieht, bevor jemand die Einträge der Reihe nach durchgeht (ausgeben, freigeben, die
+/// Schlüssel holen, JSON, vergleichen, kopieren) und wenn mehr Löcher als Einträge da sind. Eine
+/// Stelle, die `oida_wb_finde` geliefert hat, gilt danach nicht mehr; der erzeugte Code benutzt
+/// sie aber immer sofort, bevor so etwas geschehen kann.
+unsafe fn wb_verdichten(v: &mut WbKopf) {
+    unsafe {
+        let index = &mut *v.index;
+        if index.loecher == 0 {
+            return;
+        }
+        let g = v.wert_groesse as usize;
+        let mut neu = vec![usize::MAX; v.ende as usize];
+        let mut j = 0;
+        for (i, platz) in neu.iter_mut().enumerate() {
+            if !index.tot[i] {
+                if i != j {
+                    *v.schluessel.add(j) = *v.schluessel.add(i);
+                    std::ptr::copy(v.werte.add(i * g), v.werte.add(j * g), g);
+                }
+                *platz = j;
+                j += 1;
+            }
+        }
+        for p in index.plaetze.iter_mut() {
+            if p.1 != 0 {
+                p.1 = neu[p.1 - 1] + 1;
+            }
+        }
+        index.tot.clear();
+        index.tot.resize(j, false);
+        index.loecher = 0;
+        v.ende = j as i64;
+    }
+}
+
+/// [`wb_verdichten`] für den erzeugten Code und die anderen Teile der Laufzeit.
+///
+/// # Safety
+/// `zeiger` muss ein Verzeichnis sein.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oida_wb_dicht(zeiger: *mut WbKopf) {
+    unsafe { wb_verdichten(&mut *zeiger) }
+}
+
+impl WbIndex {
+    /// Der Platz des Schlüssels mit dieser Prüfsumme, den `gleich` (mit seiner Stelle) erkennt.
+    fn suche(&self, summe: u64, mut gleich: impl FnMut(usize) -> bool) -> Option<usize> {
+        if self.plaetze.is_empty() {
+            return None;
+        }
+        let maske = self.plaetze.len() - 1;
+        let mut i = summe as usize & maske;
+        loop {
+            let (s, stelle) = self.plaetze[i];
+            if stelle == 0 {
+                return None;
+            }
+            if s == summe && gleich(stelle - 1) {
+                return Some(i);
+            }
+            i = (i + 1) & maske;
+        }
+    }
+
+    fn dazu(&mut self, summe: u64, stelle: usize) {
+        // Höchstens drei Viertel voll, sonst werden die Wege beim Suchen lang.
+        if (self.belegt + 1) * 4 > self.plaetze.len() * 3 {
+            let groesse = (self.plaetze.len() * 2).max(8);
+            let alt = std::mem::replace(&mut self.plaetze, vec![(0, 0); groesse]);
+            for (s, st) in alt {
+                if st != 0 {
+                    self.setzen(s, st);
+                }
+            }
+        }
+        self.setzen(summe, stelle + 1);
+        self.belegt += 1;
+    }
+
+    fn setzen(&mut self, summe: u64, stelle_plus_eins: usize) {
+        let maske = self.plaetze.len() - 1;
+        let mut i = summe as usize & maske;
+        while self.plaetze[i].1 != 0 {
+            i = (i + 1) & maske;
+        }
+        self.plaetze[i] = (summe, stelle_plus_eins);
+    }
+
+    /// Leert einen Platz. Wer dahinter nur deshalb weiter hinten steht, weil der Platz belegt
+    /// war, rückt nach: So bleibt jeder auf seinem Weg zu finden, ohne Grabsteine.
+    fn raus(&mut self, mut frei: usize) {
+        let maske = self.plaetze.len() - 1;
+        let mut j = frei;
+        loop {
+            j = (j + 1) & maske;
+            let (s, st) = self.plaetze[j];
+            if st == 0 {
+                break;
+            }
+            let heim = s as usize & maske;
+            // Liegt sein Heimplatz (im Kreis gezählt) zwischen dem freien Platz und ihm, bleibt er.
+            let bleibt = if frei <= j { frei < heim && heim <= j } else { frei < heim || heim <= j };
+            if !bleibt {
+                self.plaetze[frei] = self.plaetze[j];
+                frei = j;
+            }
+        }
+        self.plaetze[frei] = (0, 0);
+        self.belegt -= 1;
+    }
 }
 
 /// Prüft, dass das Verzeichnis noch lebt.
@@ -743,7 +874,9 @@ unsafe fn verzeichnis<'a>(zeiger: *mut WbKopf) -> &'a mut WbKopf {
 /// Die Prüfsumme eines Schlüssels. Texte zählen nach ihrem Inhalt (FNV-1a).
 unsafe fn wb_summe(text: bool, schluessel: i64) -> u64 {
     if !text {
-        return (schluessel as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        // Gemischt, damit auch die unteren Bits taugen: Der Index nimmt die Summe mit einer Maske.
+        let x = (schluessel as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        return x ^ (x >> 32);
     }
     let mut summe: u64 = 0xcbf2_9ce4_8422_2325;
     for b in unsafe { bytes(schluessel as *const TextKopf) } {
@@ -792,6 +925,8 @@ pub extern "C" fn oida_wb_neu(text: i64) -> *mut WbKopf {
         platz: 0,
         text: text != 0,
         index: Box::into_raw(Box::default()),
+        ende: 0,
+        wert_groesse: 0,
     }))
 }
 
@@ -804,14 +939,12 @@ pub unsafe extern "C" fn oida_wb_finde(zeiger: *mut WbKopf, schluessel: i64) -> 
     unsafe {
         let v = verzeichnis(zeiger);
         let summe = wb_summe(v.text, schluessel);
-        if let Some(stellen) = (*v.index).get(&summe) {
-            for &stelle in stellen {
-                if wb_gleich(v.text, *v.schluessel.add(stelle), schluessel) {
-                    return stelle as i64;
-                }
-            }
+        let (text, alle) = (v.text, v.schluessel);
+        let index = &*v.index;
+        match index.suche(summe, |stelle| wb_gleich(text, *alle.add(stelle), schluessel)) {
+            Some(platz) => (index.plaetze[platz].1 - 1) as i64,
+            None => -1,
         }
-        -1
     }
 }
 
@@ -825,7 +958,12 @@ pub unsafe extern "C" fn oida_wb_finde(zeiger: *mut WbKopf, schluessel: i64) -> 
 pub unsafe extern "C" fn oida_wb_dazu(zeiger: *mut WbKopf, schluessel: i64, groesse: i64) -> i64 {
     unsafe {
         let v = verzeichnis(zeiger);
-        if v.laenge == v.platz {
+        v.wert_groesse = groesse;
+        // Voll, aber ein Viertel sind Löcher: aufräumen statt wachsen.
+        if v.ende == v.platz && (*v.index).loecher > 0 && (*v.index).loecher * 4 >= v.platz as usize {
+            wb_verdichten(v);
+        }
+        if v.ende == v.platz {
             // Voll: doppelt so viel Platz holen und alles umziehen.
             let neuer_platz = (v.platz * 2).max(4);
             let schluessel_neu = alloc(schluessel_layout(neuer_platz)) as *mut i64;
@@ -833,8 +971,8 @@ pub unsafe extern "C" fn oida_wb_dazu(zeiger: *mut WbKopf, schluessel: i64, groe
                 handle_alloc_error(schluessel_layout(neuer_platz));
             }
             let werte_neu = neue_daten(neuer_platz, groesse);
-            std::ptr::copy_nonoverlapping(v.schluessel, schluessel_neu, v.laenge as usize);
-            std::ptr::copy_nonoverlapping(v.werte, werte_neu, (v.laenge * groesse) as usize);
+            std::ptr::copy_nonoverlapping(v.schluessel, schluessel_neu, v.ende as usize);
+            std::ptr::copy_nonoverlapping(v.werte, werte_neu, (v.ende * groesse) as usize);
             if v.platz > 0 {
                 dealloc(v.schluessel as *mut u8, schluessel_layout(v.platz));
                 let alt = daten_layout(v.platz, groesse);
@@ -846,19 +984,22 @@ pub unsafe extern "C" fn oida_wb_dazu(zeiger: *mut WbKopf, schluessel: i64, groe
             v.werte = werte_neu;
             v.platz = neuer_platz;
         }
-        let stelle = v.laenge as usize;
+        let stelle = v.ende as usize;
         *v.schluessel.add(stelle) = schluessel;
         if v.text {
             text_behalten(schluessel as *mut TextKopf);
         }
-        (*v.index).entry(wb_summe(v.text, schluessel)).or_default().push(stelle);
+        (*v.index).dazu(wb_summe(v.text, schluessel), stelle);
+        (*v.index).tot.push(false);
+        v.ende += 1;
         v.laenge += 1;
         stelle as i64
     }
 }
 
-/// Nimmt den Eintrag an der Stelle heraus und rückt die dahinter nach.
-/// (Was am Wert hängt, hat der Aufrufer vorher losgelassen.)
+/// Nimmt den Eintrag an der Stelle heraus. Er hinterlässt ein Loch; nachgerückt wird erst
+/// gesammelt (siehe [`wb_verdichten`]). So kostet Herausnehmen nicht mehr, je größer das
+/// Verzeichnis ist. (Was am Wert hängt, hat der Aufrufer vorher losgelassen.)
 ///
 /// # Safety
 /// `zeiger` muss ein gültiges Verzeichnis mit Werten dieser Größe sein, `stelle` eine Stelle darin.
@@ -866,30 +1007,30 @@ pub unsafe extern "C" fn oida_wb_dazu(zeiger: *mut WbKopf, schluessel: i64, groe
 pub unsafe extern "C" fn oida_wb_raus(zeiger: *mut WbKopf, stelle: i64, groesse: i64) {
     unsafe {
         let v = verzeichnis(zeiger);
-        let (stelle, laenge) = (stelle as usize, v.laenge as usize);
+        v.wert_groesse = groesse;
+        let stelle = stelle as usize;
         let schluessel = *v.schluessel.add(stelle);
         let summe = wb_summe(v.text, schluessel);
         let index = &mut *v.index;
-        if let Some(stellen) = index.get_mut(&summe) {
-            stellen.retain(|s| *s != stelle);
-            if stellen.is_empty() {
-                index.remove(&summe);
-            }
+        if let Some(platz) = index.suche(summe, |s| s == stelle) {
+            index.raus(platz);
         }
-        // Alles dahinter rückt um eins nach vorne, auch im Index.
-        for stellen in index.values_mut() {
-            for s in stellen.iter_mut() {
-                if *s > stelle {
-                    *s -= 1;
-                }
-            }
-        }
-        std::ptr::copy(v.schluessel.add(stelle + 1), v.schluessel.add(stelle), laenge - stelle - 1);
-        let g = groesse as usize;
-        std::ptr::copy(v.werte.add((stelle + 1) * g), v.werte.add(stelle * g), (laenge - stelle - 1) * g);
+        index.tot[stelle] = true;
+        index.loecher += 1;
         v.laenge -= 1;
         if v.text {
             text_loslassen(schluessel as *mut TextKopf);
+        }
+        // Löcher ganz hinten braucht niemand.
+        while v.ende > 0 && index.tot[(v.ende - 1) as usize] {
+            index.tot.pop();
+            index.loecher -= 1;
+            v.ende -= 1;
+        }
+        // Mehr Löcher als Einträge: aufräumen. Weil das erst nach so vielen Herausnahmen
+        // geschieht, wie Einträge übrig sind, kostet es im Mittel je Herausnahme wenig.
+        if index.loecher > 16 && index.loecher > v.laenge as usize {
+            wb_verdichten(v);
         }
     }
 }
@@ -902,6 +1043,7 @@ pub unsafe extern "C" fn oida_wb_raus(zeiger: *mut WbKopf, stelle: i64, groesse:
 pub unsafe extern "C" fn oida_wb_schluessel(zeiger: *mut WbKopf) -> *mut ListenKopf {
     unsafe {
         let v = verzeichnis(zeiger);
+        wb_verdichten(v);
         let liste = oida_liste_neu(8, v.laenge);
         std::ptr::copy_nonoverlapping(v.schluessel, (*liste).daten as *mut i64, v.laenge as usize);
         (*liste).laenge = v.laenge;
@@ -926,6 +1068,8 @@ pub unsafe extern "C" fn oida_wb_frei(zeiger: *mut WbKopf, groesse: i64) {
         if v.zaehler != 0 {
             abbruch_compiler("a VAZEICHNIS wird freigebn, obwohl's no braucht wird");
         }
+        v.wert_groesse = groesse;
+        wb_verdichten(v);
         if v.text {
             for i in 0..v.laenge as usize {
                 text_loslassen(*v.schluessel.add(i) as *mut TextKopf);
@@ -1539,6 +1683,65 @@ mod tests {
         }
     }
 
+    /// Viel Einfügen, Suchen und Herausnehmen, verglichen mit einer schlichten Liste. Die Schlüssel
+    /// sind so gewählt, dass viele dieselben unteren Bits haben (Vielfache von 4096). Zwischendurch
+    /// wird verdichtet, wie vor dem Ausgeben; dann müssen Stellen und Reihenfolge stimmen.
+    #[test]
+    fn verzeichnis_viel_hinein_und_heraus() {
+        let v = oida_wb_neu(0);
+        let mut soll: Vec<(i64, i64)> = Vec::new();
+        let mut zufall: u64 = 12345;
+        let mut naechste = || {
+            zufall ^= zufall << 13;
+            zufall ^= zufall >> 7;
+            zufall ^= zufall << 17;
+            zufall
+        };
+        unsafe {
+            for runde in 0..20_000i64 {
+                let schluessel = (naechste() % 3000) as i64 * if runde % 3 == 0 { 4096 } else { 1 };
+                if runde % 997 == 0 {
+                    oida_wb_dicht(v);
+                    assert_eq!((*v).ende, (*v).laenge);
+                }
+                // Mit Löchern ist die Stelle nicht mehr die Nummer in der Reihe; der Schlüssel dort muss stimmen.
+                let stelle = oida_wb_finde(v, schluessel);
+                let erwartet = soll.iter().position(|(k, _)| *k == schluessel);
+                assert_eq!(stelle >= 0, erwartet.is_some(), "Runde {runde}: {schluessel}");
+                if stelle >= 0 {
+                    assert_eq!(*(*v).schluessel.add(stelle as usize), schluessel);
+                }
+                let stelle = stelle.max(0) as usize;
+                match erwartet {
+                    // Ist er da, kommt er meistens heraus, sonst bekommt er einen neuen Wert.
+                    Some(s) if naechste() % 4 != 0 => {
+                        oida_wb_raus(v, stelle as i64, 8);
+                        soll.remove(s);
+                    }
+                    Some(s) => {
+                        *((*v).werte as *mut i64).add(stelle) = runde;
+                        soll[s].1 = runde;
+                    }
+                    None => {
+                        let neu = oida_wb_dazu(v, schluessel, 8);
+                        *((*v).werte as *mut i64).add(neu as usize) = runde;
+                        soll.push((schluessel, runde));
+                    }
+                }
+            }
+            assert!(soll.len() > 100);
+            assert_eq!((*v).laenge as usize, soll.len());
+            oida_wb_dicht(v);
+            for (i, (k, w)) in soll.iter().enumerate() {
+                assert_eq!(*(*v).schluessel.add(i), *k);
+                assert_eq!(oida_wb_finde(v, *k), i as i64);
+                assert_eq!(*((*v).werte as *mut i64).add(i), *w);
+            }
+            (*v).zaehler = 0;
+            oida_wb_frei(v, 8);
+        }
+    }
+
     #[test]
     fn verzeichnis_mit_texten() {
         let v = oida_wb_neu(1);
@@ -1552,7 +1755,10 @@ mod tests {
             // Gefunden wird nach dem Inhalt, nicht nach dem Zeiger.
             assert_eq!(oida_wb_finde(v, hansi2 as i64), 0);
             oida_wb_raus(v, 0, 0);
-            assert_eq!(((*hansi).zaehler, oida_wb_finde(v, hansi2 as i64), oida_wb_finde(v, sepp as i64)), (1, -1, 0));
+            // Herausnehmen lässt ein Loch: Sepp bleibt an seiner Stelle, bis aufgeräumt wird.
+            assert_eq!(((*hansi).zaehler, oida_wb_finde(v, hansi2 as i64), oida_wb_finde(v, sepp as i64)), (1, -1, 1));
+            oida_wb_dicht(v);
+            assert_eq!(((*v).laenge, oida_wb_finde(v, sepp as i64)), (1, 0));
             (*v).zaehler = 0;
             oida_wb_frei(v, 0);
             assert_eq!((*sepp).zaehler, 1);

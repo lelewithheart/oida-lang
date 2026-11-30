@@ -480,7 +480,7 @@ Windows und Linux), und mit Neovim unter Linux. Helix und die anderen Editoren s
 ausprobiert; was dort anders ist, schreibt man am besten als Fehler auf GitHub.
 
 
-## Die Sprache (v0.60)
+## Die Sprache (v0.61)
 
 Wer noch nie programmiert hat, fängt besser mit der [Einführung](einfuehrung/README.md) an: Sie
 erklärt dasselbe langsam, Lektion für Lektion. Hier steht alles auf einmal, zum Nachschlagen.
@@ -4163,16 +4163,20 @@ rechnet (siehe [Wie schnell ist das?](#wie-schnell-ist-das)). Zum Ausprobieren u
 
 ## Wie schnell ist das?
 
-Beim Rechnen so schnell wie C und Rust, und ein Programm braucht zum Laufen rund 4 MB. Bei
-Listen von Strukturen braucht OIDA um ein Fünftel länger als C und Rust, bei Objekten um ein
-Viertel bis zwei Fünftel. Im Mittel braucht C# 1,75-mal so lang wie OIDA, Java 2,3-mal,
-JavaScript 2,5-mal. Gemessen an neun Programmen gegen C, Rust, C#, Java, JavaScript und Python
-(zuletzt am 29.11.2026 mit OIDA 0.30):
+Beim Rechnen und bei Verzeichnissen so schnell wie C und Rust, und ein Programm braucht zum
+Laufen rund 4 MB. Bei Listen von Strukturen braucht OIDA ein Viertel länger als C und Rust, bei
+Objekten so lang wie C und ein Drittel länger als Rust. Im Mittel braucht C# 1,83-mal so lang wie
+OIDA, Java 2,2-mal, JavaScript 2,5-mal. Gemessen an zehn Programmen gegen C, Rust, C#, Java,
+JavaScript und Python (zuletzt am 30.11.2026 mit OIDA 0.61):
 
 ![Laufzeit je Programm und Sprache](leistung/ergebnis.svg)
 
-Es sind dieselben neun Programme wie bei der ersten Messung; was der Vergleich zeigt und was
-nicht, steht samt Messweise und Speicher-Grafik in [`leistung/`](leistung/README.md).
+Neun davon sind dieselben wie bei der ersten Messung, mit OIDA 0.61 kamen Verzeichnisse dazu.
+Diese Messung hat eine Schwäche gezeigt: Verzeichnisse brauchten 575 ms, mehr als in C#, Java
+und JavaScript, und `HAU AUSSE` ging jedes Mal das ganze Verzeichnis durch. Jetzt sind es 120 ms
+(C# 305 ms), und Herausnehmen kostet nicht mehr, je größer das Verzeichnis ist. Was der
+Vergleich zeigt und was nicht, steht samt Messweise und Speicher-Grafik in
+[`leistung/`](leistung/README.md).
 
 **Mit `--mit-zoinprüfung`** prüft OIDA bei jedem Plus, Minus und Mal mit ganzen Zahlen, ob das
 Ergebnis noch in 64 Bit passt, und bricht sonst mit einer Meldung ab. Das kostet dort Zeit, wo
@@ -4483,7 +4487,7 @@ größeres Programm neben RogueWave.
 | 53 | Den Compiler mit [zufälligen Programmen beschießen](#bauen): ein Erzeuger mit bekannter Ausgabe (optimiert, ohne Optimierung, in Teilen) und verdorbene Programme gegen Compiler, Editor-Schnittstelle und Zammramen; in jedem `cargo test` eine kleine Runde | fertig |
 | 54 | Ein [zweites größeres Programm](#ein-zweites-programm-die-tafel) neben RogueWave: die Tafel im Browser (Wirt, Sockn, SQLite); was dabei genervt hat, ist jetzt [`w.api`](#ein-http-server-brauch-wirt) (Wege, die scheitern dürfen) | fertig |
 | 55 | Eine [Einführung zum Lernen](einfuehrung/README.md): zwölf Lektionen mit Programmen, Aufgaben und Lösungen; jedes Programm darin prüft ein Test (Ausgabe und dass es wörtlich im Text steht) | fertig |
-| 56 | Noch einmal messen und mit C# vergleichen | offen |
+| 56 | [Noch einmal messen](#wie-schnell-ist-das) und mit C# vergleichen: ein zehntes Programm (Verzeichnisse) in allen Sprachen; die Schwäche dort behoben (575 ms -> 120 ms, `HAU AUSSE` nicht mehr so teuer wie das ganze Verzeichnis); im Mittel braucht C# 1,83-mal so lang wie OIDA | fertig |
 | 57 | Englische Wörter: Dateien mit `.eoida` | offen |
 | 58 | macOS (gebaut ohne Mac; gilt als ungeprüft, bis es jemand auf einem Mac getestet hat) | offen |
 

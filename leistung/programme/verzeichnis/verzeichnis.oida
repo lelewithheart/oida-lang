@@ -1,0 +1,16 @@
+# Ein Verzeichnis (Hash-Map) mit ganzen Zahlen: drei Millionen Mal zählen, dann 150 001 Mal nachschauen. Misst Verzeichnisse.
+
+SOG AU wia_oft = VAZEICHNIS VON ZOI UND ZOI() OIDA
+SOG AU i = 0 OIDA
+SOLONG i < 3000000 TUA
+    SOG AU k = (i * i + 7 * i) % 150001 OIDA
+    wia_oft[k] = (wia_oft[k] ODA HOID 0) + 1 OIDA
+    i = i + 1 OIDA
+PASST SCHO
+SOG AU pruef = 0 OIDA
+SOG AU k = 0 OIDA
+SOLONG k <= 150000 TUA
+    pruef = pruef + (wia_oft[k] ODA HOID 0) * (k % 1000) OIDA
+    k = k + 1 OIDA
+PASST SCHO
+SCHREIB(LÄNGN(wia_oft), pruef) OIDA

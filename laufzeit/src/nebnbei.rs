@@ -106,6 +106,7 @@ pub(crate) unsafe fn kopiere(quelle: *const u8, ziel: *mut u8, typ: &JsonTyp, ti
             }
             ART_LISTN => setz(ziel, listen_kopie(zeiger(quelle).cast(), typ.innen(), tiefe).cast()),
             ART_VAZEICHNIS => {
+                crate::oida_wb_dicht(zeiger(quelle) as *mut WbKopf);
                 let alt = &*(zeiger(quelle) as *const WbKopf);
                 if alt.zaehler <= TOT {
                     abbruch_compiler("a VAZEICHNIS wird no verwendet, obwohl's scho freigebn is");
@@ -613,6 +614,7 @@ pub(crate) unsafe fn loslassen(wert: *const u8, typ: &JsonTyp) {
                 let v = &mut *(zeiger(wert) as *mut WbKopf);
                 v.zaehler -= 1;
                 if v.zaehler == 0 {
+                    crate::oida_wb_dicht(v);
                     let innen = typ.innen();
                     for i in 0..v.laenge as usize {
                         loslassen(v.werte.add(i * innen.groesse as usize), innen);
