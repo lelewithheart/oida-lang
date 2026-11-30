@@ -1,0 +1,180 @@
+:root {
+  --grund: #f4f1ea;
+  --spoitn: #e8e3d8;
+  --tinte: #24221e;
+  --leise: #6b665c;
+  --rand: #cfc8b8;
+  --akzent: #2f6f5e;
+  --gfahr: #a63d2f;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grund: #1c1b19;
+    --spoitn: #272522;
+    --tinte: #ece8df;
+    --leise: #a39d90;
+    --rand: #3b3833;
+    --akzent: #6cc0a5;
+    --gfahr: #e07a6a;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--grund);
+  color: var(--tinte);
+  font: 15px/1.45 system-ui, sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+  padding: 1em 1.5em .5em;
+}
+
+h1 { margin: 0; font-size: 1.6em; letter-spacing: .02em; }
+
+.staund { color: var(--leise); font-size: .9em; }
+.staund.do { color: var(--akzent); }
+.staund.weg { color: var(--gfahr); }
+
+#tafel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1em;
+  padding: .5em 1.5em 2em;
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  #tafel { grid-template-columns: 1fr; padding: .5em 1em 2em; }
+}
+
+.spoitn {
+  background: var(--spoitn);
+  border-radius: 10px;
+  padding: .75em;
+  min-height: 12em;
+}
+
+.spoitn h2 {
+  margin: 0 0 .6em;
+  font-size: 1em;
+  display: flex;
+  justify-content: space-between;
+}
+
+.spoitn .zoi { color: var(--leise); font-weight: normal; }
+
+.kortn {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 2em;
+  display: flex;
+  flex-direction: column;
+  gap: .5em;
+}
+
+.kortn_eine {
+  background: var(--grund);
+  border: 1px solid var(--rand);
+  border-left: 6px solid var(--foab, #ffd166);
+  border-radius: 6px;
+  padding: .55em .7em;
+  cursor: grab;
+}
+
+.kortn_eine:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.kortn_eine.ziagt { display: none; }
+.kortn_eine.schwebt {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  margin: 0;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+  transform: rotate(1.5deg);
+}
+body.beim_ziagn { cursor: grabbing; user-select: none; }
+.kortn_eine { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.kortn_eine .text { margin: .25em 0 0; color: var(--leise); white-space: pre-wrap; word-break: break-word; }
+.kortn_eine .text:empty { display: none; }
+.kortn_eine .titel { word-break: break-word; }
+
+.platzhoita {
+  list-style: none;
+  border: 2px dashed var(--akzent);
+  border-radius: 6px;
+}
+
+button {
+  font: inherit;
+  border: 1px solid var(--rand);
+  background: var(--grund);
+  color: var(--tinte);
+  border-radius: 6px;
+  padding: .35em .8em;
+  cursor: pointer;
+}
+
+button:hover { border-color: var(--akzent); }
+
+.neich {
+  width: 100%;
+  margin-top: .6em;
+  background: transparent;
+  border-style: dashed;
+  color: var(--leise);
+}
+
+dialog {
+  border: 1px solid var(--rand);
+  border-radius: 10px;
+  background: var(--grund);
+  color: var(--tinte);
+  width: min(30em, calc(100vw - 2em));
+  padding: 1.2em;
+}
+
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+dialog h2 { margin: 0 0 .8em; font-size: 1.15em; }
+
+label { display: block; margin-bottom: .8em; }
+
+input, textarea {
+  display: block;
+  width: 100%;
+  margin-top: .25em;
+  font: inherit;
+  color: inherit;
+  background: var(--spoitn);
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+  padding: .4em .5em;
+}
+
+.foabn { border: 0; padding: 0; margin: 0 0 .8em; display: flex; gap: .5em; flex-wrap: wrap; }
+.foabn legend { padding: 0; margin-bottom: .3em; }
+.foabn label { margin: 0; }
+.foabn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.foabn span {
+  display: block;
+  width: 1.8em;
+  height: 1.8em;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.foabn input:checked + span { border-color: var(--tinte); }
+.foabn input:focus-visible + span { outline: 2px solid var(--akzent); outline-offset: 2px; }
+
+.knepf { display: flex; gap: .5em; align-items: center; }
+.luft { flex: 1; }
+#speichan { background: var(--akzent); color: var(--grund); border-color: var(--akzent); }
+.gfährlich { color: var(--gfahr); }
+.fehla { color: var(--gfahr); margin: 0 0 .8em; }

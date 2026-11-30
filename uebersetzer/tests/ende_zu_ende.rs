@@ -1100,6 +1100,189 @@ fn wirt_hat_sockn() {
     assert_eq!(fehler.replace("\r\n", "\n"), "OIDA: 0 Texte, Listen und Objekte übrig\n");
 }
 
+/// Eine Anfrage an den Wirt: Art, Weg, Inhalt. Zurück kommen Code, Köpfe und Inhalt.
+fn http(port: u16, oat: &str, weg: &str, inhalt: &str) -> (u16, String, String) {
+    let antwort = http_roh(
+        port,
+        &format!("{oat} {weg} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{inhalt}", inhalt.len()),
+    );
+    let (kopf, rest) = antwort.split_once("\r\n\r\n").unwrap_or_else(|| panic!("keine Antwort: {antwort}"));
+    let code = kopf.split(' ').nth(1).and_then(|c| c.parse().ok()).unwrap_or_else(|| panic!("{kopf}"));
+    (code, kopf.to_lowercase(), rest.to_string())
+}
+
+/// Die Tafel (beispiele/tafel) als Programm, das läuft: Port aus der ersten Zeile.
+struct Tafel {
+    lauf: std::process::Child,
+    ausgabe: std::io::BufReader<std::process::ChildStdout>,
+    port: u16,
+}
+
+impl Tafel {
+    fn start(exe: &Path, datnbank: &str) -> Tafel {
+        use std::io::BufRead;
+        let seitn = wurzel().join("beispiele").join("tafel").join("seitn");
+        let mut lauf = befehl(exe, None)
+            .args(["--port", "0", "--datnbank", datnbank, "--zum-testen", "--seitn"])
+            .arg(&seitn)
+            .env("OIDA_TEXTE_PRUEFEN", "1")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut ausgabe = std::io::BufReader::new(lauf.stdout.take().unwrap());
+        let mut erste = String::new();
+        ausgabe.read_line(&mut erste).unwrap();
+        let port = erste
+            .strip_prefix("De Tafel steht auf http://localhost:")
+            .and_then(|r| r.split(' ').next())
+            .and_then(|p| p.parse().ok())
+            .unwrap_or_else(|| panic!("{erste}"));
+        Tafel { lauf, ausgabe, port }
+    }
+
+    /// Beendet die Tafel über /api/schluss und prüft, dass sie sauber aufhört.
+    fn schluss(mut self) {
+        use std::io::Read;
+        let (code, _, inhalt) = http(self.port, "POST", "/api/schluss", "");
+        assert_eq!((code, inhalt.as_str()), (200, "Pfiat di!"));
+        let mut rest = String::new();
+        self.ausgabe.read_to_string(&mut rest).unwrap();
+        let mut fehler = String::new();
+        self.lauf.stderr.take().unwrap().read_to_string(&mut fehler).unwrap();
+        assert!(self.lauf.wait().unwrap().success(), "{fehler}");
+        assert_eq!(rest, "");
+        assert_eq!(fehler.replace("\r\n", "\n"), "OIDA: 0 Texte, Listen und Objekte übrig\n");
+    }
+}
+
+impl Drop for Tafel {
+    fn drop(&mut self) {
+        // Scheitert der Test mittendrin, darf die Tafel nicht übrig bleiben.
+        let _ = self.lauf.kill();
+        let _ = self.lauf.wait();
+    }
+}
+
+#[test]
+fn tafel_im_browser_merkt_sich_alles() {
+    // Das zweite größere Programm in OIDA (neben RogueWave): eine Aufgabentafel mit HTTP-Server,
+    // Sockn und SQLite. Geprüft wird von außen, so wie der Browser mit ihr redet.
+    let arbeit = arbeitsordner("tafel");
+    let exe = arbeit.join("tafel.exe");
+    uebersetze(&wurzel().join("beispiele").join("tafel").join("tafel.oida"), &exe, &[]);
+    let tafel = Tafel::start(&exe, "tafel.db");
+    let port = tafel.port;
+    let olle = || {
+        let (code, kopf, inhalt) = http(port, "GET", "/api/kortn", "");
+        assert_eq!(code, 200);
+        assert!(kopf.contains("content-type: application/json"), "{kopf}");
+        inhalt
+    };
+
+    // Die Seite und was dazugehört.
+    let (code, kopf, seite) = http(port, "GET", "/", "");
+    assert_eq!(code, 200);
+    assert!(kopf.contains("content-type: text/html"), "{kopf}");
+    assert!(seite.contains("<title>Tafel</title>"), "{seite}");
+    for (datei, oat) in [("/tafel.js", "text/javascript"), ("/tafel.css", "text/css")] {
+        let (code, kopf, _) = http(port, "GET", datei, "");
+        assert_eq!(code, 200, "{datei}");
+        assert!(kopf.contains(oat), "{datei}: {kopf}");
+    }
+    assert_eq!(http(port, "GET", "/../tafel.oida", "").0, 404);
+
+    // Wer zuschaut, bekommt sofort die ganze Tafel, und nach jeder Änderung wieder.
+    let mut mitzi = SocknGast::neu(port, "/live");
+    assert_eq!(mitzi.text(), "[]");
+
+    let neich = |titel: &str, spoitn: &str, farb: &str| {
+        http(port, "POST", "/api/kortn", &format!(r#"{{"titel":"{titel}","text":"","spoitn":"{spoitn}","farb":"{farb}"}}"#))
+    };
+    let (code, _, k) = neich("  Einkaufn ", "zum_tuan", "#ffd166");
+    assert_eq!((code, k.as_str()), (201, r##"{"nr":1,"titel":"Einkaufn","text":"","spoitn":"zum_tuan","stelle":0,"farb":"#ffd166"}"##));
+    assert_eq!(mitzi.text(), olle());
+    let (code, _, k) = neich("Ölwechsl fürs Radl", "zum_tuan", "#7FB2E5");
+    assert_eq!((code, k.as_str()), (201, r##"{"nr":2,"titel":"Ölwechsl fürs Radl","text":"","spoitn":"zum_tuan","stelle":1,"farb":"#7FB2E5"}"##));
+    assert_eq!(mitzi.text(), olle());
+    assert_eq!(neich("OIDA", "in_arbeit", "#9ad0a0").0, 201);
+    assert_eq!(mitzi.text(), olle());
+
+    // Wer später kommt, sieht auch gleich alles.
+    let mut sepp = SocknGast::neu(port, "/live");
+    assert_eq!(sepp.text(), olle());
+
+    // Was nicht passt, wird mit einer Meldung abgelehnt, und an der Tafel ändert sich nichts.
+    let vorher = olle();
+    for (inhalt, meldung) in [
+        (r##"{"titel":"   ","text":"","spoitn":"zum_tuan","farb":"#ffd166"}"##, "A Kortn braucht an Titl."),
+        (r##"{"titel":"x","text":"","spoitn":"irgendwo","farb":"#ffd166"}"##, "De Spoitn 'irgendwo' gibt's ned."),
+        (r#"{"titel":"x","text":"","spoitn":"zum_tuan","farb":"red;}"}"#, "De Foab 'red;}' vasteh i ned (so geht's: #ffd166)."),
+        (r##"{"titel":"x","text":"","spoitn":"zum_tuan","farb":"#ffd16g"}"##, "De Foab '#ffd16g' vasteh i ned (so geht's: #ffd166)."),
+    ] {
+        let (code, _, antwort) = http(port, "POST", "/api/kortn", inhalt);
+        assert_eq!((code, antwort), (400, format!(r#"{{"meldung":"{meldung}"}}"#)), "{inhalt}");
+    }
+    let (code, _, antwort) = http(port, "POST", "/api/kortn", "kaputt");
+    assert_eq!(code, 400);
+    assert!(antwort.starts_with(r#"{"meldung":"JSON: "#), "{antwort}");
+    let (code, _, antwort) = http(port, "POST", "/api/kortn", r#"{"titel":"x"}"#);
+    assert_eq!(code, 400, "{antwort}");
+    let lang = "x".repeat(121);
+    assert_eq!(neich(&lang, "zum_tuan", "#ffd166").0, 400);
+    assert_eq!(http(port, "PUT", "/api/kortn/abc", r##"{"titel":"a","text":"","spoitn":"erledigt","stelle":0,"farb":"#ffd166"}"##).0, 404);
+    assert_eq!(http(port, "PUT", "/api/kortn/99", r##"{"titel":"a","text":"","spoitn":"erledigt","stelle":0,"farb":"#ffd166"}"##).0, 404);
+    assert_eq!(http(port, "DELETE", "/api/kortn/99", "").0, 404);
+    assert_eq!(http(port, "PATCH", "/api/kortn/1", "").0, 405);
+    assert_eq!(olle(), vorher);
+
+    // Verschieben: in eine andere Spalte, dort nach oben, und innerhalb der Spalte. Die Stellen
+    // bleiben in jeder Spalte lückenlos.
+    let aendern = |nr: u32, titel: &str, spoitn: &str, stelle: i64, farb: &str| {
+        let inhalt = format!(r#"{{"titel":"{titel}","text":"","spoitn":"{spoitn}","stelle":{stelle},"farb":"{farb}"}}"#);
+        let (code, _, k) = http(port, "PUT", &format!("/api/kortn/{nr}"), &inhalt);
+        assert_eq!(code, 200, "{k}");
+        k
+    };
+    aendern(2, "Ölwechsl fürs Radl", "in_arbeit", 0, "#7FB2E5");
+    assert_eq!(mitzi.text(), olle());
+    assert_eq!(sepp.text(), olle());
+    assert_eq!(
+        olle(),
+        r##"[{"nr":1,"titel":"Einkaufn","text":"","spoitn":"zum_tuan","stelle":0,"farb":"#ffd166"},{"nr":2,"titel":"Ölwechsl fürs Radl","text":"","spoitn":"in_arbeit","stelle":0,"farb":"#7FB2E5"},{"nr":3,"titel":"OIDA","text":"","spoitn":"in_arbeit","stelle":1,"farb":"#9ad0a0"}]"##
+    );
+    let k = aendern(3, "OIDA 0.59", "in_arbeit", 0, "#9ad0a0");
+    assert_eq!(k, r##"{"nr":3,"titel":"OIDA 0.59","text":"","spoitn":"in_arbeit","stelle":0,"farb":"#9ad0a0"}"##);
+    assert_eq!(mitzi.text(), olle());
+    // Eine Stelle hinter dem Ende heißt: ganz unten.
+    let k = aendern(1, "Einkaufn", "erledigt", 7, "#ffd166");
+    assert_eq!(k, r##"{"nr":1,"titel":"Einkaufn","text":"","spoitn":"erledigt","stelle":0,"farb":"#ffd166"}"##);
+    assert_eq!(mitzi.text(), olle());
+
+    // Wegwerfen: Die anderen in der Spalte rücken nach.
+    let (code, _, inhalt) = http(port, "DELETE", "/api/kortn/3", "");
+    assert_eq!((code, inhalt.as_str()), (204, ""));
+    assert_eq!(mitzi.text(), olle());
+    let zuletzt = olle();
+    assert_eq!(
+        zuletzt,
+        r##"[{"nr":2,"titel":"Ölwechsl fürs Radl","text":"","spoitn":"in_arbeit","stelle":0,"farb":"#7FB2E5"},{"nr":1,"titel":"Einkaufn","text":"","spoitn":"erledigt","stelle":0,"farb":"#ffd166"}]"##
+    );
+
+    // Wer zuschaut, wird beim Schluss verabschiedet.
+    drop(sepp);
+    tafel.schluss();
+    assert_eq!(mitzi.abschied(), 1000);
+
+    // Nach dem Neustart ist alles noch da, und neue Karten bekommen neue Nummern.
+    let tafel = Tafel::start(&exe, "tafel.db");
+    let port = tafel.port;
+    assert_eq!(http(port, "GET", "/api/kortn", "").2, zuletzt);
+    let (code, _, k) = http(port, "POST", "/api/kortn", r##"{"titel":"Nochamoi","text":"mit\nZeilen","spoitn":"zum_tuan","farb":"#bdb6a6"}"##);
+    assert_eq!((code, k.as_str()), (201, r##"{"nr":4,"titel":"Nochamoi","text":"mit\nZeilen","spoitn":"zum_tuan","stelle":0,"farb":"#bdb6a6"}"##));
+    tafel.schluss();
+}
+
 /// Ein Editor für den Test: startet `oida lsp` und redet mit ihm im Language Server Protocol.
 struct LspEditor {
     kind: std::sync::Arc<std::sync::Mutex<std::process::Child>>,

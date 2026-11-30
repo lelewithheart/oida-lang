@@ -108,11 +108,12 @@ FUNKTIAUN antwort_html(inhalt KETTN) GIBT ZRUCK Antwort
     GIB ZRUCK Antwort(200, inhalt, köpf) OIDA
 PASST SCHO
 
-# Passt (200), mit JSON. Den Text macht man mit OIS JSON(wert).
-FUNKTIAUN antwort_json(inhalt KETTN) GIBT ZRUCK Antwort
+# Passt (200), mit JSON. Den Text macht man mit OIS JSON(wert). Ein anderer Code geht als
+# zweiter Wert:  antwort_json(OIS JSON(neich), 201)
+FUNKTIAUN antwort_json(inhalt KETTN, code ZOI = 200) GIBT ZRUCK Antwort
     SOG AU köpf = VAZEICHNIS VON KETTN UND KETTN() OIDA
     köpf["content-type"] = "application/json; charset=utf-8" OIDA
-    GIB ZRUCK Antwort(200, inhalt, köpf) OIDA
+    GIB ZRUCK Antwort(code, inhalt, köpf) OIDA
 PASST SCHO
 
 # Schickt eine Datei, Byte für Byte (auch Bilder). Gibt es sie nicht, wird daraus 404.
@@ -143,6 +144,72 @@ FUNKTIAUN mit_kopf(antwort Antwort, nam KETTN, wert KETTN) GIBT ZRUCK Antwort
     SOG AU neich = antwort OIDA
     neich.köpf[FLÜSTER(nam)] = wert OIDA
     GIB ZRUCK neich OIDA
+PASST SCHO
+
+# ------------------------------------------------------------- Fehler bei w.api
+#
+# Eine Funktion zu w.api darf scheitern. Der Wirt macht aus dem FEHLA eine Antwort mit JSON,
+# {"meldung": "..."}, und der Code richtet sich nach der Art des Fehlers:
+#
+#     GIB ZRUCK FEHLA("De Kortn gibt's ned.", WirtFehla.NED_DO) OIDA       # 404
+#
+# Ein FEHLA ohne Art (etwa von der Datenbank) wird zu 500.
+
+# PASST_NED 400: Was geschickt wurde, passt nicht.
+# KA_ZUTRITT 401: Wer das will, muss sich erst anmelden.
+# VABOTN 403: Das darf der nicht.
+# NED_DO 404: Das gibt es nicht.
+# GIBTS_SCHO 409: Das gibt es schon, oder es passt nicht zu dem, was schon da ist.
+AUFZÖHLUNG WirtFehla
+    PASST_NED, KA_ZUTRITT, VABOTN, NED_DO, GIBTS_SCHO
+PASST SCHO
+
+# Was bei einem FEHLA im JSON steht.
+STRUKTUR WirtMeldung
+    meldung KETTN
+PASST SCHO
+
+# Der Code zu einem Fehler: nach seiner Art, ohne Art 500.
+FUNKTIAUN wirt_code(oat VIELLEICHT WirtFehla) GIBT ZRUCK ZOI
+    WENN oat == NIX DAUN
+        GIB ZRUCK 500 OIDA
+    PASST SCHO
+    SOG AU code = 500 OIDA
+    JE NOCHDEM oat
+        BEI WirtFehla.PASST_NED DAUN
+            code = 400 OIDA
+        BEI WirtFehla.KA_ZUTRITT DAUN
+            code = 401 OIDA
+        BEI WirtFehla.VABOTN DAUN
+            code = 403 OIDA
+        BEI WirtFehla.NED_DO DAUN
+            code = 404 OIDA
+        BEI WirtFehla.GIBTS_SCHO DAUN
+            code = 409 OIDA
+    PASST SCHO
+    GIB ZRUCK code OIDA
+PASST SCHO
+
+# Was mitgeschickt wurde, als JSON gelesen und in den Typ T gebracht. Passt es nicht, ist der
+# Fehler von der Art WirtFehla.PASST_NED (bei w.api also 400):
+#     SOG AU k = PROBIER inhalt_ois VON Kortn(a) OIDA
+FUNKTIAUN inhalt_ois VON T(a Anfrog) GIBT ZRUCK T ODA FEHLA
+    PROBIER wert = AUS JSON VON T(a.inhalt)
+        GIB ZRUCK wert OIDA
+    WONNS SCHIEFGEHT f
+        GIB ZRUCK FEHLA(f.meldung, WirtFehla.PASST_NED) OIDA
+    PASST SCHO
+PASST SCHO
+
+# Macht aus einer Funktion, die scheitern darf, eine für einen Weg (siehe w.api).
+FUNKTIAUN wirt_api(wos FUNKTIAUN(Anfrog) GIBT ZRUCK Antwort ODA FEHLA) GIBT ZRUCK FUNKTIAUN(Anfrog) GIBT ZRUCK Antwort
+    GIB ZRUCK FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort
+        PROBIER antwort = wos(a)
+            GIB ZRUCK antwort OIDA
+        WONNS SCHIEFGEHT f
+            GIB ZRUCK antwort_json(OIS JSON(WirtMeldung(f.meldung)), wirt_code(f OIS WirtFehla)) OIDA
+        PASST SCHO
+    PASST SCHO OIDA
 PASST SCHO
 
 # Was für eine Art Inhalt eine Datei ist, nach ihrer Endung.
@@ -511,6 +578,18 @@ KLASSE Wirt
     # passt, gewinnt. Auf "GET" wird auch "HEAD" beantwortet (ohne Inhalt).
     FUNKTIAUN weg(oat KETTN, weg KETTN, wos FUNKTIAUN(Anfrog) GIBT ZRUCK Antwort)
         HAU EINE(MEI.wege, WirtWeg(SCHREI(oat), wirt_weg_stickl(weg), wos)) OIDA
+    PASST SCHO
+
+    # Wie weg, aber die Funktion darf scheitern: Mit PROBIER gibt sie einen Fehler einfach
+    # weiter, und der Wirt antwortet darauf mit {"meldung": "..."} und dem Code nach der Art
+    # des Fehlers (WirtFehla.PASST_NED 400, NED_DO 404 ..., ohne Art 500). Gedacht für Wege,
+    # die Programme fragen (das JavaScript einer Seite zum Beispiel):
+    #     w.api("GET", "/api/kortn/:nr", FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort ODA FEHLA
+    #         SOG AU k = PROBIER lager.eine(PROBIER ZOI AUS(weg_teil(a, "nr"))) OIDA
+    #         GIB ZRUCK antwort_json(OIS JSON(k)) OIDA
+    #     PASST SCHO) OIDA
+    FUNKTIAUN api(oat KETTN, weg KETTN, wos FUNKTIAUN(Anfrog) GIBT ZRUCK Antwort ODA FEHLA)
+        MEI.weg(oat, weg, wirt_api(wos)) OIDA
     PASST SCHO
 
     # Macht aus dem Weg einen Sockn (WebSocket): Die Funktion erfährt, wenn ein Gast kommt

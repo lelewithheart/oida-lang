@@ -478,7 +478,7 @@ Windows und Linux), und mit Neovim unter Linux. Helix und die anderen Editoren s
 ausprobiert; was dort anders ist, schreibt man am besten als Fehler auf GitHub.
 
 
-## Die Sprache (v0.58)
+## Die Sprache (v0.59)
 
 ### Typen
 
@@ -2893,7 +2893,7 @@ Was es nicht gibt, kommt als leerer Text. Wer alles durchgehen will, nimmt die V
 |---|---|
 | `antwort_text(inhalt)` | passt (200), mit einem Text |
 | `antwort_html(inhalt)` | passt, mit einer Seite für den Browser |
-| `antwort_json(inhalt)` | passt, mit JSON; den Text macht `OIS JSON(wert)` |
+| `antwort_json(inhalt)` | passt, mit JSON; den Text macht `OIS JSON(wert)`. Mit einem anderen Code: `antwort_json(inhalt, 201)` |
 | `antwort_datei(pfad)` | schickt eine Datei, Byte für Byte (auch Bilder); gibt es sie nicht, wird daraus 404 |
 | `antwort_mit(code, inhalt)` | ein Text mit einem anderen Code: `antwort_mit(404, "Des gibt's ned.")` |
 | `leit_um(wohi)` | schickt den Browser woanders hin (303) |
@@ -2906,6 +2906,7 @@ wer will, baut sie selbst zusammen.
 | Der Wirt | |
 |---|---|
 | `w.weg(oat, weg, funktion)` | sagt, was bei einer Anfrage dieser Art auf diesem Weg geschieht; auf `"GET"` wird auch `HEAD` beantwortet |
+| `w.api(oat, weg, funktion)` | dasselbe für eine Funktion, die scheitern darf (`... ODA FEHLA`); siehe gleich |
 | `w.ordna_unta(weg, ordna)` | gibt die Dateien eines Ordners her: mit `w.ordna_unta("/seitn", "öffentlich")` liefert `/seitn/büd.png` die Datei `öffentlich/büd.png`, und `/seitn/` die Datei `öffentlich/index.html` |
 | `w.sicha(zertifikat, passwort)` | macht aus dem Wirt einen sicheren (HTTPS); siehe unten |
 | `w.horch(port)` | macht den Port auf und bedient, bis Schluss ist; als `NIX ODA FEHLA` (der Port kann besetzt sein) |
@@ -2927,6 +2928,40 @@ wer will, baut sie selbst zusammen.
 
 Ein ganzes Beispiel, ein Gästebuch für den Browser:
 [`beispiele/netz/gästebuach.oida`](beispiele/netz/gästebuach.oida).
+
+**Wege, die scheitern dürfen: `w.api`.** Hinter einem Weg für Programme (das JavaScript einer
+Seite, ein anderes Programm) steckt meist eine Datenbank, und es gibt viel, was nicht passen
+kann. Mit `w.api` darf die Funktion `Antwort ODA FEHLA` zurückgeben: Mit `PROBIER` gibt sie
+jeden Fehler einfach weiter, und der Wirt macht daraus die Antwort.
+
+```
+w.api("PUT", "/api/kortn/:nr", FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort ODA FEHLA
+    SOG AU nr = PROBIER ZOI AUS(weg_teil(a, "nr")) OIDA        # keine Zahl: 500 (ein FEHLA ohne Art)
+    SOG AU k = PROBIER inhalt_ois VON Kortn(a) OIDA             # kein passendes JSON: 400
+    SOG AU gfundn = PROBIER lager.speichan(nr, k) OIDA          # Datenbank kaputt: 500
+    WENN NED gfundn DAUN
+        GIB ZRUCK FEHLA("De Kortn gibt's ned.", WirtFehla.NED_DO) OIDA    # 404
+    PASST SCHO
+    GIB ZRUCK antwort_json(OIS JSON(k)) OIDA
+PASST SCHO) OIDA
+```
+
+Auf einen Fehler antwortet der Wirt mit JSON, `{"meldung":"De Kortn gibt's ned."}`, und der Code
+kommt von der [Art des Fehlers](#fehler-fehla-und-probier):
+
+| Art | Code |
+|---|---|
+| `WirtFehla.PASST_NED` | 400: Was geschickt wurde, passt nicht |
+| `WirtFehla.KA_ZUTRITT` | 401: Wer das will, muss sich erst anmelden |
+| `WirtFehla.VABOTN` | 403: Das darf der nicht |
+| `WirtFehla.NED_DO` | 404: Das gibt es nicht |
+| `WirtFehla.GIBTS_SCHO` | 409: Das gibt es schon, oder es passt nicht zu dem, was da ist |
+| keine Art | 500 |
+
+`inhalt_ois VON Typ(a)` liest, was mitgeschickt wurde, als JSON in den Typ (wie
+[`AUS JSON VON`](#json)); passt es nicht, ist der Fehler von der Art `WirtFehla.PASST_NED`. Die
+Meldung eines Fehlers ohne Art (etwa von der Datenbank) geht so, wie sie ist, an den Gast. Ein
+ganzes Programm mit `w.api`: die [Tafel](#ein-zweites-programm-die-tafel).
 
 **Sockn (WebSockets).** Bei HTTP fragt der Gast, und der Wirt antwortet. Über einen Sockn reden
 beide, solange sie wollen, und jeder, wann er will: So kommt im Browser etwas an, ohne dass die
@@ -3949,6 +3984,63 @@ spielt dann eine errechnete Melodie).
 Die Bestenlisten liegen als `roguewave_bestenlistn_<spielart>.txt` in dem Ordner, in dem das
 Spiel gestartet wurde.
 
+### Ein zweites Programm: die Tafel
+
+![Die Tafel im Browser](beispiele/tafel/tafel.png)
+
+[`beispiele/tafel/`](beispiele/tafel/) ist eine Aufgabentafel für den Browser (ein Kanban-Brett):
+drei Spalten (zum Tuan, in Arbeit, erledigt), Karten mit Titel, Text und Farbe, die man anlegt,
+ändert, zieht und wegwirft. Wer die Tafel offen hat, sieht sofort, was die anderen tun, auch in
+einem zweiten Fenster oder auf einem anderen Gerät. Gespeichert wird in einer SQLite-Datei, so
+bleibt alles über einen Neustart.
+
+```
+cd beispiele\tafel
+oida tafel.oida
+tafel
+```
+
+und dann im Browser `http://localhost:8080`. Angaben beim Starten: `--port <zahl>`,
+`--datnbank <datei>` (statt `tafel.db`), `--seitn <ordna>` (wo die Seite liegt, statt `seitn`).
+
+| Datei | Was drinsteht |
+|---|---|
+| `tafel.oida` | der Wirt: die Wege für die Karten (mit [`w.api`](#ein-http-server-brauch-wirt)), der Sockn `/live`, die Seite aus dem Ordner |
+| `lager.oida` | die Karten in der [Datenbank](#eine-datenbank-sqlite): anlegen, ändern, verschieben (alles oder nichts, in einer Transaktion), wegwerfen; die Stellen in jeder Spalte bleiben lückenlos |
+| `seitn/` | die Seite: HTML, CSS und JavaScript. Ziehen mit Maus, Stift oder Finger (Pointer-Events), mit der Tastatur Alt und die Pfeile; was jemand eintippt, kommt nur als Text in die Seite |
+
+Wie das zusammenspielt: Die Seite holt sich nichts selbst, sondern hängt am Sockn `/live`. Nach
+jeder Änderung schickt der Wirt allen, die zuschauen, die ganze Tafel als JSON
+(`OIS JSON(kortn)`); die Seite zeichnet sie neu. Ändern geht über HTTP:
+
+| Weg | |
+|---|---|
+| `GET /api/kortn` | alle Karten |
+| `POST /api/kortn` | eine neue Karte: `{"titel", "text", "spoitn", "farb"}`; ganz unten in ihrer Spalte |
+| `PUT /api/kortn/:nr` | ändern und verschieben: dazu `"stelle"` (0 ist oben, zu groß heißt ganz unten) |
+| `DELETE /api/kortn/:nr` | wegwerfen; die darunter rücken nach |
+
+Was nicht passt (kein Titel, eine Spalte, die es nicht gibt, eine Farbe, die nicht wie `#ffd166`
+aussieht, eine Karte, die es nicht gibt), lehnt der Wirt mit 400 oder 404 und einer Meldung ab,
+die die Seite im Formular zeigt. Eine Karte aus der Datenbank wird mit `frog_ois VON Kortn`
+direkt zur `STRUKTUR`, und von dort mit `OIS JSON` zum Text für den Browser: Umwandeln von Hand
+musste dafür nichts.
+
+Der Test (`tafel_im_browser_merkt_sich_alles`) startet die übersetzte Tafel, redet mit ihr über
+HTTP und hängt sich mit zwei Gästen an den Sockn: Kommen alle Änderungen bei beiden an, bleiben
+die Stellen lückenlos, wird abgelehnt, was nicht passt, und ist nach dem Neustart alles noch da?
+Im Browser ausprobiert ist sie unter Windows (Ziehen, Formular, Tastatur, ein zweites Fenster).
+
+**Was dabei genervt hat, und was jetzt besser ist.** In jeder Funktion zu einem Weg stand derselbe
+Turm aus `PROBIER ... WONNS SCHIEFGEHT`, um aus jedem Fehler eine Antwort mit dem passenden Code
+zu machen. Dafür gibt es jetzt [`w.api`](#ein-http-server-brauch-wirt) mit `WirtFehla` und
+`inhalt_ois VON Typ`, und `antwort_json` nimmt einen Code. Damit ist jede Funktion der Tafel
+kaum länger als das, was sie tut. Ebenfalls aufgefallen: `AUS JSON` nahm Text an, der kein
+UTF-8 ist (so schickt es manches Programm unter Windows), und gab ihn kaputt weiter; jetzt ist
+das ein Fehler mit der Stelle. Noch offen: `PROBIER` steht immer ganz vorne, also schreibt man
+`SOG AU nr = PROBIER numma_aus(a) OIDA` in eine eigene Zeile, statt es direkt in einen Aufruf
+zu setzen.
+
 ### Kommentare
 
 ```
@@ -4384,7 +4476,7 @@ größeres Programm neben RogueWave.
 | 51 | [Editor-Hilfe außerhalb von VS Code](#in-anderen-editoren-programmieren): `oida lsp`, ein Language Server mit Fehlern, Einfärben, Vorschlägen, Beschreibungen, Springen, Gliederung und Zammramen; mit Neovim ausprobiert | fertig |
 | 52 | [Pakete](#pakete-bibliotheken-von-anderen-holen) mit Versionen (`oida hol wer/paket@^1.2`, die Marken auf GitHub) und einem Verzeichnis ([`oida-pakete`](https://github.com/lelewithheart/oida-pakete), `oida hol name`, `oida suach`) | fertig |
 | 53 | Den Compiler mit [zufälligen Programmen beschießen](#bauen): ein Erzeuger mit bekannter Ausgabe (optimiert, ohne Optimierung, in Teilen) und verdorbene Programme gegen Compiler, Editor-Schnittstelle und Zammramen; in jedem `cargo test` eine kleine Runde | fertig |
-| 54 | Ein zweites größeres Programm neben RogueWave, und beheben, was dabei nervt | offen |
+| 54 | Ein [zweites größeres Programm](#ein-zweites-programm-die-tafel) neben RogueWave: die Tafel im Browser (Wirt, Sockn, SQLite); was dabei genervt hat, ist jetzt [`w.api`](#ein-http-server-brauch-wirt) (Wege, die scheitern dürfen) | fertig |
 | 55 | Eine Einführung zum Lernen | offen |
 | 56 | Noch einmal messen und mit C# vergleichen | offen |
 | 57 | Englische Wörter: Dateien mit `.eoida` | offen |

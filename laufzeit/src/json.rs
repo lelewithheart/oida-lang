@@ -346,6 +346,12 @@ impl<'a> Leser<'a> {
 
 /// Macht aus einem JSON-Text den Baum der Werte.
 fn lies(text: &[u8]) -> Result<Wert<'_>, String> {
+    // JSON ist immer UTF-8. Was keines ist, käme sonst als kaputter Text in eine KETTN und
+    // weiter in Seiten und Dateien.
+    if let Err(e) = std::str::from_utf8(text) {
+        let leser = Leser { text, stelle: e.valid_up_to() };
+        return Err(leser.fehler("Do steht wos, des ka UTF-8 is (JSON is imma UTF-8)."));
+    }
     let mut leser = Leser { text, stelle: 0 };
     let wert = leser.wert(0)?;
     leser.leerraum();
@@ -1130,6 +1136,11 @@ mod tests {
         assert_eq!(fehler("tru"), "Zeile 1, Spoitn 1: Mit 't' kaun i do nix aufaunga.");
         let tief = "[".repeat(500);
         assert_eq!(fehler(&tief), "Zeile 1, Spoitn 402: Des JSON is z'tiaf verschachtelt.");
+        // "für" in Windows-1252 statt UTF-8 (so schickt es manches Programm unter Windows).
+        assert_eq!(
+            lies(b"{\"titel\": \"f\xfcr\"}").err().unwrap(),
+            "Zeile 1, Spoitn 13: Do steht wos, des ka UTF-8 is (JSON is imma UTF-8)."
+        );
     }
 
     #[test]

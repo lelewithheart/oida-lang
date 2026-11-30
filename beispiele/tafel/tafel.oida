@@ -1,0 +1,188 @@
+# Die Tafel: eine Aufgabentafel im Browser, mit drei Spalten (zum Tuan, in Arbeit, erledigt).
+# Karten anlegen, ändern, ziehen und wegwerfen; wer die Tafel offen hat, sieht sofort, was die
+# anderen tun. Gespeichert wird in einer SQLite-Datei, so bleibt alles über einen Neustart.
+#
+#     cd beispiele/tafel
+#     oida tafel.oida
+#     tafel                       (unter Linux: ./tafel)
+#
+# und dann im Browser: http://localhost:8080
+#
+# Angaben beim Starten:
+#     --port <zahl>        statt 8080 (0 heißt: irgendein freier)
+#     --datnbank <datei>   statt tafel.db (":memory:" vergisst alles am Ende)
+#     --seitn <ordna>      wo index.html, tafel.css und tafel.js liegen, statt "seitn"
+#     --zum-testen         dazu POST /api/schluss, das den Wirt beendet (für die Tests)
+#
+# Was der Wirt kann:
+#     GET    /api/kortn         alle Karten, als JSON
+#     POST   /api/kortn         eine neue Karte: {"titel", "text", "spoitn", "farb"}
+#     PUT    /api/kortn/:nr     eine Karte ändern oder verschieben: dazu noch "stelle"
+#     DELETE /api/kortn/:nr     eine Karte wegwerfen
+#     /live                     ein Sockn: Nach jeder Änderung kommen dort alle Karten
+#     /                         die Seite aus dem Ordner seitn
+#
+# Was nicht passt, beantwortet der Wirt mit einem Code (400, 404 ...) und {"meldung": "..."}.
+
+BRAUCH wirt OIDA
+BRAUCH programm OIDA
+BRAUCH "lager" OIDA
+
+# ------------------------------------------------------------- die Angaben beim Starten
+
+STRUKTUR Eistöllung
+    port ZOI
+    datnbank KETTN
+    seitn KETTN
+    zum_testen JONA
+PASST SCHO
+
+FUNKTIAUN eistöllung_lesn(angaben LISTN VON KETTN) GIBT ZRUCK Eistöllung ODA FEHLA
+    SOG AU e = Eistöllung(8080, "tafel.db", "seitn", FOISCH) OIDA
+    SOG AU i = 0 OIDA
+    SOLONG i < LÄNGN(angaben) TUA
+        SOG AU a = angaben[i] OIDA
+        WENN a == "--zum-testen" DAUN
+            e.zum_testen = WOAHR OIDA
+        SUNST WENN a == "--port" ODA a == "--datnbank" ODA a == "--seitn" DAUN
+            WENN i + 1 >= LÄNGN(angaben) DAUN
+                GIB ZRUCK FEHLA("Nach " + a + " fehlt no wos.") OIDA
+            PASST SCHO
+            SOG AU wert = angaben[i + 1] OIDA
+            i += 1 OIDA
+            WENN a == "--port" DAUN
+                e.port = PROBIER ZOI AUS(wert) OIDA
+            SUNST WENN a == "--datnbank" DAUN
+                e.datnbank = wert OIDA
+            SUNST
+                e.seitn = wert OIDA
+            PASST SCHO
+        SUNST
+            GIB ZRUCK FEHLA("'" + a + "' kenn i ned. Es gibt --port, --datnbank, --seitn und --zum-testen.") OIDA
+        PASST SCHO
+        i += 1 OIDA
+    PASST SCHO
+    GIB ZRUCK e OIDA
+PASST SCHO
+
+# ------------------------------------------------------------- los geht's
+
+SOG AU eistöllung = Eistöllung(8080, "", "", FOISCH) OIDA
+PROBIER gleisn = eistöllung_lesn(argumente())
+    eistöllung = gleisn OIDA
+WONNS SCHIEFGEHT f
+    schreib_fehla(f.meldung + "\n") OIDA
+    hea_auf(2) OIDA
+PASST SCHO
+
+SOG AU lager = Lager() OIDA
+PROBIER offn = Lager.auf(eistöllung.datnbank)
+    lager = offn OIDA
+WONNS SCHIEFGEHT f
+    schreib_fehla("De Datnbank '" + eistöllung.datnbank + "' geht ned auf: " + f.meldung + "\n") OIDA
+    hea_auf(1) OIDA
+PASST SCHO
+
+# Wer gerade die Tafel offen hat. Alle Funktionen des Wirts laufen im selben Thread: Sie teilen
+# sich dieses Verzeichnis und das Lager.
+SOG AU zuaschaua = VAZEICHNIS VON ZOI UND JONA() OIDA
+
+# Allen, die zuschauen, die ganze Tafel schicken.
+SOG AU an_olle = FUNKTIAUN()
+    PROBIER kortn = lager.olle()
+        SOG AU inhalt = OIS JSON(kortn) OIDA
+        FIA JEDE wer IN zuaschaua TUA
+            sockn_schick(wer, inhalt) OIDA
+        PASST SCHO
+    WONNS SCHIEFGEHT f
+        schreib_fehla("Tafel: " + f.meldung + "\n") OIDA
+    PASST SCHO
+PASST SCHO OIDA
+
+# Die Nummer aus dem Weg (/api/kortn/7); steht dort keine, gibt es die Karte nicht.
+FUNKTIAUN numma_aus(a Anfrog) GIBT ZRUCK ZOI ODA FEHLA
+    SOG AU nr = ZOI AUS(weg_teil(a, "nr")) ODA HOID -1 OIDA
+    WENN nr < 0 DAUN
+        GIB ZRUCK FEHLA("De Kortn gibt's ned.", WirtFehla.NED_DO) OIDA
+    PASST SCHO
+    GIB ZRUCK nr OIDA
+PASST SCHO
+
+# Was der Browser für eine Karte schickt, muss passen (siehe wos_ned_passt im Lager); sonst 400.
+FUNKTIAUN prüf(titel KETTN, text KETTN, spoitn KETTN, farb KETTN) GIBT ZRUCK NIX ODA FEHLA
+    SOG AU wos = wos_ned_passt(titel, text, spoitn, farb) OIDA
+    WENN wos != "" DAUN
+        GIB ZRUCK FEHLA(wos, WirtFehla.PASST_NED) OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU w = Wirt() OIDA
+w.höchstns = 65536 OIDA
+
+# Mit w.api darf die Funktion scheitern: Ein FEHLA wird zur Antwort {"meldung": ...}, mit 400 bei
+# WirtFehla.PASST_NED, 404 bei WirtFehla.NED_DO und 500 ohne Art.
+w.api("GET", "/api/kortn", FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort ODA FEHLA
+    SOG AU kortn = PROBIER lager.olle() OIDA
+    GIB ZRUCK antwort_json(OIS JSON(kortn)) OIDA
+PASST SCHO) OIDA
+
+w.api("POST", "/api/kortn", FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort ODA FEHLA
+    SOG AU k = PROBIER inhalt_ois VON NeicheKortn(a) OIDA
+    PROBIER prüf(k.titel, k.text, k.spoitn, k.farb) OIDA
+    SOG AU neich = PROBIER lager.neich(k) OIDA
+    an_olle() OIDA
+    GIB ZRUCK antwort_json(OIS JSON(neich), 201) OIDA
+PASST SCHO) OIDA
+
+w.api("PUT", "/api/kortn/:nr", FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort ODA FEHLA
+    SOG AU nr = PROBIER numma_aus(a) OIDA
+    SOG AU ä = PROBIER inhalt_ois VON Aenderung(a) OIDA
+    PROBIER prüf(ä.titel, ä.text, ä.spoitn, ä.farb) OIDA
+    SOG AU gändat = PROBIER lager.aendern(nr, ä) OIDA
+    WENN gändat == NIX DAUN
+        GIB ZRUCK FEHLA("De Kortn gibt's ned.", WirtFehla.NED_DO) OIDA
+    PASST SCHO
+    an_olle() OIDA
+    GIB ZRUCK antwort_json(OIS JSON(gändat)) OIDA
+PASST SCHO) OIDA
+
+w.api("DELETE", "/api/kortn/:nr", FUNKTIAUN(a Anfrog) GIBT ZRUCK Antwort ODA FEHLA
+    SOG AU nr = PROBIER numma_aus(a) OIDA
+    SOG AU gfundn = PROBIER lager.weg(nr) OIDA
+    WENN NED gfundn DAUN
+        GIB ZRUCK FEHLA("De Kortn gibt's ned.", WirtFehla.NED_DO) OIDA
+    PASST SCHO
+    an_olle() OIDA
+    GIB ZRUCK antwort_mit(204, "") OIDA
+PASST SCHO) OIDA
+
+w.sockn("/live", FUNKTIAUN(e SocknEreignis)
+    WENN e.oat == "auf" DAUN
+        zuaschaua[e.wer] = WOAHR OIDA
+        # Wer neu kommt, bekommt gleich die ganze Tafel.
+        PROBIER kortn = lager.olle()
+            sockn_schick(e.wer, OIS JSON(kortn)) OIDA
+        WONNS SCHIEFGEHT
+            sockn_zua(e.wer) OIDA
+        PASST SCHO
+    SUNST WENN e.oat == "zua" DAUN
+        HAU AUSSE(zuaschaua, e.wer) OIDA
+    PASST SCHO
+PASST SCHO) OIDA
+
+WENN eistöllung.zum_testen DAUN
+    w.weg("POST", "/api/schluss", FUNKTIAUN(a Anfrog) => und_schluss(antwort_text("Pfiat di!"))) OIDA
+PASST SCHO
+
+w.ordna_unta("/", eistöllung.seitn) OIDA
+
+PROBIER port = w.sperr_auf(eistöllung.port)
+    # Die erste Zeile sagt den Port: Die Tests lesen ihn von dort.
+    SCHREIB("De Tafel steht auf http://localhost:" + KETTN(port) + " (Strg+C hört auf)") OIDA
+    w.bedien() OIDA
+WONNS SCHIEFGEHT f
+    schreib_fehla(f.meldung + "\n") OIDA
+    lager.zua() OIDA
+    hea_auf(1) OIDA
+PASST SCHO
+lager.zua() OIDA

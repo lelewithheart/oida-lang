@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tafel</title>
+<link rel="stylesheet" href="tafel.css">
+</head>
+<body>
+<header>
+  <h1>Tafel</h1>
+  <span id="staund" class="staund">verbinde ...</span>
+</header>
+
+<main id="tafel">
+  <section class="spoitn" data-spoitn="zum_tuan">
+    <h2>Zum Tuan <span class="zoi"></span></h2>
+    <ol class="kortn"></ol>
+    <button class="neich" type="button">+ Neiche Kortn</button>
+  </section>
+  <section class="spoitn" data-spoitn="in_arbeit">
+    <h2>In Arbeit <span class="zoi"></span></h2>
+    <ol class="kortn"></ol>
+    <button class="neich" type="button">+ Neiche Kortn</button>
+  </section>
+  <section class="spoitn" data-spoitn="erledigt">
+    <h2>Erledigt <span class="zoi"></span></h2>
+    <ol class="kortn"></ol>
+    <button class="neich" type="button">+ Neiche Kortn</button>
+  </section>
+</main>
+
+<dialog id="foamular">
+  <form method="dialog">
+    <h2 id="foamular_titl">Neiche Kortn</h2>
+    <label>Titl <input name="titel" maxlength="120" required autocomplete="off"></label>
+    <label>Text <textarea name="text" maxlength="2000" rows="5"></textarea></label>
+    <fieldset class="foabn">
+      <legend>Foab</legend>
+    </fieldset>
+    <p id="foamular_fehla" class="fehla" hidden></p>
+    <div class="knepf">
+      <button type="button" id="wegwerfn" class="gfährlich">Wegwerfn</button>
+      <span class="luft"></span>
+      <button type="button" id="obbrechn">Obbrechn</button>
+      <button type="submit" id="speichan" value="speichan">Speichan</button>
+    </div>
+  </form>
+</dialog>
+
+<template id="kortn_vorlage">
+  <li class="kortn_eine" tabindex="0">
+    <strong class="titel"></strong>
+    <p class="text"></p>
+  </li>
+</template>
+
+<script src="tafel.js"></script>
+</body>
+</html>

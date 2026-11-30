@@ -1,0 +1,199 @@
+# Die Karten der Tafel und wo sie gespeichert werden: in einer SQLite-Datenbank.
+#
+# Eine Karte steht in einer von drei Spalten ("zum_tuan", "in_arbeit", "erledigt"), an einer
+# Stelle (0 ist ganz oben). Alles, was die Karten ändert, geht über ein Lager: Es sorgt dafür,
+# dass die Stellen in jeder Spalte lückenlos 0, 1, 2 ... bleiben.
+
+BRAUCH datnbank OIDA
+
+# Die Spalten der Tafel, in ihrer Reihenfolge.
+FUNKTIAUN spoitn_nama() GIBT ZRUCK LISTN VON KETTN
+    GIB ZRUCK ["zum_tuan", "in_arbeit", "erledigt"] OIDA
+PASST SCHO
+
+# Eine Karte, so wie sie in der Datenbank steht und als JSON hinausgeht.
+STRUKTUR Kortn
+    nr ZOI
+    titel KETTN
+    text KETTN
+    spoitn KETTN
+    stelle ZOI
+    farb KETTN
+PASST SCHO
+
+# Was der Browser für eine neue Karte schickt.
+STRUKTUR NeicheKortn
+    titel KETTN
+    text KETTN
+    spoitn KETTN
+    farb KETTN
+PASST SCHO
+
+# Was der Browser für eine Änderung schickt: alles, was eine Karte hat, außer der Nummer.
+# Mit einer anderen Spalte oder Stelle wird die Karte verschoben.
+STRUKTUR Aenderung
+    titel KETTN
+    text KETTN
+    spoitn KETTN
+    stelle ZOI
+    farb KETTN
+PASST SCHO
+
+# Prüft, was der Browser schickt. Gibt zurück, was nicht passt ("" heißt: alles passt).
+FUNKTIAUN wos_ned_passt(titel KETTN, text KETTN, spoitn KETTN, farb KETTN) GIBT ZRUCK KETTN
+    WENN LÄNGN(STUTZ(titel)) == 0 DAUN
+        GIB ZRUCK "A Kortn braucht an Titl." OIDA
+    PASST SCHO
+    WENN LÄNGN(titel) > 120 DAUN
+        GIB ZRUCK "Da Titl is z'laung (höchstns 120 Zeichn)." OIDA
+    PASST SCHO
+    WENN LÄNGN(text) > 2000 DAUN
+        GIB ZRUCK "Da Text is z'laung (höchstns 2000 Zeichn)." OIDA
+    PASST SCHO
+    SOG AU gibts = FOISCH OIDA
+    FIA JEDE s IN spoitn_nama() TUA
+        WENN s == spoitn DAUN
+            gibts = WOAHR OIDA
+        PASST SCHO
+    PASST SCHO
+    WENN NED gibts DAUN
+        GIB ZRUCK "De Spoitn '" + spoitn + "' gibt's ned." OIDA
+    PASST SCHO
+    # Eine Farbe wie #ffd166: sonst nichts, damit nichts Fremdes in die Seite kommt.
+    WENN LÄNGN(farb) != 7 ODA STICKL(farb, 0, 1) != "#" DAUN
+        GIB ZRUCK "De Foab '" + farb + "' vasteh i ned (so geht's: #ffd166)." OIDA
+    PASST SCHO
+    SOG AU i = 1 OIDA
+    SOLONG i < 7 TUA
+        WENN SUACH("0123456789abcdefABCDEF", STICKL(farb, i, 1)) < 0 DAUN
+            GIB ZRUCK "De Foab '" + farb + "' vasteh i ned (so geht's: #ffd166)." OIDA
+        PASST SCHO
+        i += 1 OIDA
+    PASST SCHO
+    GIB ZRUCK "" OIDA
+PASST SCHO
+
+KLASSE Lager
+    GHEIM db Datnbank = Datnbank()
+
+    # Macht das Lager in dieser Datei auf (oder legt es an). ":memory:" lebt nur im Speicher.
+    GMEINSAM FUNKTIAUN auf(pfad KETTN) GIBT ZRUCK Lager ODA FEHLA
+        SOG AU lager = Lager() OIDA
+        lager.db = PROBIER Datnbank.auf(pfad) OIDA
+        PROBIER lager.db.fiahr_aus("CREATE TABLE IF NOT EXISTS kortn (nr INTEGER PRIMARY KEY AUTOINCREMENT, titel TEXT NOT NULL, text TEXT NOT NULL, spoitn TEXT NOT NULL, stelle INTEGER NOT NULL, farb TEXT NOT NULL)") OIDA
+        GIB ZRUCK lager OIDA
+    PASST SCHO
+
+    # Alle Karten, Spalte für Spalte, von oben nach unten.
+    FUNKTIAUN olle() GIBT ZRUCK LISTN VON Kortn ODA FEHLA
+        SOG AU aus LISTN VON Kortn = [] OIDA
+        FIA JEDE s IN spoitn_nama() TUA
+            SOG AU in_da_spoitn = PROBIER MEI.in_spoitn(s) OIDA
+            FIA JEDE k IN in_da_spoitn TUA
+                HAU EINE(aus, k) OIDA
+            PASST SCHO
+        PASST SCHO
+        GIB ZRUCK aus OIDA
+    PASST SCHO
+
+    # Die Karten einer Spalte, von oben nach unten.
+    FUNKTIAUN in_spoitn(spoitn KETTN) GIBT ZRUCK LISTN VON Kortn ODA FEHLA
+        GIB ZRUCK PROBIER frog_ois VON Kortn(MEI.db, "SELECT nr, titel, text, spoitn, stelle, farb FROM kortn WHERE spoitn = ? ORDER BY stelle, nr", [dbwert(spoitn)]) OIDA
+    PASST SCHO
+
+    # Die Karte mit dieser Nummer, wenn es sie gibt.
+    FUNKTIAUN eine(nr ZOI) GIBT ZRUCK VIELLEICHT Kortn ODA FEHLA
+        SOG AU gfundn = PROBIER frog_ois VON Kortn(MEI.db, "SELECT nr, titel, text, spoitn, stelle, farb FROM kortn WHERE nr = ?", [dbwert(nr)]) OIDA
+        WENN LÄNGN(gfundn) == 0 DAUN
+            GIB ZRUCK NIX OIDA
+        PASST SCHO
+        GIB ZRUCK gfundn[0] OIDA
+    PASST SCHO
+
+    # Legt eine neue Karte an, ganz unten in ihrer Spalte.
+    FUNKTIAUN neich(k NeicheKortn) GIBT ZRUCK Kortn ODA FEHLA
+        SOG AU unten = PROBIER MEI.db.frog_zoi("SELECT COUNT(*) FROM kortn WHERE spoitn = ?", [dbwert(k.spoitn)]) OIDA
+        PROBIER MEI.db.fiahr_aus("INSERT INTO kortn (titel, text, spoitn, stelle, farb) VALUES (?, ?, ?, ?, ?)", [dbwert(STUTZ(k.titel)), dbwert(k.text), dbwert(k.spoitn), dbwert(unten), dbwert(k.farb)]) OIDA
+        GIB ZRUCK Kortn(MEI.db.letzte_numma(), STUTZ(k.titel), k.text, k.spoitn, unten, k.farb) OIDA
+    PASST SCHO
+
+    # Schreibt die Stellen einer Spalte neu: so, wie die Karten in der Liste stehen.
+    GHEIM FUNKTIAUN stelln_schreibn(kortn LISTN VON Kortn, spoitn KETTN) GIBT ZRUCK NIX ODA FEHLA
+        SOG AU i = 0 OIDA
+        SOLONG i < LÄNGN(kortn) TUA
+            PROBIER MEI.db.fiahr_aus("UPDATE kortn SET spoitn = ?, stelle = ? WHERE nr = ?", [dbwert(spoitn), dbwert(i), dbwert(kortn[i].nr)]) OIDA
+            i += 1 OIDA
+        PASST SCHO
+    PASST SCHO
+
+    # Ändert eine Karte und verschiebt sie, wenn Spalte oder Stelle anders sind. NIX heißt: Die Karte gibt es nicht.
+    FUNKTIAUN aendern(nr ZOI, a Aenderung) GIBT ZRUCK VIELLEICHT Kortn ODA FEHLA
+        SOG AU alt = PROBIER MEI.eine(nr) OIDA
+        WENN alt == NIX DAUN
+            GIB ZRUCK NIX OIDA
+        PASST SCHO
+        # Alles oder nichts: Geht mittendrin etwas schief, bleibt die Tafel, wie sie war.
+        PROBIER MEI.db.fiahr_aus("BEGIN") OIDA
+        PROBIER MEI.verschiabn(nr, alt.spoitn, a)
+        WONNS SCHIEFGEHT f
+            PROBIER MEI.db.fiahr_aus("ROLLBACK") OIDA
+            GIB ZRUCK FEHLA(f.meldung) OIDA
+        PASST SCHO
+        PROBIER MEI.db.fiahr_aus("COMMIT") OIDA
+        GIB ZRUCK PROBIER MEI.eine(nr) OIDA
+    PASST SCHO
+
+    GHEIM FUNKTIAUN verschiabn(nr ZOI, vo_spoitn KETTN, a Aenderung) GIBT ZRUCK NIX ODA FEHLA
+        PROBIER MEI.db.fiahr_aus("UPDATE kortn SET titel = ?, text = ?, farb = ? WHERE nr = ?", [dbwert(STUTZ(a.titel)), dbwert(a.text), dbwert(a.farb), dbwert(nr)]) OIDA
+        # Aus der alten Spalte heraus ...
+        SOG AU vorher = PROBIER MEI.in_spoitn(vo_spoitn) OIDA
+        SOG AU ohne LISTN VON Kortn = [] OIDA
+        FIA JEDE k IN vorher TUA
+            WENN k.nr != nr DAUN
+                HAU EINE(ohne, k) OIDA
+            PASST SCHO
+        PASST SCHO
+        PROBIER MEI.stelln_schreibn(ohne, vo_spoitn) OIDA
+        # ... und in die neue hinein, an die Stelle, die verlangt ist (sonst ganz unten).
+        SOG AU dort LISTN VON Kortn = [] OIDA
+        SOG AU drin = PROBIER MEI.in_spoitn(a.spoitn) OIDA
+        FIA JEDE k IN drin TUA
+            WENN k.nr != nr DAUN
+                HAU EINE(dort, k) OIDA
+            PASST SCHO
+        PASST SCHO
+        SOG AU neich LISTN VON Kortn = [] OIDA
+        SOG AU stelle = a.stelle OIDA
+        WENN stelle < 0 ODA stelle > LÄNGN(dort) DAUN
+            stelle = LÄNGN(dort) OIDA
+        PASST SCHO
+        SOG AU i = 0 OIDA
+        SOG AU selba = Kortn(nr, a.titel, a.text, a.spoitn, stelle, a.farb) OIDA
+        SOLONG i <= LÄNGN(dort) TUA
+            WENN i == stelle DAUN
+                HAU EINE(neich, selba) OIDA
+            PASST SCHO
+            WENN i < LÄNGN(dort) DAUN
+                HAU EINE(neich, dort[i]) OIDA
+            PASST SCHO
+            i += 1 OIDA
+        PASST SCHO
+        PROBIER MEI.stelln_schreibn(neich, a.spoitn) OIDA
+    PASST SCHO
+
+    # Wirft eine Karte weg. FOISCH heißt: Die gab es nicht.
+    FUNKTIAUN weg(nr ZOI) GIBT ZRUCK JONA ODA FEHLA
+        SOG AU alt = PROBIER MEI.eine(nr) OIDA
+        WENN alt == NIX DAUN
+            GIB ZRUCK FOISCH OIDA
+        PASST SCHO
+        PROBIER MEI.db.fiahr_aus("DELETE FROM kortn WHERE nr = ?", [dbwert(nr)]) OIDA
+        SOG AU rest = PROBIER MEI.in_spoitn(alt.spoitn) OIDA
+        PROBIER MEI.stelln_schreibn(rest, alt.spoitn) OIDA
+        GIB ZRUCK WOAHR OIDA
+    PASST SCHO
+
+    FUNKTIAUN zua()
+        MEI.db.zua() OIDA
+    PASST SCHO
+PASST SCHO
