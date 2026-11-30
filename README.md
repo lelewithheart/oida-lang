@@ -196,6 +196,20 @@ Die Tests:
 cargo test
 ```
 
+Dazu gehört eine kleine Runde **Beschuss** (`uebersetzer/tests/beschuss.rs`): Ein Erzeuger baut
+zufällige, aber richtige Programme (Zahlen, Texte, Listen, Verzeichnisse, Strukturen, Objekte,
+Funktionen auch mit Rekursion und Listen als Parameter, Schleifen, Verzweigungen, Texte mit
+eingesetzten Werten) und rechnet selbst aus, was sie ausgeben müssen. Jedes wird mit und ohne
+Optimierung und in Teilen übersetzt; alle müssen genau das ausgeben, und am Ende darf nichts
+übrig sein. Dazu kommen die Beispiele und Testprogramme, an zufälligen Stellen verdorben (ein
+Wort weg, eine Zeile doppelt, ein fremdes Zeichen hinein ...): Dazu muss der Compiler eine Meldung
+bringen oder ein Programm bauen, abstürzen oder hängen darf er nie, und auch die Schnittstelle
+für Editoren und das Zammramen nicht. Eine große Runde:
+
+```
+OIDA_BESCHUSS=300 OIDA_SAMEN=7 cargo test --release --test beschuss -- --ignored --nocapture
+```
+
 ### Installer bauen
 
 ```
@@ -464,7 +478,7 @@ Windows und Linux), und mit Neovim unter Linux. Helix und die anderen Editoren s
 ausprobiert; was dort anders ist, schreibt man am besten als Fehler auf GitHub.
 
 
-## Die Sprache (v0.57)
+## Die Sprache (v0.58)
 
 ### Typen
 
@@ -577,7 +591,8 @@ SCHREIB(TITL, MITTE_X, TEMPO, is_drin(1000)) OIDA    # Mei Spü 480 200.0 FOISCH
   Zahlen und Texte.
 - Verknüpfen: `UND`, `ODA`, `NED`. Die rechte Seite wird nur ausgerechnet, wenn sie gebraucht wird.
 - Umwandeln: `ZOI(...)`, `KOMMAZOI(...)`, `KETTN(...)`, zum Beispiel `"I bin " + KETTN(alter)`
-  oder `ZOI("17") + 1`.
+  oder `ZOI("17") + 1`. `KETTN(...)` geht mit jedem Wert: Eine Struktur, Liste oder ein Objekt
+  wird zu dem Text, den `SCHREIB` ausgeben würde.
 - Rechnen und gleich zuweisen: `x += 1`, ebenso `-=`, `*=`, `/=`, `%=`. Bei Texten hängt `+=` an.
 
 Rangfolge von schwach zu stark: `ODA`, `UND`, `NED`, Vergleiche, `+ -`, `* / %`, Minus als Vorzeichen.
@@ -1767,8 +1782,9 @@ SCHREIB($"Doppet: {punkte * 2}, vü? {punkte > 1000}") OIDA  # Doppet: 2400, vü
 - `{wert:2}` schreibt eine Zahl mit genau zwei Kommastellen (gerundet). Dasselbe als Funktion:
   `AUF STÖN(preis, 2)` ist `"3.14"`.
 - Eine geschweifte Klammer selbst schreibt man doppelt: `$"{{so}}"` ist `{so}`.
-- Es gehen Zahlen, Texte und `JONA`. Eine Liste oder Struktur setzt man noch nicht direkt ein
-  (einzelne Felder schon).
+- Es geht jeder Wert: Zahlen, Texte und `JONA` wie sie sind; eine Struktur, Liste, ein
+  Verzeichnis, Objekt oder eine Aufzählung so, wie `SCHREIB` sie ausgibt
+  (`$"{p}"` ist `Paar(1, "zwa")`, `$"{l}"` ist `[1, 2, 3]`).
 - Ein Text ohne `$` bleibt, wie er ist: `"{nix}"` ist genau das.
 
 Das Ergebnis ist ein gewöhnlicher Text (`KETTN`). Der Compiler macht daraus dasselbe, was man
@@ -4139,7 +4155,8 @@ uebersetzer/           der Compiler (Rust), ergibt oida.exe (unter Linux: oida)
   src/pakete.rs          der Befehl oida hol
   src/main.rs            der Befehl oida
   build.rs               baut die Laufzeit und packt sie in die oida.exe
-  tests/                 Tests von Anfang bis Ende (.oida -> Programm -> Ausgabe)
+  tests/                 Tests von Anfang bis Ende (.oida -> Programm -> Ausgabe); beschuss.rs:
+                         zufällige und verdorbene Programme
 laufzeit/              Laufzeitbibliothek (Rust), wird in jedes Programm gelinkt:
                        Ausgabe, Texte, Listen und Objekte samt Freigeben, Umwandlungen,
                        Fehler beim Laufen
@@ -4191,7 +4208,6 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
 - Ein `FEHLA` hat eine Meldung und höchstens eine Art (einen Wert einer Aufzählung); eigene Daten
   (etwa die Nummer einer Zeile) trägt er nicht, außer in der Meldung. Die Fehler aus der
   Bibliothek haben noch keine Arten.
-- In einen Text mit `$` lassen sich Listen und Strukturen noch nicht als Ganzes einsetzen.
 - Schnittstellen: Eine Schnittstelle kann nicht von einer anderen erben, hat keine fertigen
   Methoden und kann selbst keine Vorlage sein (`SCHNITTSTÖ Sammlung VON T`). Können die Elemente einer
   hingeschriebenen Liste mehrere gemeinsame Schnittstellen, gilt die erste.
@@ -4200,7 +4216,7 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   als Muster steht nur direkt hinter `BEI`, nicht in einer Klammer, und nicht bei einem
   `VIELLEICHT`. Bei Objekten und Tupeln prüft der Compiler nicht, ob ein Fall fehlt.
 - Aufzählungen mit Daten: Sie gehen noch nicht als JSON, nicht als Art eines `FEHLA`, nicht als
-  Vorlage (`AUFZÖHLUNG Vielleicht VON T`) und nicht mit `KETTN(...)`. Im Speicher braucht jeder Wert Platz für
+  Vorlage (`AUFZÖHLUNG Vielleicht VON T`). Im Speicher braucht jeder Wert Platz für
   die Daten aller Werte zusammen, nur gleiche Typen teilen sich einen Platz; so sparsam wie eine
   `union` in C ist das nicht.
 - Parameter mit Vorgabe: Die Vorgabe kann die anderen Parameter nicht verwenden
@@ -4367,7 +4383,7 @@ größeres Programm neben RogueWave.
 | 50 | [Schnelleres Übersetzen](#wie-lang-dauert-das-übersetzen): große Programme in Teilen auf allen Kernen (RogueWave 3,7 s -> 1,3 s), ein Zwischenspeicher für Teile und fertige Programme (ohne Änderung 0,2 s), `--zeit` und `--frisch` | fertig |
 | 51 | [Editor-Hilfe außerhalb von VS Code](#in-anderen-editoren-programmieren): `oida lsp`, ein Language Server mit Fehlern, Einfärben, Vorschlägen, Beschreibungen, Springen, Gliederung und Zammramen; mit Neovim ausprobiert | fertig |
 | 52 | [Pakete](#pakete-bibliotheken-von-anderen-holen) mit Versionen (`oida hol wer/paket@^1.2`, die Marken auf GitHub) und einem Verzeichnis ([`oida-pakete`](https://github.com/lelewithheart/oida-pakete), `oida hol name`, `oida suach`) | fertig |
-| 53 | Den Compiler mit zufälligen Programmen beschießen | offen |
+| 53 | Den Compiler mit [zufälligen Programmen beschießen](#bauen): ein Erzeuger mit bekannter Ausgabe (optimiert, ohne Optimierung, in Teilen) und verdorbene Programme gegen Compiler, Editor-Schnittstelle und Zammramen; in jedem `cargo test` eine kleine Runde | fertig |
 | 54 | Ein zweites größeres Programm neben RogueWave, und beheben, was dabei nervt | offen |
 | 55 | Eine Einführung zum Lernen | offen |
 | 56 | Noch einmal messen und mit C# vergleichen | offen |

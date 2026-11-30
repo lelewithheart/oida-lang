@@ -77,6 +77,9 @@ struct Zustand {
     puffer: Vec<u8>,
     /// Stand des Zufallsgenerators. 0 heißt: noch nicht gestartet.
     zufall: u64,
+    /// Wird gerade ein Wert zu einem Text (`KETTN(x)`, `$"{x}"`), geht die Ausgabe hierher statt
+    /// hinaus. Ein Stapel, weil das ineinander vorkommen kann.
+    fang: Vec<Vec<u8>>,
 }
 
 /// Erlaubt eine veränderliche globale Variable ohne Sperre.
@@ -87,7 +90,7 @@ struct Einzeln(UnsafeCell<Zustand>);
 unsafe impl Sync for Einzeln {}
 
 /// Der Zustand des Hauptprogramms.
-static HAUPT: Einzeln = Einzeln(UnsafeCell::new(Zustand { puffer: Vec::new(), zufall: 0 }));
+static HAUPT: Einzeln = Einzeln(UnsafeCell::new(Zustand { puffer: Vec::new(), zufall: 0, fang: Vec::new() }));
 
 /// Hat das Programm je einen weiteren Thread gestartet? Solange nicht, ist alles wie immer.
 static MEHRERE: AtomicBool = AtomicBool::new(false);
@@ -160,7 +163,7 @@ fn es_gibt_mehrere() {
 /// Am Anfang eines Threads, der mit `NEBNBEI` gestartet wurde: Er bekommt seinen
 /// eigenen Ausgabepuffer und seinen eigenen Zufall.
 fn thread_beginnt(samen: u64) {
-    let eigener = Box::new(Zustand { puffer: Vec::with_capacity(4096), zufall: samen_mischen(samen) });
+    let eigener = Box::new(Zustand { puffer: Vec::with_capacity(4096), zufall: samen_mischen(samen), fang: Vec::new() });
     EIGENER.set(Box::into_raw(eigener));
 }
 
@@ -1096,7 +1099,12 @@ fn puffer_leeren(puffer: &mut Vec<u8>) {
 }
 
 fn schreib(inhalt: &[u8]) {
-    let puffer = &mut zustand().puffer;
+    let z = zustand();
+    if let Some(fang) = z.fang.last_mut() {
+        fang.extend_from_slice(inhalt);
+        return;
+    }
+    let puffer = &mut z.puffer;
     if puffer.len() + inhalt.len() > PUFFER_GROESSE {
         puffer_leeren(puffer);
     }
@@ -1208,6 +1216,20 @@ pub unsafe extern "C" fn oida_schreib_text_zitiert(text: *const TextKopf) {
     schreib(b"\"");
     schreib(unsafe { bytes(text) });
     schreib(b"\"");
+}
+
+/// Ab jetzt wird, was ausgegeben würde, zu einem Text gesammelt (für `KETTN(x)` bei Werten,
+/// die keinen eigenen Weg zum Text haben: Strukturen, Listen, Objekte ...). Siehe [`oida_text_fangen_aus`].
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_text_fangen_an() {
+    zustand().fang.push(Vec::new());
+}
+
+/// Der Text, der seit [`oida_text_fangen_an`] gesammelt wurde; die Ausgabe geht wieder hinaus.
+#[unsafe(no_mangle)]
+pub extern "C" fn oida_text_fangen_aus() -> *mut TextKopf {
+    let gesammelt = zustand().fang.pop().unwrap_or_default();
+    neuer_text(&gesammelt)
 }
 
 #[unsafe(no_mangle)]

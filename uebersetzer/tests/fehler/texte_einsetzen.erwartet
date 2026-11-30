@@ -1,5 +1,3 @@
-:11:18: Aus ana LISTN VON ZOI kaun i ka KETTN mochn.
-:12:18: Aus ana Punkt kaun i ka KETTN mochn.
 :13:28: 'gibtsned' kenn i ned. Host des mit SOG AU augsogt?
 :14:35: 'AUF STÖN' wü ois 1. Wert a KOMMAZOI, du gibst eam a KETTN.
 :15:30: A ZOI + a KETTN? Des geht si ned aus. Nimm KETTN(...) zum Umwandln.
@@ -12,4 +10,4 @@
 :21:21: A Punkt == a LISTN VON ZOI? Des geht si ned aus.
 :22:14: A LISTN VON ZOI == a LISTN VON KETTN? Des geht si ned aus.
 :23:21: A Punkt < a Punkt? Des geht si ned aus.
-Na, des wird nix: 14 Fehler.
+Na, des wird nix: 12 Fehler.

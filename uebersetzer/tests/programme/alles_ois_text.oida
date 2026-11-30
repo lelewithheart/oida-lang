@@ -1,0 +1,23 @@
+# Jeder Wert lässt sich in einen Text verwandeln: so, wie SCHREIB ihn ausgibt.
+AUFZÖHLUNG Form
+    PUNKT
+    KREIS(radius KOMMAZOI)
+PASST SCHO
+STRUKTUR Paar
+    links ZOI
+    rechts KETTN
+PASST SCHO
+KLASSE Hund
+    nam KETTN = "Bello"
+PASST SCHO
+SOG AU p = Paar(1, "zwa") OIDA
+SOG AU l = [1, 2, 3] OIDA
+SOG AU v = VAZEICHNIS VON KETTN UND ZOI() OIDA
+v["a"] = 1 OIDA
+SOG AU h = Hund() OIDA
+SOG AU vl VIELLEICHT ZOI = NIX OIDA
+SOG AU t = $"p={p} l={l} v={v} h={h} f={Form.KREIS(2)} g={Form.PUNKT} n={vl} [{[p, p]}]" OIDA
+SCHREIB(t) OIDA
+SCHREIB(KETTN(p) + "!", LÄNGN(KETTN(l))) OIDA
+SCHREIB("vorher") OIDA
+SCHREIB($"innen {KETTN(p)} und {LÄNGN($"{l}")}") OIDA

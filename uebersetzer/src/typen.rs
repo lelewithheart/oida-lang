@@ -4316,7 +4316,14 @@ impl Pruefer<'_> {
                     }
                 }
                 // Eine Aufzählung wird zum Namen ihres Werts (KETTN) oder zu seiner Nummer (ZOI).
+                // Jeder andere Wert wird zu dem Text, den SCHREIB ausgeben würde.
+                let als_text = ziel == Typ::Kettn
+                    && matches!(
+                        von,
+                        Typ::Struktur(_) | Typ::Liste(_) | Typ::Klasse(_) | Typ::Funktion(_) | Typ::Verzeichnis(_) | Typ::Vielleicht { .. } | Typ::Ergebnis(_)
+                    );
                 let erlaubt = von == ziel
+                    || als_text
                     || (self.ist_aufzaehlung(von) && (ziel == Typ::Zoi || (ziel == Typ::Kettn && !self.hat_daten(von))))
                     || matches!(
                         (von, ziel),
@@ -6897,7 +6904,7 @@ mod tests {
         assert_eq!(fehler("SCHREIB(AUF STÖN(\"x\", 2)) OIDA").meldung, "'AUF STÖN' wü ois 1. Wert a KOMMAZOI, du gibst eam a KETTN.");
         // Der Text mit eingesetzten Werten ist ein gewöhnlicher Text.
         assert_eq!(typ_von("$\"a {1 + 2} b {2.5:1} {WOAHR}\""), Typ::Kettn);
-        assert_eq!(fehler("SCHREIB($\"{[1]}\") OIDA").meldung, "Aus ana LISTN VON ZOI kaun i ka KETTN mochn.");
+        assert_eq!(fehler("SCHREIB(ZOI([1])) OIDA").meldung, "Aus ana LISTN VON ZOI kaun i ka ZOI mochn.");
     }
 
     const WESEN: &str = "KLASSE Wesen\n name KETTN\n lebn ZOI = 100\n \
@@ -7819,7 +7826,7 @@ mod tests {
             ("SOG AU f = Form.PUNKT(1) OIDA", "'Form.PUNKT' hot kane Daten dabei. Loss de Klammer weg."),
             ("SOG AU f = Form.KREIS(1, 2) OIDA", "'Form.KREIS' hot an Wert dabei (radius), du gibst eam 2 Werte."),
             ("SOG AU f = Form.KREIS(\"a\") OIDA", "'Form.KREIS' wü fia 'radius' a KOMMAZOI, du gibst eam a KETTN."),
-            ("SOG AU t = KETTN(Form.PUNKT) OIDA", "Aus ana Form kaun i ka KETTN mochn."),
+            ("SOG AU t = KOMMAZOI(Form.PUNKT) OIDA", "Aus ana Form kaun i ka KOMMAZOI mochn."),
             (
                 "SOG AU f = Form.PUNKT OIDA\nJE NOCHDEM f\n BEI Form.KREIS(a, b) DAUN\n SUNST\nPASST SCHO",
                 "'Form.KREIS' hot an Wert dabei (radius), in da Klammer stehn 2. Fia des, wos d' ned brauchst, schreib _.",

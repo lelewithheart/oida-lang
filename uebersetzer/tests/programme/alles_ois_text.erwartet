@@ -1,0 +1,4 @@
+p=Paar(1, "zwa") l=[1, 2, 3] v={"a": 1} h=Hund("Bello") f=KREIS(2.0) g=PUNKT n=NIX [[Paar(1, "zwa"), Paar(1, "zwa")]]
+Paar(1, "zwa")! 9
+vorher
+innen Paar(1, "zwa") und 9

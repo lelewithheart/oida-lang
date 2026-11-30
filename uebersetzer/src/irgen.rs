@@ -89,6 +89,8 @@ declare void @oida_ende()
 declare void @oida_schreib_zoi(i64)
 declare void @oida_schreib_kommazoi(double)
 declare void @oida_schreib_text(ptr)
+declare void @oida_text_fangen_an()
+declare ptr @oida_text_fangen_aus()
 declare void @oida_schreib_text_zitiert(ptr)
 declare void @oida_schreib_leer()
 declare void @oida_schreib_zeilenende()
@@ -3288,6 +3290,18 @@ impl<'m, 't> FunktionsBau<'m, 't> {
             let (kurz, t) = (self.temp(), self.temp());
             self.zeile(&format!("{kurz} = call double @oida_komma32_kurz(float {w})"));
             self.zeile(&format!("{t} = call ptr @oida_kommazoi_zu_text(double {kurz})"));
+            return t;
+        }
+        // Alles andere wird zu dem Text, den SCHREIB ausgeben würde: Die Ausgabe wird dafür eingefangen.
+        let eigener_weg = matches!(von, Typ::Zoi | Typ::Kommazoi | Typ::Kettn | Typ::Fehla)
+            || matches!(von, Typ::Struktur(n) if { let s = &self.modul.typen.strukturen[n as usize]; !s.werte.is_empty() && !s.hat_daten() });
+        if ziel == Typ::Kettn && !eigener_weg {
+            self.zeile("call void @oida_text_fangen_an()");
+            let name = self.marke("jt");
+            let befehle = self.modul.schreib_befehle(von, w, false, &name);
+            self.code.push_str(&befehle);
+            let t = self.temp();
+            self.zeile(&format!("{t} = call ptr @oida_text_fangen_aus()"));
             return t;
         }
         if let Typ::Struktur(n) = von {
