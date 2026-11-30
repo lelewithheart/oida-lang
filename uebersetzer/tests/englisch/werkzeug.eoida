@@ -1,0 +1,5 @@
+# Another English file.
+
+FUNCTION double_it(n INT) RETURNS INT
+    RETURN n * 2 DUDE
+END

@@ -213,7 +213,7 @@ function untersuche(dokument) {
 async function zeigeFehler(dokument) {
     // (In der Bibliothek zum Nachlesen wird nichts unterstrichen: Sie ist mit den Wörtern des
     // Compilers geschrieben, auch wenn hier ein eigenes Wörterbuch gilt.)
-    if (dokument.languageId !== 'oida' || dokument.uri.scheme === BIBLIOTHEK) {
+    if (!istOida(dokument) || dokument.uri.scheme === BIBLIOTHEK) {
         return;
     }
     const version = dokument.version;
@@ -300,24 +300,33 @@ function kleinSchreiben(dokument, getippt, antwort) {
     return klein > gross;
 }
 
-/** Die Bausteine (wenn, solong, funktiaun ...) aus snippets/oida.json; die Datei erzeugt der Compiler. */
-let bausteine = null;
+/** Ist das ein OIDA-Programm (mit den Wörtern aus dem Wörterbuch, oder englisch als .eoida)? */
+function istOida(dokument) {
+    return dokument.languageId === 'oida' || dokument.languageId === 'eoida';
+}
 
-function ladeBausteine() {
-    if (bausteine === null) {
-        bausteine = [];
+/**
+ * Die Bausteine (wenn, solong, funktiaun ...) aus snippets/oida.json, für .eoida-Dateien aus
+ * snippets/eoida.json; die Dateien erzeugt der Compiler.
+ */
+const bausteine = {};
+
+function ladeBausteine(dokument) {
+    const sprache = dokument && dokument.languageId === 'eoida' ? 'eoida' : 'oida';
+    if (!bausteine[sprache]) {
+        bausteine[sprache] = [];
         try {
-            const datei = path.join(ordnerDerErweiterung, 'snippets', 'oida.json');
+            const datei = path.join(ordnerDerErweiterung, 'snippets', `${sprache}.json`);
             for (const [name, b] of Object.entries(JSON.parse(fs.readFileSync(datei, 'utf8')))) {
                 if (b && typeof b === 'object' && b.prefix && b.body) {
-                    bausteine.push({ name, kuerzel: String(b.prefix), text: [].concat(b.body).join('\n'), was: b.description || '' });
+                    bausteine[sprache].push({ name, kuerzel: String(b.prefix), text: [].concat(b.body).join('\n'), was: b.description || '' });
                 }
             }
         } catch (fehler) {
             protokoll.appendLine(`Die Bausteine lassen sich nicht lesen: ${fehler.message}`);
         }
     }
-    return bausteine;
+    return bausteine[sprache];
 }
 
 /** Ein Baustein in Kleinbuchstaben: Nur die Wörter der Sprache (ganz groß geschrieben) werden klein, `${1:Name}` bleibt. */
@@ -664,7 +673,7 @@ const vorschlaege = {
         const davor = zeile.toUpperCase();
         const klein = kleinSchreiben(dokument, /[\p{L}\p{N}_]*$/u.exec(zeile)[0], antwort);
         const schreib = (text) => (klein ? text.toLowerCase() : text);
-        const bausteinListe = ladeBausteine().map((b) => {
+        const bausteinListe = ladeBausteine(dokument).map((b) => {
             const eintrag = new vscode.CompletionItem({ label: schreib(b.name), description: 'Baustein' }, vscode.CompletionItemKind.Snippet);
             const text = klein ? kleinerBaustein(b.text) : b.text;
             eintrag.insertText = new vscode.SnippetString(text);
@@ -1063,7 +1072,7 @@ const bibliothekTexte = {
 
 async function ausfuehren(nurUebersetzen, testen = false) {
     const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.document.languageId !== 'oida') {
+    if (!editor || !istOida(editor.document)) {
         vscode.window.showInformationMessage('Moch zerst a .oida-Datei auf.');
         return undefined;
     }
@@ -1151,7 +1160,7 @@ const debugEinstellungen = {
     resolveDebugConfiguration(ordner, einstellungen) {
         if (!einstellungen.type && !einstellungen.request && !einstellungen.name) {
             const editor = vscode.window.activeTextEditor;
-            if (!editor || editor.document.languageId !== 'oida') {
+            if (!editor || !istOida(editor.document)) {
                 vscode.window.showInformationMessage('Moch zerst a .oida-Datei auf.');
                 return undefined;
             }
@@ -1168,7 +1177,7 @@ const debugEinstellungen = {
             return undefined;
         }
         for (const dokument of vscode.workspace.textDocuments) {
-            if (dokument.languageId === 'oida' && dokument.isDirty && !dokument.isUntitled && !(await dokument.save())) {
+            if (istOida(dokument) && dokument.isDirty && !dokument.isUntitled && !(await dokument.save())) {
                 return undefined;
             }
         }
@@ -1222,7 +1231,7 @@ const debugAdapter = {
 /** F5: mit dem Debugger starten. Gibt es keinen, startet das Programm ohne. */
 async function debuggen() {
     const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.document.languageId !== 'oida') {
+    if (!editor || !istOida(editor.document)) {
         vscode.window.showInformationMessage('Moch zerst a .oida-Datei auf.');
         return false;
     }
@@ -1255,7 +1264,7 @@ async function debuggen() {
 
 async function woerterbuchOeffnen() {
     const editor = vscode.window.activeTextEditor;
-    const antwort = editor && editor.document.languageId === 'oida'
+    const antwort = editor && istOida(editor.document)
         ? await untersuche(editor.document)
         : await frageCompiler('', undefined);
     if (!antwort) {
@@ -1290,7 +1299,9 @@ const formatierer = {
             let meldungen = '';
             let prozess;
             try {
-                prozess = cp.spawn(compiler, ['--formatier', ...woerterbuchArgumente()], { windowsHide: true });
+                // Der Dateiname sagt dem Compiler, welche Wörter gelten (.eoida: englische).
+                const woher = dokument.isUntitled ? [] : [dokument.fileName];
+                prozess = cp.spawn(compiler, ['--formatier', ...woerterbuchArgumente(), ...woher], { windowsHide: true });
             } catch (e) {
                 melde(`I kaun ${compiler} ned startn: ${e.message}`);
                 fertig([]);
@@ -1324,7 +1335,7 @@ function activate(kontext) {
     ordnerDerErweiterung = kontext.extensionPath;
     fehlerListe = vscode.languages.createDiagnosticCollection('oida');
     protokoll = vscode.window.createOutputChannel('OIDA');
-    const sprache = { language: 'oida' };
+    const sprache = [{ language: 'oida' }, { language: 'eoida' }];
 
     kontext.subscriptions.push(
         fehlerListe,
@@ -1349,7 +1360,7 @@ function activate(kontext) {
         vscode.commands.registerCommand('oida.woerterbuchOeffnen', woerterbuchOeffnen),
         vscode.workspace.onDidOpenTextDocument(zeigeFehler),
         vscode.workspace.onDidChangeTextDocument((e) => {
-            if (e.document.languageId === 'oida') {
+            if (istOida(e.document)) {
                 zeigeFehlerBald(e.document);
             }
         }),

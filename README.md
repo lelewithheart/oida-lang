@@ -472,7 +472,8 @@ comment-token = "#"
 language-servers = ["oida"]
 ```
 
-Bei anderen Editoren ist es dasselbe: als Befehl `oida lsp`, für Dateien mit der Endung `.oida`.
+Bei anderen Editoren ist es dasselbe: als Befehl `oida lsp`, für Dateien mit der Endung `.oida`
+(und `.eoida`, siehe [Englische Wörter](#englische-wörter-eoida)).
 Liegt `oida` nicht im PATH, steht dort der ganze Pfad.
 
 Ausprobiert ist er mit einem Test, der ihn wie ein Editor anspricht (bei jedem Bauen, unter
@@ -480,7 +481,7 @@ Windows und Linux), und mit Neovim unter Linux. Helix und die anderen Editoren s
 ausprobiert; was dort anders ist, schreibt man am besten als Fehler auf GitHub.
 
 
-## Die Sprache (v0.61)
+## Die Sprache (v0.62)
 
 Wer noch nie programmiert hat, fängt besser mit der [Einführung](einfuehrung/README.md) an: Sie
 erklärt dasselbe langsam, Lektion für Lektion. Hier steht alles auf einmal, zum Nachschlagen.
@@ -4091,6 +4092,66 @@ Wörterbuch, das beim Bauen in die `oida.exe` eingebaut wurde. Für einzelne Auf
 Achtung: Die Beispiele und die Tests sind mit den Standard-Wörtern geschrieben. Wer `WENN`
 umtauft, muss sie dort auch umtaufen.
 
+### Englische Wörter: .eoida
+
+Eine Datei mit der Endung `.eoida` ist mit englischen Wörtern geschrieben. Es ist dieselbe
+Sprache, nur die Wörter sind andere; statt `OIDA` steht am Ende einer Anweisung `DUDE` (`OIDA`
+geht auch).
+
+```
+STRUCT Point
+    x INT
+    y INT
+END
+
+FUNCTION divide(a INT, b INT) RETURNS INT OR ERROR
+    IF b == 0 THEN
+        RETURN ERROR("cannot divide by zero") DUDE
+    END
+    RETURN a / b DUDE
+END
+
+LET numbers LIST OF INT = [] DUDE
+FOR i FROM 1 TO 5 DO
+    ADD(numbers, i * i) DUDE
+END
+LET count = MAP OF STRING AND INT() DUDE
+count["a"] = (count["a"] OR ELSE 0) + 1 DUDE
+
+TRY q = divide(20, 0)
+    PRINT(q) DUDE
+CATCH e
+    PRINT("Error:", e.meldung) DUDE
+END
+```
+
+```
+oida haupt.eoida --renn
+```
+
+- Die Wörter stehen in [`woerterbuch_englisch.txt`](woerterbuch_englisch.txt), im selben Format
+  wie oben. Sie sind fest eingebaut; ein eigenes `woerterbuch.txt` ändert sie nicht.
+- Einige, die nicht eins zu eins gehen: `LET` (`SOG AU`), `OF` (in `LIST OF INT`,
+  `MAP OF STRING AND INT`, `FUNCTION f OF T`; dasselbe wie `FROM` in `FOR i FROM 1 TO 10`),
+  `OR ELSE` (`ODA HOID`), `STRING` (`KETTN`), `NOTHING` (`NIX`), `SELF` (`SÖWA`), `USE`
+  (`BRAUCH`), `PARSE INT` (`ZOI AUS`), `TO JSON` und `FROM JSON OF T` (`OIS JSON`,
+  `AUS JSON VON T`), `IMPLEMENTS` (`KAUN`), `SPAWN` und `AWAIT` (`NEBNBEI`, `WOAT AUF`), `TEST`
+  und `EXPECT` (`TESTFOI`, `ERWOAT`).
+- **Gemischt geht:** Eine `.eoida`-Datei holt Dateien im Dialekt dazu und umgekehrt, und
+  `BRAUCH "teil"` (`USE "teil"`) findet `teil.oida` und `teil.eoida`. Jede Datei hat ihre eigenen
+  Wörter.
+- `oida format`, `oida doku`, die Schnittstelle für Editoren, `oida lsp` und die
+  [VS-Code-Erweiterung](#in-vs-code-programmieren) erkennen `.eoida` an der Endung.
+- Englisch sind nur die Wörter der Sprache. Die Bibliothek heißt weiter so, wie sie im Dialekt
+  geschrieben ist (`lies_datei`, `f.meldung`, `Wirt`), die Meldungen des Compilers sind im
+  Dialekt, und `SCHREIB` gibt `WOAHR` und `FOISCH` aus (in `.eoida` heißen sie `TRUE` und
+  `FALSE`, ausgegeben werden sie wie immer).
+- Wie im Dialekt sind die Wörter keine Namen mehr, auch klein geschrieben nicht. Auf Englisch
+  trifft das mehr gewöhnliche Wörter: `list`, `map`, `text`, `string`, `in`, `to`, `of`, `step`,
+  `test`, `find` oder `add` kann keine Variable heißen. Die eingebauten Funktionen (`LENGTH`,
+  `MIN`, `ROUND` ...) gelten nur mit einer Klammer dahinter, und hinter einem Punkt ist jedes
+  Wort ein Name.
+
 
 ## Fehlermeldungen
 
@@ -4488,7 +4549,7 @@ größeres Programm neben RogueWave.
 | 54 | Ein [zweites größeres Programm](#ein-zweites-programm-die-tafel) neben RogueWave: die Tafel im Browser (Wirt, Sockn, SQLite); was dabei genervt hat, ist jetzt [`w.api`](#ein-http-server-brauch-wirt) (Wege, die scheitern dürfen) | fertig |
 | 55 | Eine [Einführung zum Lernen](einfuehrung/README.md): zwölf Lektionen mit Programmen, Aufgaben und Lösungen; jedes Programm darin prüft ein Test (Ausgabe und dass es wörtlich im Text steht) | fertig |
 | 56 | [Noch einmal messen](#wie-schnell-ist-das) und mit C# vergleichen: ein zehntes Programm (Verzeichnisse) in allen Sprachen; die Schwäche dort behoben (575 ms -> 120 ms, `HAU AUSSE` nicht mehr so teuer wie das ganze Verzeichnis); im Mittel braucht C# 1,83-mal so lang wie OIDA | fertig |
-| 57 | Englische Wörter: Dateien mit `.eoida` | offen |
+| 57 | [Englische Wörter](#englische-wörter-eoida): Dateien mit `.eoida` (`DUDE` statt `OIDA`), gemischt mit Dateien im Dialekt; Formatieren, Editor, Language Server und VS Code kennen sie | fertig |
 | 58 | macOS (gebaut ohne Mac; gilt als ungeprüft, bis es jemand auf einem Mac getestet hat) | offen |
 
 Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen

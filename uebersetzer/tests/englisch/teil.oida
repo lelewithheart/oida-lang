@@ -1,0 +1,8 @@
+# Eine Datei im Dialekt, die ein englisches Programm dazuholt.
+
+FUNKTIAUN griaß(wen KETTN) GIBT ZRUCK KETTN
+    WENN wen == "" DAUN
+        GIB ZRUCK "Servas!" OIDA
+    PASST SCHO
+    GIB ZRUCK "Servas, " + wen + "!" OIDA
+PASST SCHO

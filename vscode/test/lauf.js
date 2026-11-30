@@ -275,6 +275,34 @@ const pruefungen = {
         ]);
     },
 
+    async 'Eine .eoida-Datei hat englische Wörter'() {
+        const dokument = await oeffne(schreibe('englisch.eoida', 'LET age = 17\nPRINT(age) DUDE\n'));
+        assert.strictEqual(dokument.languageId, 'eoida');
+        const fehler = await bis('Fehler erscheint', () => {
+            const liste = vscode.languages.getDiagnostics(dokument.uri);
+            return liste.length > 0 ? liste : null;
+        });
+        assert.deepStrictEqual(fehler.map((f) => f.message), ['Heast, wo is des DUDE?']);
+        const aenderung = new vscode.WorkspaceEdit();
+        aenderung.insert(dokument.uri, new vscode.Position(0, 12), ' DUDE');
+        assert.ok(await vscode.workspace.applyEdit(aenderung));
+        await bis('Fehler verschwindet', () => vscode.languages.getDiagnostics(dokument.uri).length === 0);
+        const liste = await tokens(dokument);
+        assert.ok(liste.some(([z, s, , art]) => z === 0 && s === 0 && art === 'keyword'), JSON.stringify(liste)); // LET
+        // Formatieren mit denselben Wörtern.
+        const umbau = new vscode.WorkspaceEdit();
+        umbau.replace(dokument.uri, new vscode.Range(0, 0, dokument.lineCount, 0), 'if TRUE then\nprint(1) dude\nend\n');
+        assert.ok(await vscode.workspace.applyEdit(umbau));
+        const aenderungen = await bis('Formatieren', async () => {
+            const l = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', dokument.uri, { tabSize: 4, insertSpaces: true });
+            return l && l.length > 0 ? l : null;
+        });
+        const bearbeitung = new vscode.WorkspaceEdit();
+        bearbeitung.set(dokument.uri, aenderungen);
+        await vscode.workspace.applyEdit(bearbeitung);
+        assert.strictEqual(dokument.getText(), 'IF TRUE THEN\n    PRINT(1) DUDE\nEND\n');
+    },
+
     async 'Wörter werden nach ihrer Art eingefärbt'() {
         const dokument = await oeffne(schreibe('farben.oida',
             'SOG AU größe = 5 OIDA\nSCHREIB(hoch(größe), "ä", WOAHR, ZOI(1.5)) OIDA\n'));
@@ -744,8 +772,8 @@ const pruefungen = {
         const taste = (befehl) => paket.keybindings.filter((t) => t.command === befehl).map((t) => t.key);
         assert.deepStrictEqual(taste('oida.debuggen'), ['f5']);
         assert.deepStrictEqual(taste('oida.starten'), ['ctrl+f5']);
-        assert.deepStrictEqual(paket.breakpoints, [{ language: 'oida' }]);
-        assert.deepStrictEqual(paket.debuggers.map((d) => [d.type, d.languages]), [['oida', ['oida']]]);
+        assert.deepStrictEqual(paket.breakpoints, [{ language: 'oida' }, { language: 'eoida' }]);
+        assert.deepStrictEqual(paket.debuggers.map((d) => [d.type, d.languages]), [['oida', ['oida', 'eoida']]]);
         const befehle = await vscode.commands.getCommands(true);
         assert.ok(befehle.includes('oida.debuggen'), 'den Befehl oida.debuggen gibt es nicht');
     },

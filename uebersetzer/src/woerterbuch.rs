@@ -287,6 +287,15 @@ pub struct Woerterbuch {
 /// Das Wörterbuch, das beim Bauen in den Compiler eingebaut wird.
 pub const EINGEBAUT: &str = include_str!("../../woerterbuch.txt");
 
+/// Die englischen Wörter für Dateien mit der Endung `.eoida`. Sie sind fest eingebaut: Ein
+/// eigenes `woerterbuch.txt` ändert sie nicht.
+pub const ENGLISCH: &str = include_str!("../../woerterbuch_englisch.txt");
+
+/// Ist das eine Datei mit englischen Wörtern (Endung `.eoida`)?
+pub fn is_englisch(pfad: &std::path::Path) -> bool {
+    pfad.extension().is_some_and(|e| e.eq_ignore_ascii_case("eoida"))
+}
+
 /// Groß-/Kleinschreibung ist bei Schlüsselwörtern egal.
 pub fn norm(wort: &str) -> String {
     wort.to_uppercase()
@@ -305,6 +314,19 @@ impl Woerterbuch {
     pub fn eingebaut() -> Woerterbuch {
         Woerterbuch::laden(EINGEBAUT, "eingebaut")
             .unwrap_or_else(|e| panic!("Das eingebaute Wörterbuch ist kaputt: {e}"))
+    }
+
+    /// Die englischen Wörter (für `.eoida`).
+    pub fn englisch() -> &'static Woerterbuch {
+        static ENGLISCHE: std::sync::OnceLock<Woerterbuch> = std::sync::OnceLock::new();
+        ENGLISCHE.get_or_init(|| {
+            Woerterbuch::laden(ENGLISCH, "englisch (.eoida)").unwrap_or_else(|e| panic!("Das englische Wörterbuch ist kaputt: {e}"))
+        })
+    }
+
+    /// Die Wörter für diese Datei: bei `.eoida` die englischen, sonst diese hier.
+    pub fn fuer_datei<'a>(&'a self, pfad: Option<&std::path::Path>) -> &'a Woerterbuch {
+        if pfad.is_some_and(is_englisch) { Woerterbuch::englisch() } else { self }
     }
 
     /// Liest ein Wörterbuch. `herkunft` ist der Dateiname für Fehlermeldungen.

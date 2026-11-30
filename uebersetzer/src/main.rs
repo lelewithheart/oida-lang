@@ -87,7 +87,7 @@ fn oida_dateien_in(ordner: &Path, dateien: &mut Vec<PathBuf>) {
             if !name.starts_with('.') && name != "pakete" && name != "target" {
                 oida_dateien_in(&pfad, dateien);
             }
-        } else if pfad.extension().is_some_and(|e| e == "oida") {
+        } else if pfad.extension().is_some_and(|e| e == "oida" || e == "eoida") {
             dateien.push(pfad);
         }
     }
@@ -128,7 +128,7 @@ fn formatieren(argumente: &[String]) -> Result<ExitCode, String> {
         let ergebnis = std::fs::read(datei)
             .map_err(|e| format!("I kaun de Datei ned lesn: {e}"))
             .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "Des is ka UTF-8.".to_string()))
-            .and_then(|text| oida_uebersetzer::format::formatiere(&text, &wb).map(|neu| (text, neu)));
+            .and_then(|text| oida_uebersetzer::format::formatiere(&text, wb.fuer_datei(Some(datei.as_path()))).map(|neu| (text, neu)));
         match ergebnis {
             Err(meldung) => {
                 eprintln!("{name}: {meldung}");
@@ -175,7 +175,7 @@ fn doku(argumente: &[String]) -> Result<ExitCode, String> {
     let bytes = std::fs::read(&datei).map_err(|e| format!("I kaun {name} ned lesn: {e}"))?;
     let quelltext = String::from_utf8(bytes).map_err(|_| format!("{name} is ka UTF-8."))?;
     let titel = datei.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name);
-    let text = editor::doku(&quelltext, &titel, &wb);
+    let text = editor::doku(&quelltext, &titel, wb.fuer_datei(Some(datei.as_path())));
     match ziel {
         Some(ziel) => {
             std::fs::write(&ziel, text).map_err(|e| format!("I kaun {} ned schreibn: {e}", ziel.display()))?;
@@ -305,7 +305,18 @@ fn hauptprogramm() -> Result<ExitCode, String> {
         let mut bytes = Vec::new();
         std::io::stdin().read_to_end(&mut bytes).map_err(|e| format!("I kaun de Eingabe ned lesn: {e}"))?;
         let quelltext = String::from_utf8(bytes).map_err(|_| "De Eingabe is ka UTF-8.".to_string())?;
-        print!("{}", oida_uebersetzer::format::formatiere(&quelltext, &wb)?);
+        // Steht ein Dateiname dabei, sagt seine Endung, welche Wörter gelten (.eoida: englische).
+        let mut datei: Option<PathBuf> = None;
+        let mut i = 1;
+        while i < argumente.len() {
+            match argumente[i].as_str() {
+                "--woerterbuch" => i += 1,
+                anderes if !anderes.starts_with("--") => datei = Some(PathBuf::from(anderes)),
+                _ => {}
+            }
+            i += 1;
+        }
+        print!("{}", oida_uebersetzer::format::formatiere(&quelltext, wb.fuer_datei(datei.as_deref()))?);
         return Ok(ExitCode::SUCCESS);
     }
     // oida doku <datei> [-o datei.md]: eine Beschreibung aus den Kommentaren über Funktionen und Klassen.

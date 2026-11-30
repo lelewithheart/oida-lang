@@ -126,11 +126,14 @@ pub struct Befund {
 /// aus werden die Dateien gesucht, die sie mit BRAUCH dazuholt.
 pub fn befund(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) -> Befund {
     let quelltext = quelltext.strip_prefix('\u{feff}').unwrap_or(quelltext);
+    // Mit der ganzen Wahl (`basis`) wird geladen: Jede Datei bekommt dort ihre eigenen Wörter.
+    let basis = wb;
+    let wb = basis.fuer_datei(pfad);
     let (tokens, mut fehler) = lexer::zerlegen_nachsichtig(quelltext, wb);
     // Die Namen der Strukturen und Klassen aus den dazugeholten Dateien.
     let mut fremde_typen: Vec<String> = Vec::new();
     if fehler.is_empty() {
-        let (quellen, programm) = treiber::lade(pfad, quelltext, wb);
+        let (quellen, programm) = treiber::lade(pfad, quelltext, basis);
         let ergebnis = programm.and_then(|mut programm| {
             fremde_typen.extend(programm.strukturen.iter().map(|s| s.name.clone()));
             fremde_typen.extend(programm.klassen.iter().map(|k| k.name.clone()));
@@ -207,6 +210,7 @@ pub fn befund(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) -> Befund 
 /// ihrem Ordner aus werden die Dateien gesucht, die sie mit BRAUCH dazuholt.
 pub fn untersuche_datei(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) -> String {
     let befund = befund(quelltext, wb, pfad);
+    let wb = wb.fuer_datei(pfad);
     let mut aus = String::from("{");
     let _ = write!(aus, "\"woerterbuch\":{},", json_text(&wb.herkunft));
 
@@ -1318,10 +1322,18 @@ fn schnipsel(wb: &Woerterbuch) -> String {
 /// Die Dateien der VS-Code-Erweiterung, die vom Wörterbuch abhängen:
 /// Pfad (unterhalb vom Ordner der Erweiterung) und Inhalt.
 pub fn dateien(wb: &Woerterbuch) -> Vec<(&'static str, String)> {
+    // Dasselbe für .eoida-Dateien, mit den englischen Wörtern.
+    let englisch = Woerterbuch::englisch();
+    let englische_grammatik = grammatik(englisch)
+        .replace("\"scopeName\": \"source.oida\"", "\"scopeName\": \"source.eoida\"")
+        .replace("\"name\": \"OIDA\"", "\"name\": \"OIDA (English)\"");
     vec![
         ("syntaxes/oida.tmLanguage.json", grammatik(wb)),
         ("language-configuration.json", sprach_einstellungen(wb)),
         ("snippets/oida.json", schnipsel(wb)),
+        ("syntaxes/eoida.tmLanguage.json", englische_grammatik),
+        ("language-configuration-eoida.json", sprach_einstellungen(englisch)),
+        ("snippets/eoida.json", schnipsel(englisch)),
     ]
 }
 

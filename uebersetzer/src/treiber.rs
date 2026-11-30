@@ -180,7 +180,7 @@ pub fn lade(pfad: Option<&Path>, quelltext: &str, wb: &Woerterbuch) -> (Vec<Quel
 
 /// Welche Datei mit `BRAUCH "ziel"` gemeint ist, von einer Datei im Ordner `ordner` aus:
 ///
-/// 1. die Datei `ziel` (die Endung `.oida` darf fehlen),
+/// 1. die Datei `ziel` (die Endung `.oida` oder `.eoida` darf fehlen),
 /// 2. ein Ordner `ziel` daneben: dort `<name>.oida`, sonst `paket.oida`,
 /// 3. ein Paket, das mit `oida hol` geholt wurde: der Ordner `pakete/ziel` neben dem Programm,
 ///    das übersetzt wird (`haupt_ordner`).
@@ -190,6 +190,10 @@ pub fn finde_brauch(ordner: &Path, ziel: &str, haupt_ordner: &Path) -> PathBuf {
     let mut datei = ordner.join(ziel);
     if datei.extension().is_none() {
         datei.set_extension("oida");
+        let englisch = datei.with_extension("eoida");
+        if !datei.is_file() && englisch.is_file() {
+            return englisch;
+        }
     }
     if datei.is_file() {
         return datei;
@@ -251,6 +255,9 @@ fn lade_alles(
     wb: &Woerterbuch,
     quellen: &mut Vec<Quelle>,
 ) -> Result<Programm, Vec<Fehler>> {
+    // Die Wörter gelten je Datei: in einer .eoida-Datei die englischen, sonst `basis`.
+    let basis = wb;
+    let wb = basis.fuer_datei(pfad);
     let tokens = lexer::zerlegen(quelltext, wb).map_err(|f| vec![f])?;
     let mut teil = parser::parsen_mit_text(vorlaeufig(&tokens), wb, quelltext).map_err(|f| vec![f])?;
     let haupt_ordner = pfad.and_then(Path::parent).map(Path::to_path_buf).unwrap_or_default();
@@ -280,7 +287,7 @@ fn lade_alles(
 
     while let Some((wer, import, ordner, von)) = offen.pop_front() {
         let melde = |meldung: String| vec![Fehler::neu(import.pos, meldung)];
-        let (wieder, name, text, stamm, naechster_ordner) = if import.bibliothek {
+        let (wieder, name, text, stamm, naechster_ordner, englisch) = if import.bibliothek {
             let Some((teil, text)) = BIBLIOTHEK.iter().find(|(teil, _)| *teil == import.ziel) else {
                 let namen: Vec<&str> = BIBLIOTHEK.iter().map(|(teil, _)| *teil).collect();
                 return Err(melde(format!(
@@ -289,7 +296,7 @@ fn lade_alles(
                     namen.join(", ")
                 )));
             };
-            (format!("oida:{teil}"), format!("bibliothek/{teil}.oida"), text.to_string(), teil.to_string(), PathBuf::new())
+            (format!("oida:{teil}"), format!("bibliothek/{teil}.oida"), text.to_string(), teil.to_string(), PathBuf::new(), false)
         } else {
             let datei = finde_brauch(&ordner, &import.ziel, &haupt_ordner);
             // In Meldungen überall derselbe Schrägstrich, egal wie der Pfad zusammengesetzt wurde.
@@ -320,14 +327,21 @@ fn lade_alles(
             {
                 stamm = ordner_name.to_string_lossy().into_owned();
             }
-            (kennung(&datei), anzeige, text, stamm, daneben)
+            let englisch = crate::woerterbuch::is_englisch(&datei);
+            (kennung(&datei), anzeige, text, stamm, daneben, englisch)
         };
         let stelle = match geladen.get(&wieder) {
             Some(stelle) => *stelle, // schon da: Jede Datei zählt nur einmal, auch im Kreis.
             None => {
                 let nummer = quellen.len() as u16;
                 quellen.push(Quelle { name, text: text.clone(), von });
-                let woerter = if import.bibliothek { &eingebaut } else { wb };
+                let woerter = if import.bibliothek {
+                    &eingebaut
+                } else if englisch {
+                    Woerterbuch::englisch()
+                } else {
+                    basis
+                };
                 let hier = |mut f: Fehler| {
                     f.pos.datei = nummer;
                     vec![f]

@@ -2,7 +2,7 @@
   "name": "oida",
   "displayName": "OIDA",
   "description": "Die Programmiersprache OIDA in VS Code: Einfärben, Fehler beim Tippen, Vorschläge, Springen und Umbenennen, Übersetzen, Starten und der Debugger.",
-  "version": "0.61.0",
+  "version": "0.62.0",
   "publisher": "lelewithheart",
   "engines": {
     "vscode": "^1.85.0"
@@ -30,6 +30,17 @@
           ".oida"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "eoida",
+        "aliases": [
+          "OIDA (English)",
+          "eoida"
+        ],
+        "extensions": [
+          ".eoida"
+        ],
+        "configuration": "./language-configuration-eoida.json"
       }
     ],
     "grammars": [
@@ -37,6 +48,11 @@
         "language": "oida",
         "scopeName": "source.oida",
         "path": "./syntaxes/oida.tmLanguage.json"
+      },
+      {
+        "language": "eoida",
+        "scopeName": "source.eoida",
+        "path": "./syntaxes/eoida.tmLanguage.json"
       }
     ],
     "semanticTokenTypes": [
@@ -205,6 +221,9 @@
     "breakpoints": [
       {
         "language": "oida"
+      },
+      {
+        "language": "eoida"
       }
     ],
     "debuggers": [
@@ -212,7 +231,8 @@
         "type": "oida",
         "label": "OIDA",
         "languages": [
-          "oida"
+          "oida",
+          "eoida"
         ],
         "configurationAttributes": {
           "launch": {

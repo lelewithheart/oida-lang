@@ -1,0 +1,108 @@
+# ============================================================================
+#  OIDA  -  englische Wörter (für Dateien mit der Endung .eoida)
+# ============================================================================
+#
+#  Dasselbe Format wie woerterbuch.txt: links das feste Wort, rechts die
+#  Wörter, die in einer .eoida-Datei gelten. Dieses Wörterbuch ist in den
+#  Compiler eingebaut; ein eigenes woerterbuch.txt ändert es nicht.
+#
+#  Wie im Dialekt gilt: Was hier als Wort steht, ist kein Name mehr (auch klein
+#  geschrieben nicht). Die eingebauten Funktionen (LENGTH, SQRT ...) gelten nur
+#  mit einer Klammer dahinter, und hinter einem Punkt ist jedes Wort ein Name.
+#
+# ============================================================================
+
+# --- Ende einer Anweisung: "Oida" heißt auf Englisch etwa "Dude" -------------
+OIDA      = DUDE, OIDA
+
+DECLARE   = LET
+CONST     = CONST
+IF        = IF
+THEN      = THEN
+ELSE      = ELSE
+WHILE     = WHILE
+DO        = DO
+END       = END
+FOR       = FOR
+# FROM steht in FOR i FROM 1 TO 10 und in LIST OF INT, FUNCTION f OF T
+FROM      = FROM, OF
+TO        = TO
+STEP      = STEP
+BREAK     = BREAK
+CONTINUE  = CONTINUE
+STRUCT    = STRUCT
+LIST      = LIST
+EACH      = EACH
+IN        = IN
+ADD       = ADD
+REMOVE    = REMOVE
+MAP       = MAP
+CLASS     = CLASS
+EXTENDS   = EXTENDS
+THIS      = SELF, THIS
+SUPER     = SUPER
+NULL      = NOTHING
+MAYBE     = MAYBE
+ORELSE    = OR ELSE
+ERROR     = ERROR
+TRY       = TRY
+CATCH     = CATCH
+IMPORT    = USE
+EXTERN    = EXTERNAL
+FUNCTION  = FUNCTION
+RETURNS   = RETURNS
+RETURN    = RETURN
+PRINT     = PRINT
+READ      = READ
+AND       = AND
+OR        = OR
+NOT       = NOT
+TRUE      = TRUE
+FALSE     = FALSE
+INT       = INT
+FLOAT     = FLOAT
+BOOLEAN   = BOOL
+TEXT      = STRING
+LENGTH    = LENGTH
+SUBSTRING = SUBSTRING
+FIND      = FIND
+UPPER     = UPPER
+LOWER     = LOWER
+TRIM      = TRIM
+REPLACE   = REPLACE
+PARSEINT   = PARSE INT
+PARSEFLOAT = PARSE FLOAT
+FIXED      = FIXED
+TOJSON       = TO JSON
+TOJSONPRETTY = TO PRETTY JSON
+FROMJSON     = FROM JSON
+SQRT      = SQRT
+POW       = POW
+ABS       = ABS
+MIN       = MIN
+MAX       = MAX
+SIN       = SIN
+COS       = COS
+ATAN2     = ATAN2
+EXP       = EXP
+FLOOR     = FLOOR
+CEIL      = CEIL
+ROUND     = ROUND
+RANDOM    = RANDOM
+SEED      = SEED
+PI        = PI
+ENUM      = ENUM
+MATCH     = MATCH
+CASE      = CASE
+AS        = AS
+IS        = IS A, IS AN
+PRIVATE   = PRIVATE
+WEAK      = WEAK
+INIT      = INIT
+STATIC    = STATIC
+INTERFACE = INTERFACE
+IMPLEMENTS = IMPLEMENTS
+SPAWN     = SPAWN
+AWAIT     = AWAIT
+TEST      = TEST
+EXPECT    = EXPECT

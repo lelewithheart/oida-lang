@@ -924,6 +924,11 @@ impl<W: Write> Server<W> {
         }
     }
 
+    /// Die Wörter für ein Dokument: bei einer .eoida-Datei die englischen.
+    fn woerter(&self, uri: &str) -> Woerterbuch {
+        self.wb.fuer_datei(uri_zu_pfad(uri).as_deref()).clone()
+    }
+
     /// Der Befund zu einem Dokument (einmal ausgerechnet, bis es sich ändert).
     fn befund(&mut self, uri: &str) -> Option<(&Befund, Vec<String>)> {
         if !self.dokumente.contains_key(uri) {
@@ -1086,7 +1091,7 @@ impl<W: Write> Server<W> {
 
     fn schwebe_text(&mut self, uri: &str, p: &Json) -> Json {
         let (zeile, spalte) = Self::stelle(p);
-        let wb = self.wb.clone();
+        let wb = self.woerter(uri);
         let Some((befund, zeilen)) = self.befund(uri) else { return Json::Nix };
         if zeile >= zeilen.len() {
             return Json::Nix;
@@ -1105,7 +1110,7 @@ impl<W: Write> Server<W> {
 
     fn definition(&mut self, uri: &str, p: &Json) -> Json {
         let (zeile, spalte) = Self::stelle(p);
-        let wb = self.wb.clone();
+        let wb = self.woerter(uri);
         let Some((befund, zeilen)) = self.befund(uri) else { return Json::Nix };
         if zeile >= zeilen.len() {
             return Json::Nix;
@@ -1139,7 +1144,7 @@ impl<W: Write> Server<W> {
         const WERT: usize = 20;
         const FEST: usize = 21;
         let (zeile, spalte) = Self::stelle(p);
-        let wb = self.wb.clone();
+        let wb = self.woerter(uri);
         let schnipsel = self.schnipsel;
         let Some((befund, zeilen)) = self.befund(uri) else { return Json::Liste(Vec::new()) };
         let Some(ganze_zeile) = zeilen.get(zeile) else { return Json::Liste(Vec::new()) };
@@ -1234,7 +1239,7 @@ impl<W: Write> Server<W> {
     }
 
     fn gliederung(&mut self, uri: &str) -> Json {
-        let wb = self.wb.clone();
+        let wb = self.woerter(uri);
         let Some((befund, zeilen)) = self.befund(uri) else { return Json::Liste(Vec::new()) };
         let ende = |z: usize| laenge16(zeilen.get(z).map_or("", String::as_str));
         let art_von = |n: &Eintrag| -> usize {
@@ -1294,7 +1299,7 @@ impl<W: Write> Server<W> {
 
     fn zammramen(&mut self, uri: &str) -> Json {
         let Some(text) = self.text_von(uri) else { return Json::Nix };
-        match format::formatiere(&text, &self.wb) {
+        match format::formatiere(&text, &self.woerter(uri)) {
             Ok(neu) if neu == text => Json::Liste(Vec::new()),
             Ok(neu) => {
                 let zeilen = zeilen_von(&text);

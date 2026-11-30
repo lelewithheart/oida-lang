@@ -1,0 +1,107 @@
+# An OIDA program with English words. It uses a file in dialect (teil.oida),
+# another English file (werkzeug.eoida) and the library, which is in dialect too.
+
+USE listen DUDE
+USE "teil" DUDE
+USE "werkzeug" DUDE
+
+CONST LIMIT = 5 DUDE
+
+STRUCT Point
+    x INT
+    y INT
+END
+
+ENUM Shape
+    CIRCLE(radius FLOAT)
+    SQUARE(side FLOAT)
+END
+
+CLASS Animal
+    name STRING
+
+    FUNCTION speak() RETURNS STRING
+        RETURN SELF.name + " makes a sound" DUDE
+    END
+END
+
+CLASS Dog EXTENDS Animal
+    FUNCTION speak() RETURNS STRING
+        RETURN SUPER.speak() + ": woof" DUDE
+    END
+END
+
+FUNCTION area(s Shape) RETURNS FLOAT
+    MATCH s
+        CASE Shape.CIRCLE(r) THEN
+            RETURN PI * r * r DUDE
+        CASE Shape.SQUARE(a) THEN
+            RETURN a * a DUDE
+    END
+END
+
+FUNCTION divide(a INT, b INT) RETURNS INT OR ERROR
+    IF b == 0 THEN
+        RETURN ERROR("cannot divide by zero") DUDE
+    END
+    RETURN a / b DUDE
+END
+
+LET numbers LIST OF INT = [] DUDE
+FOR i FROM 1 TO LIMIT DO
+    ADD(numbers, i * i) DUDE
+END
+PRINT(numbers, summe(numbers)) DUDE
+
+LET count = MAP OF STRING AND INT() DUDE
+FOR EACH w IN ["a", "b", "a"] DO
+    count[w] = (count[w] OR ELSE 0) + 1 DUDE
+END
+PRINT(count["a"] OR ELSE 0, count["c"] OR ELSE 0) DUDE
+
+LET p = Point(3, 4) DUDE
+PRINT(p, SQRT(p.x * p.x + p.y * p.y)) DUDE
+PRINT($"{p.x} and {p.y}, {TRUE AND NOT FALSE}") DUDE
+
+LET animals LIST OF Animal = [Animal("Cat"), Dog("Rex")] DUDE
+FOR EACH a IN animals DO
+    PRINT(a.speak()) DUDE
+END
+
+PRINT(FIXED(area(Shape.CIRCLE(1)), 2), area(Shape.SQUARE(3))) DUDE
+
+FOR EACH b IN [4, 0] DO
+    TRY q = divide(20, b)
+        PRINT("20 /", b, "=", q) DUDE
+    CATCH e
+        PRINT("Error:", e.meldung) DUDE
+    END
+END
+
+LET maybe_name MAYBE STRING = NOTHING DUDE
+IF maybe_name == NOTHING THEN
+    PRINT("no name") DUDE
+END
+
+LET n = 0 DUDE
+WHILE TRUE DO
+    n += 1 DUDE
+    IF n % 2 == 0 THEN
+        CONTINUE DUDE
+    ELSE IF n > 7 THEN
+        BREAK DUDE
+    END
+END
+PRINT("stopped at", n) DUDE
+
+PRINT(UPPER("oida"), LENGTH("dude"), PARSE INT("17") OR ELSE 0) DUDE
+PRINT(TO JSON(p)) DUDE
+TRY back = FROM JSON OF Point("{\"x\": 1, \"y\": 2}")
+    PRINT(back.x + back.y) DUDE
+CATCH
+    PRINT("bad json") DUDE
+END
+
+# From the dialect file and the other English file:
+PRINT(griaß("Mitzi")) DUDE
+PRINT(double_it(21)) DUDE

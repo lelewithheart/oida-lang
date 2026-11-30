@@ -1305,6 +1305,78 @@ fn tafel_im_browser_merkt_sich_alles() {
     tafel.schluss();
 }
 
+/// Dateien mit der Endung .eoida haben englische Wörter. Sie holen Dateien im Dialekt und die
+/// Bibliothek dazu (und umgekehrt); Formatieren, die Editor-Schnittstelle und Meldungen kennen sie.
+#[test]
+fn englische_woerter_in_eoida_dateien() {
+    use std::io::Write;
+    let arbeit = arbeitsordner("englisch");
+    let ordner = tests().join("englisch");
+    for datei in ["haupt.eoida", "teil.oida", "werkzeug.eoida"] {
+        fs::copy(ordner.join(datei), arbeit.join(datei)).unwrap();
+    }
+    let quelle = arbeit.join("haupt.eoida");
+    for (art, optionen) in [("optimiert", &[][..]), ("ohne-optimierung", &["--ohne-optimierung"][..])] {
+        let exe = arbeit.join(format!("haupt-{art}.exe"));
+        uebersetze(&quelle, &exe, optionen);
+        let lauf = befehl(&exe, None).env("OIDA_TEXTE_PRUEFEN", "1").output().unwrap();
+        assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+        assert_eq!(text(&lauf.stdout), lies(&ordner.join("haupt.erwartet")), "{art}");
+        assert_eq!(text(&lauf.stderr), "OIDA: 0 Texte, Listen und Objekte übrig\n");
+    }
+    // Ohne -o heißt das Programm wie die Datei.
+    let lauf = oida().arg(&quelle).output().unwrap();
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert!(arbeit.join(format!("haupt{}", std::env::consts::EXE_SUFFIX)).is_file());
+
+    // Ein Dialekt-Programm holt eine englische Datei mit BRAUCH dazu (ohne Endung).
+    let dialekt = arbeit.join("dialekt.oida");
+    fs::write(&dialekt, "BRAUCH \"werkzeug\" OIDA\nSCHREIB(double_it(4)) OIDA\n").unwrap();
+    let exe = arbeit.join("dialekt.exe");
+    uebersetze(&dialekt, &exe, &[]);
+    assert_eq!(text(&starte(&exe).stdout), "8\n");
+
+    // In einer .eoida-Datei gelten die Wörter des Dialekts nicht (außer OIDA am Ende).
+    let falsch = arbeit.join("falsch.eoida");
+    fs::write(&falsch, "SOG AU x = 1 OIDA\nPRINT(x) DUDE\n").unwrap();
+    let lauf = oida().arg(&falsch).arg("-o").arg(arbeit.join("falsch.exe")).output().unwrap();
+    assert_eq!(lauf.status.code(), Some(1));
+    assert!(text(&lauf.stderr).contains("falsch.eoida:1:"), "{}", text(&lauf.stderr));
+    let oida_am_ende = arbeit.join("oida_am_ende.eoida");
+    fs::write(&oida_am_ende, "LET x = 2 OIDA\nPRINT(x * 21) OIDA\n").unwrap();
+    let exe = arbeit.join("oida_am_ende.exe");
+    uebersetze(&oida_am_ende, &exe, &[]);
+    assert_eq!(text(&starte(&exe).stdout), "42\n");
+
+    // Formatieren: mit englischen Wörtern, als Datei und für Editoren mit dem Dateinamen.
+    let wirr = arbeit.join("wirr.eoida");
+    fs::write(&wirr, "function f( a INT )returns INT\nif a>1 then\nreturn a*2 dude\nend\n  return 0 DUDE\nend\n").unwrap();
+    let schoen = "FUNCTION f(a INT) RETURNS INT\n    IF a > 1 THEN\n        RETURN a * 2 DUDE\n    END\n    RETURN 0 DUDE\nEND\n";
+    let lauf = oida().arg("format").arg(&wirr).output().unwrap();
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert_eq!(lies(&wirr), schoen);
+    let mut prozess =
+        oida().arg("--formatier").arg("irgendwo.eoida").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    prozess.stdin.take().unwrap().write_all(b"if TRUE then\nprint(1) dude\nend\n").unwrap();
+    let ergebnis = prozess.wait_with_output().unwrap();
+    assert!(ergebnis.status.success(), "{}", text(&ergebnis.stderr));
+    assert_eq!(text(&ergebnis.stdout), "IF TRUE THEN\n    PRINT(1) DUDE\nEND\n");
+    // Ein Ordner: auch die .eoida-Dateien darin.
+    let lauf = oida().arg("format").arg(&arbeit).arg("--schau").output().unwrap();
+    assert!(text(&lauf.stdout).contains("haupt.eoida: passt scho"), "{}", text(&lauf.stdout));
+
+    // Die Editor-Schnittstelle: Wörter und Fehler einer .eoida-Datei.
+    let mut prozess =
+        oida().arg("--editor").arg(&quelle).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    prozess.stdin.take().unwrap().write_all(lies(&quelle).as_bytes()).unwrap();
+    let ergebnis = prozess.wait_with_output().unwrap();
+    let json = Json::lies(&text(&ergebnis.stdout)).unwrap();
+    assert_eq!(json.feld("fehler").liste().len(), 0, "{}", text(&ergebnis.stdout));
+    assert!(text(&ergebnis.stdout).contains("\"englisch (.eoida)\""), "{}", text(&ergebnis.stdout));
+    let woerter = text(&ergebnis.stdout);
+    assert!(woerter.contains("\"DUDE\"") && woerter.contains("\"OR ELSE\""), "{woerter}");
+}
+
 /// Ein Editor für den Test: startet `oida lsp` und redet mit ihm im Language Server Protocol.
 struct LspEditor {
     kind: std::sync::Arc<std::sync::Mutex<std::process::Child>>,
