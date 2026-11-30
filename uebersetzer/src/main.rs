@@ -47,11 +47,16 @@ Fia Editoren:
                           üba de Ein- und Ausgabe (a --woerterbuch <datei> geht a)
 
 Pakete (Bibliothekn von aundare Leit, de auf GitHub liegn):
-  oida hol wer/paket      des Paket von github.com/wer/paket hoin; es liegt daun in pakete/paket
-                          und steht in pakete.txt. Im Programm: BRAUCH \"paket\" OIS paket OIDA
+  oida suach [wort]       im Verzeichnis vo de Pakete suachn
+  oida hol paket          a Paket aus'm Verzeichnis hoin
+  oida hol wer/paket      des Paket von github.com/wer/paket hoin (de neichste Version); es liegt
+                          daun in pakete/paket und steht in pakete.txt.
+                          Im Programm: BRAUCH \"paket\" OIS paket OIDA
+  oida hol wer/paket@^1.2 a Version, de zu 1.2 passt (ab 1.2, unta 2.0); a ~1.2, >=1.2, 1.2.3
   oida hol wer/paket@v1.2 an bestimmtn Staund hoin (Marke, Zweig oda Commit)
   oida hol ../ordner      an Ordner am eiganen Rechna ois Paket nehma
-  oida hol                ollas aus pakete.txt wieda hoin (--neich: den neichstn Staund)
+  oida hol                ollas aus pakete.txt wieda hoin, genau den Staund vom letztn Moi
+                          (--neich: de neichste Version, de passt)
   --ois <nom>             des Paket unta an aundan Nom oblegn
 
 Fia Editoren (so redt de VS-Code-Erweiterung mit'm Compiler):
@@ -311,6 +316,10 @@ fn hauptprogramm() -> Result<ExitCode, String> {
     if argumente[0] == "lsp" {
         let wb = treiber::lade_woerterbuch(woerterbuch_aus(&argumente[1..]).as_deref())?;
         return Ok(ExitCode::from(oida_uebersetzer::lsp::starte(wb) as u8));
+    }
+    if argumente[0] == "suach" {
+        oida_uebersetzer::pakete::suach(&argumente[1..])?;
+        return Ok(ExitCode::SUCCESS);
     }
     if argumente[0] == "hol" {
         oida_uebersetzer::pakete::hol(&argumente[1..])?;

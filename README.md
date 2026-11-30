@@ -464,7 +464,7 @@ Windows und Linux), und mit Neovim unter Linux. Helix und die anderen Editoren s
 ausprobiert; was dort anders ist, schreibt man am besten als Fehler auf GitHub.
 
 
-## Die Sprache (v0.56)
+## Die Sprache (v0.57)
 
 ### Typen
 
@@ -1928,41 +1928,74 @@ Ein Paket ist eine Bibliothek, die jemand auf GitHub gelegt hat. `oida hol` holt
 Ordner `pakete` neben dem eigenen Programm:
 
 ```
-oida hol lelewithheart/oida-wuerfel     # das ist github.com/lelewithheart/oida-wuerfel
+oida suach würfel                       # im Verzeichnis der Pakete suchen
+oida hol wuerfel                        # ein Paket aus dem Verzeichnis holen
 ```
 
 ```
-BRAUCH "oida-wuerfel" OIS w OIDA        # nur der Name, kein Pfad
+BRAUCH "wuerfel" OIS w OIDA             # nur der Name, kein Pfad
 SCHREIB(w.wuaf(), w.mehrmois(3), w.münze()) OIDA
 ```
 
-Das Paket [`oida-wuerfel`](https://github.com/lelewithheart/oida-wuerfel) gibt es wirklich: ein
-kleines Beispiel zum Ausprobieren und zum Abschauen, wie ein Paket aufgebaut ist.
+**Das Verzeichnis** liegt im Repository [`lelewithheart/oida-pakete`](https://github.com/lelewithheart/oida-pakete):
+eine Liste von Paketen mit kurzen Namen. Wer ein eigenes Paket dazu haben will, schickt dort
+einen Pull Request mit einer Zeile mehr. Ein Paket muss aber nicht im Verzeichnis stehen:
+`oida hol wer/paket` holt jedes öffentliche Repository auf GitHub. Das Paket
+[`oida-wuerfel`](https://github.com/lelewithheart/oida-wuerfel) gibt es wirklich: ein kleines
+Beispiel zum Ausprobieren und zum Abschauen, wie ein Paket aufgebaut ist.
 
 | Befehl | was er tut |
 |---|---|
-| `oida hol wer/paket` | holt das Paket nach `pakete/paket` und trägt es in `pakete.txt` ein |
+| `oida suach wort` | sucht im Verzeichnis (ohne Wort: zeigt alles) |
+| `oida hol name` | holt das Paket mit diesem Namen aus dem Verzeichnis |
+| `oida hol wer/paket` | holt das Paket von GitHub (die neueste Version) nach `pakete/paket` und trägt es in `pakete.txt` ein |
+| `oida hol wer/paket@^1.2` | eine Version, die zu 1.2 passt (siehe unten); geht auch mit einem Namen: `oida hol wuerfel@^1` |
 | `oida hol wer/paket@v1.2` | einen bestimmten Stand: eine Marke, einen Zweig oder einen Commit |
 | `oida hol wer/paket --ois nom` | legt es unter einem anderen Namen ab |
 | `oida hol ../ordner` | nimmt einen Ordner am eigenen Rechner als Paket (zum Ausprobieren) |
-| `oida hol` | holt alles aus `pakete.txt` wieder, zum Beispiel auf einem anderen Rechner |
-| `oida hol --neich` | dasselbe, aber mit dem neuesten Stand |
+| `oida hol` | holt alles aus `pakete.txt` wieder, genau so wie beim letzten Mal |
+| `oida hol --neich` | dasselbe, aber jeweils mit der neuesten Version, die passt |
+
+**Versionen** sind Marken (Git-Tags) wie `v1.2.0`: drei Zahlen, und wer etwas ändert, das alte
+Programme nicht mehr verstehen, erhöht die erste. Was man verlangen kann:
+
+| hinter `@` | heißt |
+|---|---|
+| `^1.2` | ab 1.2, bis unter 2.0 (bei `^0.3`: bis unter 0.4); das Übliche |
+| `~1.2` | ab 1.2, bis unter 1.3: nur Ausbesserungen |
+| `>=1.2` | ab 1.2, egal wie neu |
+| `1.2.3` oder `v1.2.3` | genau diese |
+| `*` | irgendeine, die neueste |
+
+Ohne `@` kommt die neueste fertige Version, und in `pakete.txt` steht dann `@^1.2` (zu dem, was
+geholt wurde) samt der Marke selbst. Vorabversionen (`v2.0.0-beta`) gibt es nur, wenn man sie
+ausdrücklich verlangt. Hat ein Repository gar keine Marken, kommt sein neuester Stand.
 
 - **Was ein Paket ist:** ein Ordner (auf GitHub: ein Repository), in dem `paket.oida` liegt oder
   eine Datei, die so heißt wie das Paket (`wüafl.oida`). Mit dieser Datei fängt es an; weitere
   Dateien holt sie selbst mit `BRAUCH` dazu. Wer ein eigenes Paket machen will, braucht also
   nur ein öffentliches Repository mit so einer Datei.
-- **`pakete.txt`** ist die Liste der Pakete eines Programms, mit einer Prüfsumme über den
-  Inhalt. Wer das Programm weitergibt, gibt die Liste mit (der Ordner `pakete` muss nicht mit);
-  `oida hol` ohne etwas dahinter holt genau diese Pakete wieder. Hat sich ein Paket seither
-  geändert, wird es nicht genommen: `Des Paket 'wüafl' is nimma desöwe wia beim letztn Moi.`
-  Erst `oida hol --neich` nimmt den neuen Stand.
+- **`pakete.txt`** ist die Liste der Pakete eines Programms, mit dem Stand, der geholt wurde,
+  und einer Prüfsumme über den Inhalt:
+
+  ```
+  wuerfel = lelewithheart/oida-wuerfel@^1.0 v1.0 sha256:bdcd7a63...
+  ```
+
+  Wer das Programm weitergibt, gibt die Liste mit (der Ordner `pakete` muss nicht mit);
+  `oida hol` ohne etwas dahinter holt genau diese Stände wieder, auch wenn es inzwischen
+  neuere gibt. Hat sich ein Paket unter derselben Marke geändert, wird es nicht genommen:
+  `Des Paket 'wüafl' is nimma desöwe wia beim letztn Moi.` Erst `oida hol --neich` sucht die
+  neueste passende Version.
 - Braucht ein Paket selbst andere Pakete (es hat eine eigene `pakete.txt`), werden die mitgeholt.
+  Ist eines davon schon da, bleibt es; passt seine Version nicht zu dem, was das andere Paket
+  verlangt, steht ein Hinweis da (`Obacht: 'bericht' wü 'tabelle' in ^2.0, do is oba v1.4.0.`).
 - Ganz oder gar nicht: Erst wenn alles geholt und geprüft ist, kommt es in den Ordner `pakete`
   und in die Liste. Geht vorher etwas schief, bleibt beides, wie es war.
 - `BRAUCH "name"` sucht zuerst eine Datei `name.oida` daneben, dann einen Ordner `name`, dann
   das Paket `pakete/name`.
 - Zum Holen werden `curl` und `tar` verwendet, die bei Windows 10 und 11 und bei Linux dabei sind.
+  Welche Versionen es gibt, fragt `oida hol` GitHub so wie `git` es tut (ohne Konto, ohne Grenze).
 - Hat ein Paket einen Bindestrich im Namen, nimmt man hinter `OIS` einen anderen Namen: ein
   Bindestrich geht dort nicht.
 
@@ -4205,9 +4238,10 @@ es sie braucht; eines ohne Fenster merkt nichts davon.
   (für eine leere Liste davon); aus den Werten abgelesen wird er. Bei einer Meldung aus der
   Bibliothek (`In an Kanal, der zua is ...`) steht keine Zeile dabei. Fenster und Ton gehören
   dem Hauptprogramm.
-- Pakete: Es gibt kein Verzeichnis zum Suchen und keine Versionsnummern mit Regeln ("mindestens
-  1.2"); ein Paket ist ein Repository auf GitHub, sein Stand eine Marke oder ein Commit. Brauchen
-  zwei Pakete dasselbe dritte in verschiedenen Ständen, gilt, was zuerst geholt wurde.
+- Pakete: Ein Paket ist ein Repository auf GitHub (andere Seiten gehen nicht). Brauchen zwei
+  Pakete dasselbe dritte in Versionen, die nicht zusammenpassen, gilt, was zuerst geholt wurde
+  (mit einem Hinweis); zwei Versionen nebeneinander gibt es nicht. Das Verzeichnis
+  ([`oida-pakete`](https://github.com/lelewithheart/oida-pakete)) hat bisher ein einziges Paket.
 - Namen aus Dateien, die ohne `OIS` dazugeholt sind, gelten im ganzen Programm. In einem Feld
   mit `GHEIM` steht beim Ausgeben eines Objekts (`SCHREIB(konto)`) trotzdem der Wert.
 - Im Fenster fehlen noch: Gamepad, mehr als ein Fenster, die Zwischenablage. Unter Linux setzt
@@ -4332,7 +4366,7 @@ größeres Programm neben RogueWave.
 | 49 | [Datenbank](#eine-datenbank-sqlite): Zeilen Stück für Stück (`db.fia_jede`), rohe Bytes (`BLOB` als `LISTN VON ZOI`), eine Zeile direkt in eine `STRUKTUR` (`frog_ois VON Typ`, `zeiln_ois VON Typ`) | fertig |
 | 50 | [Schnelleres Übersetzen](#wie-lang-dauert-das-übersetzen): große Programme in Teilen auf allen Kernen (RogueWave 3,7 s -> 1,3 s), ein Zwischenspeicher für Teile und fertige Programme (ohne Änderung 0,2 s), `--zeit` und `--frisch` | fertig |
 | 51 | [Editor-Hilfe außerhalb von VS Code](#in-anderen-editoren-programmieren): `oida lsp`, ein Language Server mit Fehlern, Einfärben, Vorschlägen, Beschreibungen, Springen, Gliederung und Zammramen; mit Neovim ausprobiert | fertig |
-| 52 | Pakete mit Versionsnummern und einem Verzeichnis zum Suchen | offen |
+| 52 | [Pakete](#pakete-bibliotheken-von-anderen-holen) mit Versionen (`oida hol wer/paket@^1.2`, die Marken auf GitHub) und einem Verzeichnis ([`oida-pakete`](https://github.com/lelewithheart/oida-pakete), `oida hol name`, `oida suach`) | fertig |
 | 53 | Den Compiler mit zufälligen Programmen beschießen | offen |
 | 54 | Ein zweites größeres Programm neben RogueWave, und beheben, was dabei nervt | offen |
 | 55 | Eine Einführung zum Lernen | offen |

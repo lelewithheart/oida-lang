@@ -298,9 +298,11 @@ fn lade_alles(
                 melde(match e.kind() {
                     // Nur ein Name, kein Pfad: Das könnte auch ein Paket sein, das noch nicht geholt ist.
                     std::io::ErrorKind::NotFound if !import.ziel.contains(['/', '\\', '.']) => format!(
-                        "De Datei {anzeige} find i ned, und a ka Paket '{}' (in {}/{}). A Paket hoit ma mit: oida hol wer/{}",
+                        "De Datei {anzeige} find i ned, und a ka Paket '{}' (in {}/{}). A Paket hoit ma mit: oida hol {} \
+                         (aus'm Verzeichnis) oda oida hol wer/{}",
                         import.ziel,
                         crate::pakete::ORDNER,
+                        import.ziel,
                         import.ziel,
                         import.ziel
                     ),

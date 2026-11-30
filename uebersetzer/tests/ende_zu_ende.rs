@@ -435,11 +435,126 @@ fn tar_gz(dateien: &[(String, &str)]) -> Vec<u8> {
 
 /// Legt ein Paket so ab, wie GitHub es ausliefert: `<basis>/<wer>/<repo>/archive/<stand>.tar.gz`,
 /// darin ein Ordner `<repo>-<stand>` mit den Dateien.
+/// Die Marken (Versionen) eines Repositorys, so wie GitHub sie über info/refs nennt.
+fn marken_ablegen(basis: &Path, wer: &str, repo: &str, marken: &[&str]) {
+    let ziel = basis.join(wer).join(format!("{repo}.git")).join("info");
+    fs::create_dir_all(&ziel).unwrap();
+    let text: String = marken.iter().map(|m| format!("0123abcd refs/tags/{m}\n")).collect();
+    fs::write(ziel.join("refs"), format!("001e# service=git-upload-pack\n0000ffff HEAD\n{text}0000")).unwrap();
+}
+
 fn paket_ablegen(basis: &Path, wer: &str, repo: &str, stand: &str, dateien: &[(&str, &str)]) {
     let mit_ordner: Vec<(String, &str)> = dateien.iter().map(|(name, inhalt)| (format!("{repo}-{stand}/{name}"), *inhalt)).collect();
     let ziel = basis.join(wer).join(repo).join("archive");
     fs::create_dir_all(&ziel).unwrap();
     fs::write(ziel.join(format!("{stand}.tar.gz")), tar_gz(&mit_ordner)).unwrap();
+}
+
+#[test]
+fn pakete_mit_versionen_und_verzeichnis() {
+    let arbeit = arbeitsordner("pakete-versionen");
+    let (basis, projekt) = (arbeit.join("netz"), arbeit.join("projekt"));
+    fs::create_dir_all(&projekt).unwrap();
+    let zwischen = arbeit.join("zwischen");
+    fs::create_dir_all(&zwischen).unwrap();
+    let paket = |text: &str| format!("FUNKTIAUN wia() GIBT ZRUCK KETTN\n    GIB ZRUCK \"{text}\" OIDA\nPASST SCHO\n");
+    // "Das Netz": tabelle hat vier Versionen (eine davon vorab) und den neuesten Commit (HEAD).
+    for (stand, text) in [("v1.0.0", "1.0.0"), ("v1.2.0", "1.2.0"), ("v1.3.1", "1.3.1"), ("v2.0.0-beta", "2 vorab"), ("HEAD", "kopf")] {
+        paket_ablegen(&basis, "franz", "tabelle", stand, &[("paket.oida", &paket(text))]);
+    }
+    marken_ablegen(&basis, "franz", "tabelle", &["v1.0.0", "v1.2.0", "v1.3.1", "v2.0.0-beta", "zwischendurch"]);
+    fs::write(
+        arbeit.join("verzeichnis.txt"),
+        "# Pakete fia OIDA\ntabelle  franz/tabelle  Tabelln schee ausgebn\nwuerfel  franz/wuerfel  Würfeln und Münzen\n",
+    )
+    .unwrap();
+    let oida_hier = |befehl: &str, argumente: &[&str]| {
+        let quelle = format!("file:///{}", basis.display().to_string().replace('\\', "/").trim_start_matches('/'));
+        oida()
+            .arg(befehl)
+            .args(argumente)
+            .current_dir(&projekt)
+            .env("OIDA_PAKET_QUELLE", quelle)
+            .env("OIDA_PAKET_VERZEICHNIS", arbeit.join("verzeichnis.txt"))
+            .envs([("TMP", &zwischen), ("TEMP", &zwischen), ("TMPDIR", &zwischen)])
+            .output()
+            .unwrap()
+    };
+    let hol = |argumente: &[&str]| oida_hier("hol", argumente);
+    let drin = || lies(&projekt.join("pakete/tabelle/paket.oida"));
+    let zeile = || lies(&projekt.join("pakete.txt")).lines().find(|z| z.starts_with("tabelle = ")).unwrap_or("").to_string();
+
+    // Suchen im Verzeichnis.
+    let suach = oida_hier("suach", &["tabel"]);
+    assert!(suach.status.success(), "{}", text(&suach.stderr));
+    assert_eq!(text(&suach.stdout), "tabelle  Tabelln schee ausgebn  (franz/tabelle)\n\nHoin mit: oida hol tabelle\n");
+    let olle = text(&oida_hier("suach", &[]).stdout);
+    assert!(olle.contains("tabelle  Tabelln schee ausgebn") && olle.contains("wuerfel  Würfeln und Münzen"), "{olle}");
+    assert!(text(&oida_hier("suach", &["gibtsned"]).stdout).contains("Im Verzeichnis is nix zu \"gibtsned\"."));
+
+    // Ein kurzer Name aus dem Verzeichnis, ohne Version: die neueste fertige (nicht die vorab).
+    let lauf = hol(&["tabelle"]);
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert!(text(&lauf.stdout).contains("Passt! 'tabelle' (v1.3.1) liegt in pakete/tabelle."), "{}", text(&lauf.stdout));
+    assert!(drin().contains("1.3.1"));
+    assert!(zeile().starts_with("tabelle = franz/tabelle@^1.3 v1.3.1 sha256:"), "{}", zeile());
+
+    // Eine Anforderung: die neueste Version, die passt.
+    let lauf = hol(&["franz/tabelle@~1.2"]);
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert!(drin().contains("1.2.0") && zeile().starts_with("tabelle = franz/tabelle@~1.2 v1.2.0 sha256:"), "{}", zeile());
+    let lauf = hol(&["tabelle@^1.0"]);
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert!(drin().contains("1.3.1") && zeile().starts_with("tabelle = franz/tabelle@^1.0 v1.3.1 sha256:"), "{}", zeile());
+    // Eine genaue Version, auch ohne "v"; und eine Vorabversion nur, wenn man sie verlangt.
+    let lauf = hol(&["franz/tabelle@1.0.0"]);
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert!(drin().contains("1.0.0") && zeile().starts_with("tabelle = franz/tabelle@1.0.0 v1.0.0 sha256:"), "{}", zeile());
+    let lauf = hol(&["franz/tabelle@^2.0.0-beta"]);
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert!(drin().contains("2 vorab"));
+    // Was nicht passt, sagt, welche es gibt.
+    let lauf = hol(&["franz/tabelle@^3"]);
+    assert_eq!(lauf.status.code(), Some(2));
+    assert!(text(&lauf.stderr).contains("Zu @^3 passt ka Version von franz/tabelle. Es gibt: v2.0.0-beta, v1.3.1, v1.2.0, v1.0.0."), "{}", text(&lauf.stderr));
+    assert!(drin().contains("2 vorab"), "das Paket von vorher bleibt");
+
+    // Wieder holen bleibt beim eingetragenen Stand, auch wenn es inzwischen einen neueren gibt;
+    // erst --neich nimmt den neuesten, der passt.
+    let lauf = hol(&["franz/tabelle@^1.2"]);
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    let liste = lies(&projekt.join("pakete.txt"));
+    paket_ablegen(&basis, "franz", "tabelle", "v1.4.0", &[("paket.oida", &paket("1.4.0"))]);
+    marken_ablegen(&basis, "franz", "tabelle", &["v1.0.0", "v1.2.0", "v1.3.1", "v1.4.0", "v2.0.0-beta"]);
+    fs::remove_dir_all(projekt.join("pakete")).unwrap();
+    let lauf = hol(&[]);
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert!(drin().contains("1.3.1"));
+    assert_eq!(lies(&projekt.join("pakete.txt")), liste);
+    let lauf = hol(&["--neich"]);
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert!(drin().contains("1.4.0") && zeile().starts_with("tabelle = franz/tabelle@^1.2 v1.4.0 sha256:"), "{}", zeile());
+
+    // Ein Paket, das eine andere Version verlangt, als schon da ist: Es bleibt die vorhandene, mit einem Hinweis.
+    let zeile_tabelle = zeile().replace("@^1.2 v1.4.0", "@^1.0 v1.4.0");
+    paket_ablegen(&basis, "franz", "bericht", "HEAD", &[("paket.oida", "FUNKTIAUN nix_do()\nPASST SCHO\n"), ("pakete.txt", &zeile_tabelle.replace("@^1.0", "@^2.0.0-beta").replace("v1.4.0", "v2.0.0-beta"))]);
+    let lauf = hol(&["franz/bericht"]);
+    assert!(lauf.status.success(), "{}", text(&lauf.stderr));
+    assert!(text(&lauf.stdout).contains("Obacht: 'bericht' wü 'tabelle' in ^2.0.0-beta, do is oba v1.4.0. Es bleibt bei v1.4.0."), "{}", text(&lauf.stdout));
+    assert!(drin().contains("1.4.0"));
+
+    // Was nicht im Verzeichnis steht.
+    let lauf = hol(&["gibtsned"]);
+    assert_eq!(lauf.status.code(), Some(2));
+    assert!(text(&lauf.stderr).contains("'gibtsned' steht ned im Verzeichnis vo de Pakete. Schau mit: oida suach gibtsned"), "{}", text(&lauf.stderr));
+    // Im Programm: mit dem Namen aus dem Verzeichnis.
+    fs::write(projekt.join("tab.oida"), "BRAUCH \"tabelle\" OIS t OIDA\nSCHREIB(t.wia()) OIDA\n").unwrap();
+    let exe = projekt.join("tab.exe");
+    uebersetze(&projekt.join("tab.oida"), &exe, &[]);
+    assert_eq!(text(&starte(&exe).stdout), "1.4.0\n");
+    // Zwischendateien bleiben keine liegen.
+    let rest: Vec<_> = fs::read_dir(zwischen.join("oida")).map(|d| d.flatten().map(|e| e.file_name()).collect()).unwrap_or_default();
+    assert!(rest.is_empty(), "{rest:?}");
 }
 
 #[test]
@@ -460,6 +575,7 @@ fn pakete_holen_und_brauchen() {
             .args(argumente)
             .current_dir(&projekt)
             .env("OIDA_PAKET_QUELLE", quelle)
+            .env("OIDA_PAKET_VERZEICHNIS", arbeit.join("verzeichnis.txt"))
             .envs([("TMP", &zwischen), ("TEMP", &zwischen), ("TMPDIR", &zwischen)])
             .output()
             .unwrap()
@@ -504,7 +620,11 @@ fn pakete_holen_und_brauchen() {
     // Ein Paket, das es (noch) nicht gibt: Die Meldung sagt, wie man es holt.
     fs::write(projekt.join("fehlt.oida"), "BRAUCH \"gibtsned\" OIS g OIDA\n").unwrap();
     let ergebnis = oida().arg(projekt.join("fehlt.oida")).output().unwrap();
-    assert!(text(&ergebnis.stderr).contains("und a ka Paket 'gibtsned' (in pakete/gibtsned). A Paket hoit ma mit: oida hol wer/gibtsned"), "{}", text(&ergebnis.stderr));
+    assert!(
+        text(&ergebnis.stderr).contains("und a ka Paket 'gibtsned' (in pakete/gibtsned). A Paket hoit ma mit: oida hol gibtsned (aus'm Verzeichnis) oda oida hol wer/gibtsned"),
+        "{}",
+        text(&ergebnis.stderr)
+    );
 
     // Alles wieder holen (wie auf einem anderen Rechner): Es kommt dasselbe.
     fs::remove_dir_all(projekt.join("pakete")).unwrap();
@@ -555,8 +675,8 @@ fn pakete_holen_und_brauchen() {
     let lauf = hol(&["franz/gibtsned"]);
     assert_eq!(lauf.status.code(), Some(2));
     assert!(text(&lauf.stderr).contains("franz/gibtsned/archive/HEAD.tar.gz"), "{}", text(&lauf.stderr));
-    let lauf = hol(&["irgendwos"]);
-    assert!(text(&lauf.stderr).contains("'irgendwos' vasteh i ned. So geht's: oida hol wer/paket"), "{}", text(&lauf.stderr));
+    let lauf = hol(&["franz/x@^kaputt"]);
+    assert!(text(&lauf.stderr).contains("'franz/x@^kaputt' vasteh i ned. So geht's: oida hol wer/paket"), "{}", text(&lauf.stderr));
 
     // Zwei Pakete auf einmal und eine Option, die es nicht gibt.
     let lauf = hol(&["franz/kortn", "franz/wuerfel"]);
