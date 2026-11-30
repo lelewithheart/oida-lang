@@ -25,8 +25,20 @@ const LAUFZEIT_KENNUNG: &str = env!("OIDA_LAUFZEIT_KENNUNG");
 #[cfg(windows)]
 const SYSTEM_BIBLIOTHEKEN: &[&str] =
     &["-lkernel32", "-lntdll", "-luserenv", "-lws2_32", "-ldbghelp", "-lsynchronization"];
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 const SYSTEM_BIBLIOTHEKEN: &[&str] = &["-lgcc_s", "-lutil", "-lrt", "-lpthread", "-lm", "-ldl", "-lc"];
+// Unter macOS steckt das alles in libSystem, die clang von selbst dazunimmt.
+#[cfg(target_os = "macos")]
+const SYSTEM_BIBLIOTHEKEN: &[&str] = &["-lpthread", "-lm"];
+
+/// Das System, für das übersetzt wird, wie es vor einem `BRAUCH VON DRAUSSN "system:..."` steht.
+const SYSTEM: &str = if cfg!(windows) {
+    "windows"
+} else if cfg!(target_os = "macos") {
+    "macos"
+} else {
+    "linux"
+};
 
 /// Die mitgelieferte Bibliothek: in OIDA geschrieben und in den Compiler
 /// eingebaut. `BRAUCH listen OIDA` holt den Teil mit diesem Namen dazu.
@@ -87,11 +99,12 @@ const LINK_ENDUNGEN: [&str; 8] = [".c", ".o", ".obj", ".a", ".lib", ".dll", ".so
 ///
 ///  - `"hüf.c"`, `"lib/foo.a"`, `"foo.dll"`: eine Datei, gesucht neben der Datei, in der es steht;
 ///  - `"sqlite3"`: eine Bibliothek, die der Linker selbst sucht (`-lsqlite3`);
-///  - `"windows:winmm"`, `"linux:m"`: nur auf diesem System, anderswo zählt die Zeile nicht.
+///  - `"windows:winmm"`, `"linux:m"`, `"macos:sqlite3"`: nur auf diesem System, anderswo zählt
+///    die Zeile nicht.
 fn link_angabe(ordner: &Path, ziel: &str, pos: Position) -> Result<Option<String>, Vec<Fehler>> {
-    let hier = if cfg!(windows) { "windows" } else { "linux" };
+    let hier = SYSTEM;
     let mut ziel = ziel;
-    for system in ["windows", "linux"] {
+    for system in ["windows", "linux", "macos"] {
         if let Some(rest) = ziel.strip_prefix(system).and_then(|r| r.strip_prefix(':')) {
             if system != hier {
                 return Ok(None);
@@ -846,6 +859,10 @@ fn system_dll(clang: &Path, angabe: &str) -> String {
             _ => angabe.to_string(),
         };
     }
+    // Unter macOS findet der Linker die Bibliotheken des Systems selbst (im SDK von Xcode).
+    if cfg!(target_os = "macos") {
+        return angabe.to_string();
+    }
     let ordner = ["/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib", "/usr/local/lib"];
     let da = |datei: &str| ordner.iter().any(|o| Path::new(o).join(datei).exists());
     if da(&format!("lib{name}.so")) || da(&format!("lib{name}.a")) {
@@ -1014,7 +1031,13 @@ fn baue(ir: &str, ausgabe: &Path, optimieren: bool, debug: bool) -> Result<(), S
             // Unter Linux bleibt die C-Bibliothek des Systems draußen, wie bei jedem anderen Programm.
             .args(if cfg!(windows) { &["-static"][..] } else { &[][..] })
             // Was vom Programm nicht gebraucht wird, fliegt raus (für den Debugger bleiben die Namen drin).
-            .args(if debug { &["-g", "-Wl,--gc-sections"][..] } else { &["-Wl,--gc-sections", "-Wl,-s"][..] })
+            // (Der Linker von macOS sagt dazu -dead_strip und kennt -s nicht.)
+            .args(match (debug, cfg!(target_os = "macos")) {
+                (true, false) => &["-g", "-Wl,--gc-sections"][..],
+                (false, false) => &["-Wl,--gc-sections", "-Wl,-s"][..],
+                (true, true) => &["-g", "-Wl,-dead_strip"][..],
+                (false, true) => &["-Wl,-dead_strip"][..],
+            })
             // Eine Bibliothek von draußen darf auch unter Windows eine DLL sein.
             .args(if cfg!(windows) && !bibliotheken.is_empty() { &["-Wl,-Bdynamic"][..] } else { &[][..] })
             .args(&bibliotheken)
@@ -1306,12 +1329,15 @@ mod tests {
     #[test]
     fn was_dazugebaut_wird() {
         let nirgends = Position::default();
-        let hier = if cfg!(windows) { "windows" } else { "linux" };
+        let hier = SYSTEM;
         let dort = if cfg!(windows) { "linux" } else { "windows" };
         assert_eq!(link_angabe(Path::new(""), "sqlite3", nirgends).unwrap(), Some("-lsqlite3".to_string()));
         assert_eq!(link_angabe(Path::new(""), &format!("{hier}:m"), nirgends).unwrap(), Some("-lm".to_string()));
         assert_eq!(link_angabe(Path::new(""), &format!("{dort}:m"), nirgends).unwrap(), None);
         assert_eq!(link_angabe(Path::new(""), &format!("{dort}:gibts/ned.dll"), nirgends).unwrap(), None);
+        // Auch macOS hat seinen Namen; unter Windows und Linux zählt so eine Zeile nicht.
+        let mac = link_angabe(Path::new(""), "macos:sqlite3", nirgends).unwrap();
+        assert_eq!(mac, if cfg!(target_os = "macos") { Some("-lsqlite3".to_string()) } else { None });
         // Eine Datei wird neben der Datei gesucht, in der die Zeile steht, und ganz ausgeschrieben.
         let ordner = env::temp_dir().join(format!("oida-link-{}", eindeutig()));
         fs::create_dir_all(&ordner).unwrap();

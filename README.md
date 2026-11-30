@@ -53,6 +53,7 @@ Wohin es geht, steht unten im [Fahrplan](#fahrplan).
 ersten `SCHREIB` bis zu einem kleinen Spiel, mit Aufgaben und Lösungen.
 Für VS Code gibt es eine [Erweiterung](#in-vs-code-programmieren).
 Für Windows und Linux (64 Bit); seit v0.41 gibt es auch [Fenster und Ton unter Linux](#windows-und-linux).
+Seit v0.63 lässt es sich auch für [macOS](#macos-ungeprüft) bauen, ungeprüft und ohne Fenster und Ton.
 
 
 ## Installieren
@@ -117,6 +118,37 @@ Entfernen: `sh ~/.local/share/oida/deinstalliern.sh --weg` beziehungsweise `sudo
 Der Compiler in beiden hängt von keiner Bibliothek des Systems ab und läuft darum auf alten wie
 auf neuen Distributionen. Die Programme, die er baut, sind gewöhnliche Linux-Programme und
 brauchen die übliche C-Bibliothek (glibc); auf Alpine geht es darum nicht.
+
+### macOS (ungeprüft)
+
+**Achtung: OIDA ist für macOS gebaut worden, ohne dass es je auf einem Mac gelaufen ist.** Bis
+jemand es dort ausprobiert hat, gilt es als ungeprüft. Einen Installer gibt es darum noch nicht;
+man baut es selbst. Gebraucht werden Rust und clang (aus den Kommandozeilen-Werkzeugen von Xcode):
+
+```
+xcode-select --install
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+git clone https://github.com/lelewithheart/oida-lang
+cd oida-lang
+sh installer/macos/pruefen.sh
+```
+
+Das letzte baut den Compiler (`target/release/oida`), übersetzt damit alle Beispiele,
+Testprogramme und die Einführung, vergleicht, was sie ausgeben, und probiert Datenbank, HTTPS
+und englische Wörter. Am Ende steht, wie viel gut gegangen ist; der ganze Bericht liegt in
+`installer/macos/bericht.txt`. Wer das auf einem Mac laufen lässt: Bitte den Bericht als
+[Issue](https://github.com/lelewithheart/oida-lang/issues) schicken, ob es geht oder nicht.
+
+Was auf macOS anders ist (so ist es gebaut, ausprobiert ist es nicht):
+
+- **Fenster und Ton gibt es nicht.** Ein Programm mit `BRAUCH fensta` oder `BRAUCH ton` lässt
+  sich übersetzen, sagt beim Aufmachen des Fensters oder beim ersten Ton aber, dass es das hier
+  noch nicht gibt, und hört auf. Dafür bräuchte es eigenen Code für Cocoa und Core Audio.
+- Programme laufen ab macOS 11 (Apple-Prozessoren) beziehungsweise 10.12 (Intel).
+- **HTTPS** braucht OpenSSL 3 (`brew install openssl@3`); gesucht wird auch dort, wo Homebrew
+  es hinlegt.
+- Die **Datenbank** nimmt das SQLite, das zu macOS gehört.
+- Der **Debugger** (`--debug`, F5 in VS Code) braucht `lldb-dap` aus Xcode.
 
 
 ## Was man braucht
@@ -481,7 +513,7 @@ Windows und Linux), und mit Neovim unter Linux. Helix und die anderen Editoren s
 ausprobiert; was dort anders ist, schreibt man am besten als Fehler auf GitHub.
 
 
-## Die Sprache (v0.62)
+## Die Sprache (v0.63)
 
 Wer noch nie programmiert hat, fängt besser mit der [Einführung](einfuehrung/README.md) an: Sie
 erklärt dasselbe langsam, Lektion für Lektion. Hier steht alles auf einmal, zum Nachschlagen.
@@ -4550,7 +4582,7 @@ größeres Programm neben RogueWave.
 | 55 | Eine [Einführung zum Lernen](einfuehrung/README.md): zwölf Lektionen mit Programmen, Aufgaben und Lösungen; jedes Programm darin prüft ein Test (Ausgabe und dass es wörtlich im Text steht) | fertig |
 | 56 | [Noch einmal messen](#wie-schnell-ist-das) und mit C# vergleichen: ein zehntes Programm (Verzeichnisse) in allen Sprachen; die Schwäche dort behoben (575 ms -> 120 ms, `HAU AUSSE` nicht mehr so teuer wie das ganze Verzeichnis); im Mittel braucht C# 1,83-mal so lang wie OIDA | fertig |
 | 57 | [Englische Wörter](#englische-wörter-eoida): Dateien mit `.eoida` (`DUDE` statt `OIDA`), gemischt mit Dateien im Dialekt; Formatieren, Editor, Language Server und VS Code kennen sie | fertig |
-| 58 | macOS (gebaut ohne Mac; gilt als ungeprüft, bis es jemand auf einem Mac getestet hat) | offen |
+| 58 | [macOS](#macos-ungeprüft), gebaut ohne Mac: Ziel und Linker für macOS, SQLite und OpenSSL von dort, Fenster und Ton mit einer Meldung, dass es sie noch nicht gibt; `installer/macos/pruefen.sh` baut und prüft alles auf einem Mac. **Ungeprüft**, bis es jemand auf einem Mac getestet hat | gebaut, ungeprüft |
 
 Für VS Code gibt es Einfärben, Fehler, Vorschläge und Starten schon (Ordner `vscode`). Springen
 zur Definition, Umbenennen und der Debugger sind die Schritte 19 und 20.

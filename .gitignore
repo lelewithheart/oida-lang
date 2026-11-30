@@ -19,3 +19,5 @@ tafel.db
 
 # Die fertigen Installer (entstehen mit installer/bauen.ps1 und installer/linux/bauen.sh)
 /installer/aus/
+# Der Bericht von installer/macos/pruefen.sh
+installer/macos/bericht.txt

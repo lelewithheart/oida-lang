@@ -11,7 +11,8 @@ use std::process::Command;
 /// (mit der C-Bibliothek des Systems) für denselben Prozessor, und zwar auch dann,
 /// wenn der Compiler selbst für musl gebaut wird: So ein Compiler läuft auf jeder
 /// Distribution (das nehmen die Installer), seine Programme sind trotzdem gewöhnliche.
-/// Sonst ist es das System, für das der Compiler gebaut wird.
+/// Unter macOS sagt clang dazu, ab welcher Fassung von macOS die Programme laufen (dieselbe wie
+/// bei Rust), sonst warnt der Linker. Sonst ist es das System, für das der Compiler gebaut wird.
 fn ziel() -> (String, String) {
     let system = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if system == "windows" {
@@ -20,6 +21,13 @@ fn ziel() -> (String, String) {
         let prozessor = env::var("CARGO_CFG_TARGET_ARCH").expect("cargo sagt, für welchen Prozessor gebaut wird");
         let ziel = format!("{prozessor}-unknown-linux-gnu");
         (ziel.clone(), ziel)
+    } else if system == "macos" {
+        let prozessor = env::var("CARGO_CFG_TARGET_ARCH").expect("cargo sagt, für welchen Prozessor gebaut wird");
+        if prozessor == "aarch64" {
+            ("aarch64-apple-darwin".to_string(), "arm64-apple-macosx11.0.0".to_string())
+        } else {
+            (format!("{prozessor}-apple-darwin"), format!("{prozessor}-apple-macosx10.12.0"))
+        }
     } else {
         let ziel = env::var("TARGET").expect("cargo sagt, wofür gebaut wird");
         (ziel.clone(), ziel)

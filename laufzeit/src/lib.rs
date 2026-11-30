@@ -34,11 +34,14 @@ mod dateien;
 mod draussen;
 mod fehlerart;
 // Fenster und Ton reden direkt mit dem System: unter Windows mit Direct2D, DirectWrite und
-// waveOut, unter Linux mit Cairo, X11 und ALSA. Für andere Systeme gibt es sie noch nicht.
+// waveOut, unter Linux mit Cairo, X11 und ALSA. Für andere Systeme (macOS) gibt es sie noch
+// nicht; dort stehen Ersatzfunktionen, die das sagen.
 #[cfg(windows)]
 mod fenster;
 #[cfg(target_os = "linux")]
 mod fenster_linux;
+#[cfg(not(any(windows, target_os = "linux")))]
+mod ohne_fenster;
 mod json;
 mod kreis;
 mod muster;

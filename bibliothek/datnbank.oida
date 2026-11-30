@@ -27,6 +27,7 @@ BRAUCH speicha OIDA
 BRAUCH programm OIDA
 BRAUCH VON DRAUSSN "windows:winsqlite3" OIDA
 BRAUCH VON DRAUSSN "linux:sqlite3" OIDA
+BRAUCH VON DRAUSSN "macos:sqlite3" OIDA
 
 # Die Funktionen von SQLite, wie sie in C heißen (sqlite3.h). Nur für diese Datei.
 GHEIM FUNKTIAUN db_roh_auf(datei KETTN, wohin ZEIGA) GIBT ZRUCK ZOI32 VON DRAUSSN "c:sqlite3_open" OIDA

@@ -1371,8 +1371,8 @@ mod eigen {
                     let lade = |namen: &[&str]| {
                         namen.iter().map(|name| dlopen(CString::new(*name).unwrap().as_ptr(), RTLD_NOW)).find(|b| !b.is_null())
                     };
-                    let ssl = lade(&["libssl.so.3", "libssl.so.1.1", "libssl.so"])?;
-                    let crypto = lade(&["libcrypto.so.3", "libcrypto.so.1.1", "libcrypto.so"])?;
+                    let ssl = lade(&["libssl.so.3", "libssl.so.1.1", "libssl.so", "libssl.3.dylib", "libssl.dylib", "/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib", "/usr/local/opt/openssl@3/lib/libssl.3.dylib"])?;
+                    let crypto = lade(&["libcrypto.so.3", "libcrypto.so.1.1", "libcrypto.so", "libcrypto.3.dylib", "libcrypto.dylib", "/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib", "/usr/local/opt/openssl@3/lib/libcrypto.3.dylib"])?;
                     let namen = [
                         (ssl, "TLS_client_method"),
                         (ssl, "SSL_CTX_new"),
