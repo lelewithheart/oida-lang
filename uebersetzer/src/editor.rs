@@ -31,7 +31,8 @@ pub enum Art {
     Feld = 8,
 }
 
-fn art_von_schluessel(schluessel: Schluessel) -> Art {
+/// Als was ein Wort aus dem Wörterbuch eingefärbt wird.
+pub fn art_von_schluessel(schluessel: Schluessel) -> Art {
     match schluessel {
         Schluessel::Oida => Art::Endwort,
         Schluessel::Int | Schluessel::Float | Schluessel::Boolean | Schluessel::Text | Schluessel::Error => Art::Typ,
@@ -110,9 +111,20 @@ pub fn untersuche(quelltext: &str, wb: &Woerterbuch) -> String {
     untersuche_datei(quelltext, wb, None)
 }
 
-/// Wie [`untersuche`]. `pfad` ist die Datei, aus der der Text stammt: Von
-/// ihrem Ordner aus werden die Dateien gesucht, die sie mit BRAUCH dazuholt.
-pub fn untersuche_datei(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) -> String {
+/// Was der Editor über einen Quelltext wissen will, als Daten. [`untersuche_datei`] macht JSON
+/// daraus (für VS Code), der Language Server ([`crate::lsp`]) seine Antworten.
+pub struct Befund {
+    /// Die Fehler: Zeile, Spalte, Länge (ab 0, in UTF-16-Einheiten) und Meldung.
+    pub fehler: Vec<(usize, usize, usize, String)>,
+    /// Die Wörter zum Einfärben: Zeile, Spalte, Länge (wie oben) und Art.
+    pub tokens: Vec<(usize, usize, usize, Art)>,
+    /// Die Namen, die das Programm kennt (für Vorschläge, Springen und Beschreibungen).
+    pub namen: Vec<Eintrag>,
+}
+
+/// Untersucht einen Quelltext. `pfad` ist die Datei, aus der der Text stammt: Von ihrem Ordner
+/// aus werden die Dateien gesucht, die sie mit BRAUCH dazuholt.
+pub fn befund(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) -> Befund {
     let quelltext = quelltext.strip_prefix('\u{feff}').unwrap_or(quelltext);
     let (tokens, mut fehler) = lexer::zerlegen_nachsichtig(quelltext, wb);
     // Die Namen der Strukturen und Klassen aus den dazugeholten Dateien.
@@ -137,20 +149,13 @@ pub fn untersuche_datei(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) 
         }
     }
     let um = Umrechner { zeilen: quelltext.split('\n').collect() };
-
-    let mut aus = String::from("{");
-    let _ = write!(aus, "\"woerterbuch\":{},", json_text(&wb.herkunft));
-
-    aus.push_str("\"fehler\":[");
-    for (i, f) in fehler.iter().enumerate() {
-        let (zeile, spalte, laenge) = fehler_bereich(f, &tokens, &um);
-        let komma = if i > 0 { "," } else { "" };
-        let _ = write!(
-            aus,
-            "{komma}{{\"zeile\":{zeile},\"spalte\":{spalte},\"laenge\":{laenge},\"meldung\":{}}}",
-            json_text(&f.meldung)
-        );
-    }
+    let fehler_liste = fehler
+        .iter()
+        .map(|f| {
+            let (zeile, spalte, laenge) = fehler_bereich(f, &tokens, &um);
+            (zeile, spalte, laenge, f.meldung.clone())
+        })
+        .collect();
 
     // Die Namen der Strukturen und Klassen: das Wort hinter STRUKTUR oder KLASSE.
     // Sie werden überall als Typ eingefärbt.
@@ -164,8 +169,7 @@ pub fn untersuche_datei(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) 
         })
         .collect();
 
-    aus.push_str("],\"tokens\":[");
-    let mut erstes = true;
+    let mut farben = Vec::new();
     for (i, token) in tokens.iter().enumerate() {
         let art = match &token.art {
             TokenArt::Schluessel(s) => art_von_schluessel(*s),
@@ -193,9 +197,29 @@ pub fn untersuche_datei(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) 
             continue;
         }
         let (zeile, spalte, laenge) = um.bereich(token.pos, token.ende);
-        let komma = if erstes { "" } else { "," };
-        erstes = false;
-        let _ = write!(aus, "{komma}[{zeile},{spalte},{laenge},{}]", art as u8);
+        farben.push((zeile, spalte, laenge, art));
+    }
+
+    Befund { fehler: fehler_liste, tokens: farben, namen: alle_namen(&tokens, quelltext, wb, pfad) }
+}
+
+/// Wie [`untersuche`]. `pfad` ist die Datei, aus der der Text stammt: Von
+/// ihrem Ordner aus werden die Dateien gesucht, die sie mit BRAUCH dazuholt.
+pub fn untersuche_datei(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) -> String {
+    let befund = befund(quelltext, wb, pfad);
+    let mut aus = String::from("{");
+    let _ = write!(aus, "\"woerterbuch\":{},", json_text(&wb.herkunft));
+
+    aus.push_str("\"fehler\":[");
+    for (i, (zeile, spalte, laenge, meldung)) in befund.fehler.iter().enumerate() {
+        let komma = if i > 0 { "," } else { "" };
+        let _ = write!(aus, "{komma}{{\"zeile\":{zeile},\"spalte\":{spalte},\"laenge\":{laenge},\"meldung\":{}}}", json_text(meldung));
+    }
+
+    aus.push_str("],\"tokens\":[");
+    for (i, (zeile, spalte, laenge, art)) in befund.tokens.iter().enumerate() {
+        let komma = if i > 0 { "," } else { "" };
+        let _ = write!(aus, "{komma}[{zeile},{spalte},{laenge},{}]", *art as u8);
     }
 
     aus.push_str("],\"woerter\":[");
@@ -215,7 +239,7 @@ pub fn untersuche_datei(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) 
     }
 
     aus.push_str("],\"namen\":[");
-    for (i, n) in alle_namen(&tokens, quelltext, wb, pfad).iter().enumerate() {
+    for (i, n) in befund.namen.iter().enumerate() {
         let komma = if i > 0 { "," } else { "" };
         let liste = |teile: &[String]| teile.iter().map(|t| json_text(t)).collect::<Vec<String>>().join(",");
         let _ = write!(
@@ -251,49 +275,49 @@ pub fn untersuche_datei(quelltext: &str, wb: &Woerterbuch, pfad: Option<&Path>) 
 // ------------------------------------------------- Namen für die Vorschläge
 
 /// Ein Name aus dem Programm, den der Editor vorschlagen kann.
-#[derive(Default)]
-struct Eintrag {
-    name: String,
+#[derive(Default, Clone, Debug)]
+pub struct Eintrag {
+    pub name: String,
     /// "funktion", "methode", "typ", "wert" (einer Aufzählung), "feld", "variable" oder "fix"
-    art: &'static str,
+    pub art: &'static str,
     /// Wie er im Programm dasteht: der Kopf der Funktion, das Feld mit seinem Typ ...
-    text: String,
+    pub text: String,
     /// Die Kommentarzeilen direkt darüber.
-    doku: String,
+    pub doku: String,
     /// Woher er kommt: leer (diese Datei), "listen" (ein Teil der Bibliothek) oder "gegner.oida".
-    aus: String,
+    pub aus: String,
     /// Bei Methoden, Feldern und Werten: die Klasse, Struktur oder Aufzählung dazu.
-    zu: String,
+    pub zu: String,
     /// Bei Funktionen und Methoden: die Namen der Parameter.
-    parameter: Vec<String>,
+    pub parameter: Vec<String>,
     /// Der Typ, wo er dasteht: bei Feldern, Parametern und Variablen ihrer, bei Funktionen und
     /// Methoden der, den sie zurückgeben. In der kurzen Schreibweise von [`typ_lesen`].
-    typ: String,
+    pub typ: String,
     /// Bei Klassen: von wem sie erbt.
-    eltern: String,
+    pub eltern: String,
     /// Bei Variablen ohne Typ: womit sie anfangen, siehe [`kette_lesen`]. Der Editor rechnet
     /// den Typ daraus selbst aus.
-    kette: Vec<String>,
+    pub kette: Vec<String>,
     /// Die Variable ist ein Element von `kette` (FIA JEDE x IN kette).
-    jedes: bool,
+    pub jedes: bool,
     /// Die Zeilen (ab 0, beide eingeschlossen), in denen eine Variable gilt; bei Funktionen und
     /// Methoden aus der Datei im Editor die Zeilen, über die sie gehen.
-    von: u32,
-    bis: u32,
+    pub von: u32,
+    pub bis: u32,
     /// Die Variable gehört zu einer Funktion (sonst zum Hauptprogramm, das Funktionen nicht sehen).
-    innen: bool,
+    pub innen: bool,
     /// Kommt der Name aus einer Datei, die mit `BRAUCH ... OIS w` dazugeholt ist: `w`. Dann
     /// heißt er im Programm `w.name`.
-    raum: String,
+    pub raum: String,
     /// Ein Feld oder eine Methode mit GHEIM: nur für die Methoden der eigenen Klasse.
-    gheim: bool,
+    pub gheim: bool,
     /// Wo der Name angelegt ist: Zeile und Spalte (ab 0, die Spalte in UTF-16-Einheiten) in
     /// `datei`. Dorthin springt der Editor, und daran erkennt er, was dasselbe Ding ist.
-    zeile: u32,
-    spalte: u32,
+    pub zeile: u32,
+    pub spalte: u32,
     /// Die Datei, in der er angelegt ist, ganz ausgeschrieben; leer für den Text im Editor,
     /// `oida:listen` für einen Teil der Bibliothek.
-    datei: String,
+    pub datei: String,
 }
 
 /// Sammelt die Namen aus dem Text im Editor und aus allem, was er mit BRAUCH dazuholt.

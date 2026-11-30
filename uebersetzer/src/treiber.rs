@@ -765,6 +765,24 @@ fn arbeits_ablage() -> PathBuf {
     }
 }
 
+/// Legt einen Teil der mitgelieferten Bibliothek als Datei ab (einmal pro Version) und gibt
+/// zurück, wo er liegt: Dorthin springt ein Editor, wenn jemand wissen will, wo `summe` herkommt.
+pub fn bibliothek_datei(teil: &str) -> Option<PathBuf> {
+    let (_, text) = BIBLIOTHEK.iter().find(|(name, _)| *name == teil)?;
+    let ordner = arbeits_ablage().join(format!("bibliothek-{}", env!("CARGO_PKG_VERSION")));
+    let datei = ordner.join(format!("{teil}.oida"));
+    if fs::read_to_string(&datei).is_ok_and(|da| da == *text) {
+        return Some(datei);
+    }
+    fs::create_dir_all(&ordner).ok()?;
+    let vorlaeufig = ordner.join(format!("{teil}.{}.tmp", eindeutig()));
+    fs::write(&vorlaeufig, text).ok()?;
+    if fs::rename(&vorlaeufig, &datei).is_err() {
+        let _ = fs::remove_file(&vorlaeufig);
+    }
+    datei.is_file().then_some(datei)
+}
+
 /// Legt die eingebaute Laufzeitbibliothek als Datei ab (einmal pro Version)
 /// und gibt zurück, wo sie liegt.
 fn laufzeit_datei() -> Result<PathBuf, String> {

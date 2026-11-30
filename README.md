@@ -412,8 +412,59 @@ Was der Debugger noch nicht kann:
 - Die [Tests](#tests-prüfen-ob-das-programm-tut-was-es-soll) (`TESTFOI`) laufen noch nicht im Debugger.
 - Mit einem Fenster ([`BRAUCH fensta`](#ein-fenster-zeichnen-tasten-und-maus)) ist er nicht ausprobiert.
 
+## In anderen Editoren programmieren
 
-## Die Sprache (v0.55)
+Für alle anderen Editoren gibt es `oida lsp`, einen *Language Server*: Der Editor startet ihn
+und fragt ihn, was er wissen will, in einer Sprache, die Neovim, Helix, Zed, Emacs, Sublime
+Text, Kate und viele andere sprechen. Er kann:
+
+- Fehler beim Tippen unterstreichen (mit derselben Meldung wie beim Übersetzen),
+- einfärben, was ein Wort ist (Wort der Sprache, Typ, Funktion, Variable, Feld),
+- Vorschläge machen: die Wörter der Sprache (`SOG A` wird zu `SOG AU`), Funktionen samt ihren
+  Parametern, Typen, die Variablen, die an der Stelle gelten, und hinter einem Punkt die Felder
+  und Methoden dessen, was davor steht,
+- beim Drüberfahren zeigen, was etwas ist (der Kopf einer Funktion, ihr Kommentar, woher sie kommt),
+- zu der Stelle springen, an der etwas angelegt ist, auch in eine andere Datei oder in die
+  mitgelieferte Bibliothek,
+- die Datei gliedern (Strukturen und Klassen mit ihren Feldern, Funktionen) und
+- [zammramen](#ordnung-und-beschreibung-oida-format-und-oida-doku).
+
+Er weiß dasselbe wie die VS-Code-Erweiterung, nur Umbenennen, die Suche nach allen Stellen und
+den Debugger gibt es dort nicht. Ein eigenes Wörterbuch geht mit `oida lsp --woerterbuch <datei>`
+oder der Umgebungsvariablen `OIDA_WOERTERBUCH`.
+
+**Neovim** (ab 0.11), in `init.lua`:
+
+```lua
+vim.filetype.add({ extension = { oida = 'oida' } })
+vim.lsp.config('oida', { cmd = { 'oida', 'lsp' }, filetypes = { 'oida' }, root_markers = { '.git' } })
+vim.lsp.enable('oida')
+```
+
+**Helix**, in `languages.toml`:
+
+```toml
+[language-server.oida]
+command = "oida"
+args = ["lsp"]
+
+[[language]]
+name = "oida"
+scope = "source.oida"
+file-types = ["oida"]
+comment-token = "#"
+language-servers = ["oida"]
+```
+
+Bei anderen Editoren ist es dasselbe: als Befehl `oida lsp`, für Dateien mit der Endung `.oida`.
+Liegt `oida` nicht im PATH, steht dort der ganze Pfad.
+
+Ausprobiert ist er mit einem Test, der ihn wie ein Editor anspricht (bei jedem Bauen, unter
+Windows und Linux), und mit Neovim unter Linux. Helix und die anderen Editoren sind nicht
+ausprobiert; was dort anders ist, schreibt man am besten als Fehler auf GitHub.
+
+
+## Die Sprache (v0.56)
 
 ### Typen
 
@@ -4049,6 +4100,7 @@ uebersetzer/           der Compiler (Rust), ergibt oida.exe (unter Linux: oida)
   src/teilen.rs          zerlegt ein großes Programm in Teile für mehrere Kerne
   src/fehler.rs          Fehlermeldungen mit Zeile und Spalte
   src/editor.rs          Schnittstelle für Editoren (oida --editor)
+  src/lsp.rs             der Language Server (oida lsp)
   src/testlauf.rs        der Befehl oida test
   src/format.rs          der Befehl oida format
   src/pakete.rs          der Befehl oida hol
@@ -4279,7 +4331,7 @@ größeres Programm neben RogueWave.
 | 48 | [HTTPS-Server und WebSockets](#ein-http-server-brauch-wirt): `w.sockn` für Sockn, `w.sicha` für HTTPS und `wss` (unter Windows SChannel, unter Linux OpenSSL); der Gast traut mit `netz_trau` einem eigenen Zertifikat | fertig |
 | 49 | [Datenbank](#eine-datenbank-sqlite): Zeilen Stück für Stück (`db.fia_jede`), rohe Bytes (`BLOB` als `LISTN VON ZOI`), eine Zeile direkt in eine `STRUKTUR` (`frog_ois VON Typ`, `zeiln_ois VON Typ`) | fertig |
 | 50 | [Schnelleres Übersetzen](#wie-lang-dauert-das-übersetzen): große Programme in Teilen auf allen Kernen (RogueWave 3,7 s -> 1,3 s), ein Zwischenspeicher für Teile und fertige Programme (ohne Änderung 0,2 s), `--zeit` und `--frisch` | fertig |
-| 51 | Editor-Hilfe außerhalb von VS Code (Language Server) | offen |
+| 51 | [Editor-Hilfe außerhalb von VS Code](#in-anderen-editoren-programmieren): `oida lsp`, ein Language Server mit Fehlern, Einfärben, Vorschlägen, Beschreibungen, Springen, Gliederung und Zammramen; mit Neovim ausprobiert | fertig |
 | 52 | Pakete mit Versionsnummern und einem Verzeichnis zum Suchen | offen |
 | 53 | Den Compiler mit zufälligen Programmen beschießen | offen |
 | 54 | Ein zweites größeres Programm neben RogueWave, und beheben, was dabei nervt | offen |

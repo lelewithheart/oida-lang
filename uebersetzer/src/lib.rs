@@ -18,6 +18,7 @@ pub mod fehler;
 pub mod format;
 pub mod irgen;
 pub mod lexer;
+pub mod lsp;
 pub mod pakete;
 pub mod parser;
 pub mod sha256;

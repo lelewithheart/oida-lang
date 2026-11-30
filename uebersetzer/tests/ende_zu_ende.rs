@@ -22,6 +22,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use oida_uebersetzer::lsp::Json;
+
 fn oida() -> Command {
     let mut oida = Command::new(env!("CARGO_BIN_EXE_oida"));
     // Die Tests sollen wirklich übersetzen: nichts aus dem Zwischenspeicher. (Wie der arbeitet,
@@ -976,6 +978,213 @@ fn wirt_hat_sockn() {
     assert!(lauf.0.wait().unwrap().success(), "{fehler}");
     assert_eq!(rest.replace("\r\n", "\n"), lies(&quelle.with_extension("erwartet")));
     assert_eq!(fehler.replace("\r\n", "\n"), "OIDA: 0 Texte, Listen und Objekte übrig\n");
+}
+
+/// Ein Editor für den Test: startet `oida lsp` und redet mit ihm im Language Server Protocol.
+struct LspEditor {
+    kind: std::sync::Arc<std::sync::Mutex<std::process::Child>>,
+    ein: std::process::ChildStdin,
+    aus: std::io::BufReader<std::process::ChildStdout>,
+    naechste: i64,
+    fertig: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl LspEditor {
+    fn neu() -> LspEditor {
+        let mut kind = oida().arg("lsp").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+        let ein = kind.stdin.take().unwrap();
+        let aus = std::io::BufReader::new(kind.stdout.take().unwrap());
+        let kind = std::sync::Arc::new(std::sync::Mutex::new(kind));
+        let fertig = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        // Antwortet der Server nicht, hängt der Test nicht ewig: Nach zwei Minuten ist Schluss.
+        let (wachhund, ende) = (kind.clone(), fertig.clone());
+        std::thread::spawn(move || {
+            for _ in 0..1200 {
+                if ende.load(std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            let _ = wachhund.lock().unwrap().kill();
+        });
+        LspEditor { kind, ein, aus, naechste: 1, fertig }
+    }
+
+    fn schick(&mut self, json: &str) {
+        use std::io::Write;
+        write!(self.ein, "Content-Length: {}\r\n\r\n{json}", json.len()).unwrap();
+        self.ein.flush().unwrap();
+    }
+
+    fn lies(&mut self) -> Json {
+        use std::io::{BufRead, Read};
+        let mut laenge = 0;
+        loop {
+            let mut zeile = String::new();
+            assert!(self.aus.read_line(&mut zeile).unwrap() > 0, "der Server hat aufgehört");
+            let zeile = zeile.trim_end();
+            if zeile.is_empty() {
+                break;
+            }
+            if let Some(zahl) = zeile.strip_prefix("Content-Length: ") {
+                laenge = zahl.parse().unwrap();
+            }
+        }
+        let mut puffer = vec![0u8; laenge];
+        self.aus.read_exact(&mut puffer).unwrap();
+        Json::lies(&String::from_utf8(puffer).unwrap()).unwrap()
+    }
+
+    /// Schickt eine Anfrage und gibt ihr Ergebnis zurück (Mitteilungen dazwischen fallen weg).
+    fn frag(&mut self, methode: &str, parameter: &str) -> Json {
+        let id = self.naechste;
+        self.naechste += 1;
+        self.schick(&format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"{methode}","params":{parameter}}}"#));
+        loop {
+            let antwort = self.lies();
+            if antwort.feld("id") == &Json::Zahl(id as f64) {
+                assert_eq!(antwort.feld("error"), &Json::Nix, "{methode}: {}", antwort.als_text());
+                return antwort.feld("result").clone();
+            }
+        }
+    }
+
+    fn melde(&mut self, methode: &str, parameter: &str) {
+        self.schick(&format!(r#"{{"jsonrpc":"2.0","method":"{methode}","params":{parameter}}}"#));
+    }
+
+    /// Wartet auf die Fehler, die der Server zu einem Dokument schickt.
+    fn fehler(&mut self) -> Vec<Json> {
+        loop {
+            let nachricht = self.lies();
+            if nachricht.feld("method").text() == Some("textDocument/publishDiagnostics") {
+                return nachricht.feld("params").feld("diagnostics").liste().to_vec();
+            }
+        }
+    }
+}
+
+fn json_text(text: &str) -> String {
+    Json::Text(text.to_string()).als_text()
+}
+
+#[test]
+fn language_server_redet_mit_einem_editor() {
+    let arbeit = arbeitsordner("lsp");
+    let haupt = arbeit.join("haupt.oida");
+    fs::write(arbeit.join("teil.oida"), "# Macht aus x das Doppelte.\nFUNKTIAUN verdoppelt(x ZOI) GIBT ZRUCK ZOI\n    GIB ZRUCK x * 2 OIDA\nPASST SCHO\n").unwrap();
+    let text = "BRAUCH \"teil.oida\" OIDA\nBRAUCH listen OIDA\n\n# Ein Punkt im Raum.\nSTRUKTUR Punkt\n    x ZOI\n    y ZOI\nPASST SCHO\n\n\
+                FUNKTIAUN laenge(p Punkt) GIBT ZRUCK ZOI\n    GIB ZRUCK p.x + p.y OIDA\nPASST SCHO\n\n\
+                SOG AU a = Punkt(1, 2) OIDA\nSCHREIB(laenge(a), a.x, verdoppelt(3), summe([1, 2])) OIDA\nSCHREIB(gibtsned) OIDA\n";
+    fs::write(&haupt, text).unwrap();
+    let uri = oida_uebersetzer::lsp::pfad_zu_uri(&haupt);
+    let zeilen: Vec<&str> = text.lines().collect();
+    let spalte = |zeile: usize, was: &str| zeilen[zeile].find(was).unwrap();
+    let stelle = |zeile: usize, spalte: usize| format!(r#"{{"textDocument":{{"uri":"{uri}"}},"position":{{"line":{zeile},"character":{spalte}}}}}"#);
+    let mut editor = LspEditor::neu();
+
+    let start = editor.frag("initialize", r#"{"processId":null,"rootUri":null,"capabilities":{"textDocument":{"completion":{"completionItem":{"snippetSupport":true}}}}}"#);
+    let faehig = start.feld("capabilities");
+    assert_eq!(faehig.feld("hoverProvider"), &Json::Jona(true));
+    assert_eq!(faehig.feld("semanticTokensProvider").feld("legend").feld("tokenTypes").liste().len(), 9);
+    assert_eq!(start.feld("serverInfo").feld("name").text(), Some("oida"));
+    editor.melde("initialized", "{}");
+
+    // Aufmachen: Der Fehler in der letzten Zeile kommt sofort, mit Zeile und Spalte.
+    editor.melde("textDocument/didOpen", &format!(r#"{{"textDocument":{{"uri":"{uri}","languageId":"oida","version":1,"text":{}}}}}"#, json_text(text)));
+    let fehler = editor.fehler();
+    assert_eq!(fehler.len(), 1, "{fehler:?}");
+    assert_eq!(fehler[0].feld("message").text(), Some("'gibtsned' kenn i ned. Host des mit SOG AU augsogt?"));
+    assert_eq!(fehler[0].feld("range").feld("start").feld("line"), &Json::Zahl(15.0));
+    assert_eq!(fehler[0].feld("range").feld("start").feld("character"), &Json::Zahl(8.0));
+
+    // Drüberfahren: ein Feld, eine Funktion aus einer anderen Datei samt Kommentar, eine Variable.
+    let ueber = |editor: &mut LspEditor, zeile: usize, spalte: usize| {
+        editor.frag("textDocument/hover", &stelle(zeile, spalte)).feld("contents").feld("value").text().unwrap_or("").to_string()
+    };
+    let feld = ueber(&mut editor, 14, spalte(14, "a.x") + 2);
+    assert!(feld.contains("x ZOI") && feld.contains("Feld von Punkt"), "{feld}");
+    let fremd = ueber(&mut editor, 14, spalte(14, "verdoppelt") + 3);
+    assert!(fremd.contains("FUNKTIAUN verdoppelt(x ZOI) GIBT ZRUCK ZOI") && fremd.contains("Macht aus x das Doppelte.") && fremd.contains("aus teil.oida"), "{fremd}");
+    let variable = ueber(&mut editor, 14, spalte(14, "(a)") + 1);
+    assert!(variable.contains("a Punkt"), "{variable}");
+    let typ = ueber(&mut editor, 13, spalte(13, "Punkt") + 1);
+    assert!(typ.contains("STRUKTUR Punkt") && typ.contains("    y ZOI") && typ.contains("Ein Punkt im Raum."), "{typ}");
+    assert_eq!(editor.frag("textDocument/hover", &stelle(2, 0)), Json::Nix);
+
+    // Springen: in dieselbe Datei, in eine andere, in die Bibliothek.
+    let hin = |editor: &mut LspEditor, zeile: usize, spalte: usize| editor.frag("textDocument/definition", &stelle(zeile, spalte)).liste().to_vec();
+    let eigen = hin(&mut editor, 14, spalte(14, "laenge") + 1);
+    assert_eq!(eigen[0].feld("uri").text(), Some(uri.as_str()));
+    assert_eq!(eigen[0].feld("range").feld("start").feld("line"), &Json::Zahl(9.0));
+    let fremd = hin(&mut editor, 14, spalte(14, "verdoppelt"));
+    assert!(fremd[0].feld("uri").text().unwrap().ends_with("/teil.oida"), "{fremd:?}");
+    assert_eq!(fremd[0].feld("range").feld("start"), &Json::lies(r#"{"line":1,"character":10}"#).unwrap());
+    let bibliothek = hin(&mut editor, 14, spalte(14, "summe") + 2);
+    let ziel = oida_uebersetzer::lsp::uri_zu_pfad(bibliothek[0].feld("uri").text().unwrap()).unwrap();
+    assert!(ziel.ends_with("listen.oida") && lies(&ziel).contains("summe"), "{ziel:?}");
+
+    // Einfärben: fünf Zahlen je Wort.
+    let farben = editor.frag("textDocument/semanticTokens/full", &format!(r#"{{"textDocument":{{"uri":"{uri}"}}}}"#));
+    let daten = farben.feld("data").liste();
+    assert!(daten.len() > 50 && daten.len() % 5 == 0, "{}", daten.len());
+
+    // Gliederung: die Struktur mit ihren Feldern, die Funktion.
+    let gliederung = editor.frag("textDocument/documentSymbol", &format!(r#"{{"textDocument":{{"uri":"{uri}"}}}}"#)).als_text();
+    assert!(gliederung.contains(r#""name":"Punkt""#) && gliederung.contains(r#""name":"laenge""#), "{gliederung}");
+    assert!(gliederung.contains(r#""children":[{"name":"x""#), "{gliederung}");
+
+    // Ändern: Eine Stelle wird ersetzt (der Fehler ist weg), und unten kommen zwei Zeilen dazu.
+    let neu_ende = zeilen.len();
+    let aenderung = format!(
+        r#"{{"textDocument":{{"uri":"{uri}","version":2}},"contentChanges":[{{"range":{{"start":{{"line":15,"character":8}},"end":{{"line":15,"character":16}}}},"text":"a"}},{{"range":{{"start":{{"line":{neu_ende},"character":0}},"end":{{"line":{neu_ende},"character":0}}}},"text":"SCHREIB(a.)\nSOG A"}}]}}"#
+    );
+    editor.melde("textDocument/didChange", &aenderung);
+    let fehler = editor.fehler();
+    assert!(fehler.iter().all(|f| f.feld("range").feld("start").feld("line") != &Json::Zahl(15.0)), "{fehler:?}");
+
+    // Vorschläge: hinter dem Punkt die Felder, sonst Namen und Wörter der Sprache.
+    let vorschlaege = |editor: &mut LspEditor, zeile: usize, spalte: usize| -> Vec<Json> {
+        editor.frag("textDocument/completion", &stelle(zeile, spalte)).liste().to_vec()
+    };
+    let namen = |liste: &[Json]| liste.iter().filter_map(|v| v.feld("label").text().map(String::from)).collect::<Vec<String>>();
+    let hinter_punkt = vorschlaege(&mut editor, neu_ende, 10);
+    assert_eq!(namen(&hinter_punkt), vec!["x", "y"]);
+    let ueberall = vorschlaege(&mut editor, neu_ende + 1, 5);
+    let alle = namen(&ueberall);
+    for erwartet in ["laenge", "Punkt", "a", "verdoppelt", "summe", "SOG AU", "WENN"] {
+        assert!(alle.contains(&erwartet.to_string()), "{erwartet} fehlt");
+    }
+    // "SOG A|" wird zu "SOG AU" (und nicht zu "SOG SOG AU").
+    let sog = ueberall.iter().find(|v| v.feld("label").text() == Some("SOG AU")).unwrap();
+    assert_eq!(sog.feld("textEdit").feld("range").feld("start").feld("character"), &Json::Zahl(0.0), "{}", sog.als_text());
+    // Eine Funktion kommt mit Platzhaltern für die Parameter.
+    let laenge = ueberall.iter().find(|v| v.feld("label").text() == Some("laenge")).unwrap();
+    assert_eq!(laenge.feld("insertText").text(), Some("laenge(${1:p})"));
+
+    // Zammramen: ein unordentliches Programm kommt geordnet zurück.
+    let unordentlich = "sog au b = 1 oida\nwenn b > 0 daun\nschreib(b) oida\npasst scho\n";
+    editor.melde(
+        "textDocument/didChange",
+        &format!(r#"{{"textDocument":{{"uri":"{uri}","version":3}},"contentChanges":[{{"text":{}}}]}}"#, json_text(unordentlich)),
+    );
+    assert!(editor.fehler().is_empty());
+    let aenderungen = editor.frag("textDocument/formatting", &format!(r#"{{"textDocument":{{"uri":"{uri}"}},"options":{{"tabSize":4,"insertSpaces":true}}}}"#));
+    assert_eq!(aenderungen.liste()[0].feld("newText").text(), Some("SOG AU b = 1 OIDA\nWENN b > 0 DAUN\n    SCHREIB(b) OIDA\nPASST SCHO\n"));
+
+    // Etwas, das der Server nicht kann, ist ein Fehler, aber kein Absturz.
+    editor.schick(r#"{"jsonrpc":"2.0","id":99,"method":"textDocument/gibtsned","params":{}}"#);
+    let antwort = editor.lies();
+    assert_eq!(antwort.feld("error").feld("code"), &Json::Zahl(-32601.0));
+
+    // Zumachen und aufhören.
+    editor.melde("textDocument/didClose", &format!(r#"{{"textDocument":{{"uri":"{uri}"}}}}"#));
+    assert!(editor.fehler().is_empty());
+    assert_eq!(editor.frag("shutdown", "null"), Json::Nix);
+    editor.melde("exit", "null");
+    let code = editor.kind.lock().unwrap().wait().unwrap();
+    editor.fertig.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(code.code(), Some(0));
 }
 
 #[test]

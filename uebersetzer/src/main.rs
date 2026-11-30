@@ -42,6 +42,10 @@ Ordnung und Beschreibung:
   oida doku <datei>       a Beschreibung aus de Kommentare üba Funktionen und Klassn,
                           ois Markdown (-o datei.md schreibt s' in a Datei)
 
+Fia Editoren:
+  oida lsp                ois Language Server mit an Editor redn (Neovim, Helix, Zed ...),
+                          üba de Ein- und Ausgabe (a --woerterbuch <datei> geht a)
+
 Pakete (Bibliothekn von aundare Leit, de auf GitHub liegn):
   oida hol wer/paket      des Paket von github.com/wer/paket hoin; es liegt daun in pakete/paket
                           und steht in pakete.txt. Im Programm: BRAUCH \"paket\" OIS paket OIDA
@@ -302,6 +306,11 @@ fn hauptprogramm() -> Result<ExitCode, String> {
     // oida doku <datei> [-o datei.md]: eine Beschreibung aus den Kommentaren über Funktionen und Klassen.
     if argumente[0] == "doku" {
         return doku(&argumente[1..]);
+    }
+    // oida lsp: als Language Server mit einem Editor reden (siehe lsp.rs).
+    if argumente[0] == "lsp" {
+        let wb = treiber::lade_woerterbuch(woerterbuch_aus(&argumente[1..]).as_deref())?;
+        return Ok(ExitCode::from(oida_uebersetzer::lsp::starte(wb) as u8));
     }
     if argumente[0] == "hol" {
         oida_uebersetzer::pakete::hol(&argumente[1..])?;
