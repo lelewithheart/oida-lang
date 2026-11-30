@@ -1,0 +1,18 @@
+# Lösung zu Lektion 5: der größte gemeinsame Teiler, nach Euklid.
+# ggt(a, b) ist ggt(b, a % b), bis b 0 ist.
+
+FUNKTIAUN ggt(a ZOI, b ZOI) GIBT ZRUCK ZOI
+    WENN b == 0 DAUN
+        GIB ZRUCK a OIDA
+    PASST SCHO
+    GIB ZRUCK ggt(b, a % b) OIDA
+PASST SCHO
+
+SCHREIB("ggt(48, 18) =", ggt(48, 18)) OIDA
+SCHREIB("ggt(17, 5) =", ggt(17, 5)) OIDA
+
+# Damit lässt sich ein Bruch kürzen.
+SOG AU zähla = 42 OIDA
+SOG AU nenna = 56 OIDA
+SOG AU t = ggt(zähla, nenna) OIDA
+SCHREIB($"{zähla}/{nenna} = {zähla / t}/{nenna / t}") OIDA

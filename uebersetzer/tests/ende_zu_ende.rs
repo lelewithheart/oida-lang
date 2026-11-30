@@ -148,6 +148,28 @@ fn beispiele_fuers_netz_lassen_sich_uebersetzen() {
     }
 }
 
+/// Die Einführung zum Lernen (einfuehrung/README.md): Jedes Programm darin läuft und gibt genau
+/// das aus, was dort steht, und Programm und Ausgabe stehen wörtlich im Text.
+#[test]
+fn einfuehrung_stimmt() {
+    let ordner = wurzel().join("einfuehrung");
+    pruefe_programme(&ordner, "einfuehrung");
+    pruefe_programme(&ordner.join("loesungen"), "einfuehrung-loesungen");
+    let text = lies(&ordner.join("README.md"));
+    for quelle in oida_dateien(&ordner) {
+        let programm = lies(&quelle);
+        assert!(text.contains(&format!("```\n{programm}```")), "{} steht nicht wörtlich in der Einführung", quelle.display());
+        let ausgabe = lies(&quelle.with_extension("erwartet"));
+        assert!(text.contains(&format!("```\n{ausgabe}```")), "Die Ausgabe von {} steht nicht wörtlich in der Einführung", quelle.display());
+    }
+    // Jede Lösung, auf die der Text zeigt, gibt es.
+    for (stelle, _) in text.match_indices("](loesungen/") {
+        let rest = &text[stelle + 2..];
+        let datei = &rest[..rest.find(')').unwrap()];
+        assert!(ordner.join(datei).is_file(), "{datei} fehlt");
+    }
+}
+
 #[test]
 fn testprogramme_geben_das_richtige_aus() {
     pruefe_programme(&tests().join("programme"), "programme");

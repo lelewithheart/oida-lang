@@ -1,0 +1,33 @@
+# Lektion 11: Dateien und die Bibliothek.
+# BRAUCH holt einen Teil der Bibliothek dazu, hier alles für Dateien.
+
+BRAUCH dateien OIDA
+
+# Schreiben kann schiefgehen (kein Platz, kein Zugriff): darum PROBIER.
+PROBIER schreib_datei("eikauf.txt", "Milch\nBrot\n")
+WONNS SCHIEFGEHT f
+    SCHREIB("Schreibn geht ned:", f.meldung) OIDA
+PASST SCHO
+
+PROBIER häng_au("eikauf.txt", "Kaffee\n")
+WONNS SCHIEFGEHT f
+    SCHREIB("Anhängen geht ned:", f.meldung) OIDA
+PASST SCHO
+
+# Zeile für Zeile wieder einlesen.
+PROBIER zeilen = lies_zeilen("eikauf.txt")
+    SCHREIB("Am Zettl stehn", LÄNGN(zeilen), "Sochn:") OIDA
+    FIA JEDE z IN zeilen TUA
+        SCHREIB("-", z) OIDA
+    PASST SCHO
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung) OIDA
+PASST SCHO
+
+# Eine Datei, die es nicht gibt: ein Fehler, kein Absturz.
+SCHREIB(lies_datei("gibts_ned.txt") ODA HOID "(de Datei gibt's ned)") OIDA
+
+PROBIER lösch_datei("eikauf.txt")
+WONNS SCHIEFGEHT f
+    SCHREIB(f.meldung) OIDA
+PASST SCHO

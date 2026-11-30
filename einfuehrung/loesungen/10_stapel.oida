@@ -1,0 +1,36 @@
+# Lösung zu Lektion 10: ein Stapel. Was zuletzt draufgelegt wurde, kommt als Erstes wieder herunter.
+
+KLASSE Stapel
+    sochn LISTN VON KETTN = []
+
+    FUNKTIAUN leg_drauf(wos KETTN)
+        HAU EINE(SÖWA.sochn, wos) OIDA
+    PASST SCHO
+
+    # Ist der Stapel leer, gibt es nichts: darum VIELLEICHT.
+    FUNKTIAUN nimm_owa() GIBT ZRUCK VIELLEICHT KETTN
+        WENN LÄNGN(SÖWA.sochn) == 0 DAUN
+            GIB ZRUCK NIX OIDA
+        PASST SCHO
+        SOG AU obn = SÖWA.sochn[LÄNGN(SÖWA.sochn) - 1] OIDA
+        HAU AUSSE(SÖWA.sochn, LÄNGN(SÖWA.sochn) - 1) OIDA
+        GIB ZRUCK obn OIDA
+    PASST SCHO
+
+    FUNKTIAUN is_laar() GIBT ZRUCK JONA
+        GIB ZRUCK LÄNGN(SÖWA.sochn) == 0 OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU tölla = Stapel() OIDA
+FIA JEDE t IN ["blau", "rot", "grün"] TUA
+    tölla.leg_drauf(t) OIDA
+PASST SCHO
+
+SOLONG NED tölla.is_laar() TUA
+    SOG AU t = tölla.nimm_owa() OIDA
+    WENN t != NIX DAUN
+        SCHREIB("Owagnumma:", t) OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB("Und jetzt:", tölla.nimm_owa() ODA HOID "(laar)") OIDA

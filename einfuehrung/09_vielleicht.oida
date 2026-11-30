@@ -1,0 +1,38 @@
+# Lektion 9: Werte, die fehlen können: VIELLEICHT und NIX.
+
+STRUKTUR Kontakt
+    nam KETTN
+    telefon VIELLEICHT KETTN       # ned jeder hot oane
+PASST SCHO
+
+SOG AU leit = [Kontakt("Mitzi", "0664 1234567"), Kontakt("Sepp", NIX)] OIDA
+
+FIA JEDE k IN leit TUA
+    # Bevor man den Wert benutzt, muss man nachschauen. Sonst lässt es der Compiler nicht zu.
+    WENN k.telefon != NIX DAUN
+        SCHREIB(k.nam, "hot de Numma", k.telefon) OIDA
+    SUNST
+        SCHREIB(k.nam, "hot ka Telefon.") OIDA
+    PASST SCHO
+PASST SCHO
+
+# Eine Funktion, die nicht immer etwas findet, gibt VIELLEICHT zurück.
+FUNKTIAUN find(leit LISTN VON Kontakt, nam KETTN) GIBT ZRUCK VIELLEICHT Kontakt
+    FIA JEDE k IN leit TUA
+        WENN k.nam == nam DAUN
+            GIB ZRUCK k OIDA
+        PASST SCHO
+    PASST SCHO
+    GIB ZRUCK NIX OIDA
+PASST SCHO
+
+SOG AU gfundn = find(leit, "Resi") OIDA
+WENN gfundn == NIX DAUN
+    SCHREIB("De Resi kenn i ned.") OIDA
+PASST SCHO
+
+# Oder kurz mit einem Ersatz:
+SOG AU numma = find(leit, "Sepp") OIDA
+WENN numma != NIX DAUN
+    SCHREIB("Sepp:", numma.telefon ODA HOID "(nix)") OIDA
+PASST SCHO

@@ -1,0 +1,14 @@
+# Lösung zu Lektion 4: FizzBuzz.
+# Bei durch 3 teilbaren Zahlen "Fizz", bei durch 5 teilbaren "Buzz", bei beidem "FizzBuzz".
+
+FIA n VON 1 BIS 15 TUA
+    WENN n % 15 == 0 DAUN
+        SCHREIB("FizzBuzz") OIDA
+    SUNST WENN n % 3 == 0 DAUN
+        SCHREIB("Fizz") OIDA
+    SUNST WENN n % 5 == 0 DAUN
+        SCHREIB("Buzz") OIDA
+    SUNST
+        SCHREIB(n) OIDA
+    PASST SCHO
+PASST SCHO

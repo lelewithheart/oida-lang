@@ -1,0 +1,35 @@
+# Lektion 4: Schleifen.
+
+# FIA zählt von einer Zahl bis zu einer anderen (beide gehören dazu).
+FIA i VON 1 BIS 5 TUA
+    SCHREIB(i, "mal 7 is", i * 7) OIDA
+PASST SCHO
+
+# SOLONG wiederholt, solange die Bedingung gilt.
+SOG AU geld = 100 OIDA
+SOG AU wochn = 0 OIDA
+SOLONG geld > 0 TUA
+    geld -= 30 OIDA
+    wochn += 1 OIDA
+PASST SCHO
+SCHREIB($"Noch {wochn} Wochn is des Göd weg.") OIDA
+
+# HAU OB verlässt die Schleife, WEIDA springt zum nächsten Durchlauf.
+FIA n VON 1 BIS 20 TUA
+    WENN n % 2 == 0 DAUN
+        WEIDA OIDA                  # gerade Zahlen auslassen
+    PASST SCHO
+    WENN n > 9 DAUN
+        HAU OB OIDA                 # ab 10 ist Schluss
+    PASST SCHO
+    SCHREIB(n) OIDA
+PASST SCHO
+
+# Eine Schleife in einer Schleife: ein kleines Dreieck aus Sternen.
+FIA zeile VON 1 BIS 4 TUA
+    SOG AU sterne = "" OIDA
+    FIA s VON 1 BIS zeile TUA
+        sterne += "*" OIDA
+    PASST SCHO
+    SCHREIB(sterne) OIDA
+PASST SCHO

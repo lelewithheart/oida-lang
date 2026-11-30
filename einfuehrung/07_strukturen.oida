@@ -1,0 +1,35 @@
+# Lektion 7: Strukturen: mehrere Werte unter einem Namen.
+
+STRUKTUR Schüla
+    nam KETTN
+    klass KETTN
+    punkte ZOI
+PASST SCHO
+
+SOG AU olle LISTN VON Schüla = [
+    Schüla("Mitzi", "4AHIT", 87),
+    Schüla("Sepp", "4AHIT", 64),
+    Schüla("Resi", "4BHIT", 93)
+] OIDA
+
+# Auf die Felder greift man mit einem Punkt zu.
+SOG AU erste = olle[0] OIDA
+SCHREIB(erste.nam, "hot", erste.punkte, "Punkte") OIDA
+
+# Wer hat am meisten?
+SOG AU beste = olle[0] OIDA
+FIA JEDE s IN olle TUA
+    WENN s.punkte > beste.punkte DAUN
+        beste = s OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB("Am bestn:", beste.nam) OIDA
+
+# Eine Struktur ist ein Wert: Zuweisen macht eine Kopie.
+SOG AU kopie = erste OIDA
+kopie.punkte = 0 OIDA
+SCHREIB(erste.punkte, kopie.punkte) OIDA
+
+# In der Liste ändert man ein Element über seine Stelle.
+olle[1].punkte += 10 OIDA
+SCHREIB(olle[1]) OIDA

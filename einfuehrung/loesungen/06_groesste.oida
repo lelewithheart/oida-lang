@@ -1,0 +1,24 @@
+# Lösung zu Lektion 6: die größte und die kleinste Zahl einer Liste, selbst gesucht.
+
+SOG AU temperaturn = [3, -2, 7, 12, 0, 9, -5] OIDA
+
+SOG AU größte = temperaturn[0] OIDA
+SOG AU klanste = temperaturn[0] OIDA
+FIA JEDE t IN temperaturn TUA
+    WENN t > größte DAUN
+        größte = t OIDA
+    PASST SCHO
+    WENN t < klanste DAUN
+        klanste = t OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB("Am wärmstn:", größte, "Grad, am kältestn:", klanste, "Grad") OIDA
+
+# Und an welchen Stellen? Dafür zählt man selbst mit.
+SOG AU frost LISTN VON ZOI = [] OIDA
+FIA i VON 0 BIS LÄNGN(temperaturn) - 1 TUA
+    WENN temperaturn[i] < 0 DAUN
+        HAU EINE(frost, i) OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB("Frost an de Tog:", frost) OIDA

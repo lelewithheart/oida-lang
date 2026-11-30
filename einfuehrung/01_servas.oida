@@ -1,0 +1,8 @@
+# Lektion 1: Das erste Programm.
+# Alles hinter einer Raute ist ein Kommentar: Der Compiler überliest es.
+
+SCHREIB("Servas, Welt!") OIDA
+SCHREIB("I lern grod OIDA.") OIDA
+
+# SCHREIB nimmt auch mehrere Werte; dazwischen kommt ein Leerzeichen.
+SCHREIB("1 + 2 =", 1 + 2) OIDA

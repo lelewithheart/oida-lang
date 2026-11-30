@@ -1,0 +1,31 @@
+# Lösung zu Lektion 12: umgekehrt. Du denkst dir eine Zahl, der Computer rät.
+# Er nimmt immer die Mitte von dem, was noch möglich ist: So braucht er höchstens 7 Versuche.
+
+SOG AU untn = 1 OIDA
+SOG AU obn = 100 OIDA
+SOG AU versuche = 0 OIDA
+SCHREIB("Denk da a Zoi von 1 bis 100. Sog mehr, weniga oda richtig.") OIDA
+
+SOLONG untn <= obn TUA
+    SOG AU tipp = (untn + obn) / 2 OIDA
+    versuche += 1 OIDA
+    SOG AU antwort = FLÜSTER(STUTZ(LIES($"Is es {tipp}? "))) OIDA
+    WENN antwort == "richtig" DAUN
+        SCHREIB($"Hob i's! {versuche} Versuche.") OIDA
+        HAU OB OIDA
+    SUNST WENN antwort == "mehr" DAUN
+        untn = tipp + 1 OIDA
+    SUNST WENN antwort == "weniga" DAUN
+        obn = tipp - 1 OIDA
+    SUNST WENN antwort == "" DAUN
+        SCHREIB("Pfiat di!") OIDA
+        HAU OB OIDA
+    SUNST
+        SCHREIB("Des vasteh i ned.") OIDA
+        versuche -= 1 OIDA
+    PASST SCHO
+PASST SCHO
+
+WENN untn > obn DAUN
+    SCHREIB("Do host di vazöht, des geht si ned aus.") OIDA
+PASST SCHO

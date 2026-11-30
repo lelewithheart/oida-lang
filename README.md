@@ -49,6 +49,8 @@ Zuletzt dazugekommen: [Texte mit eingesetzten Werten](#texte-mit-eingesetzten-we
 über HTTP und HTTPS und eigene Verbindungen über TCP. Und zuletzt: [Aufzählungen](#aufzählungen)
 und die Verzweigung nach Fällen, [`JE NOCHDEM`](#nach-fällen-je-nochdem).
 Wohin es geht, steht unten im [Fahrplan](#fahrplan).
+**Neu beim Programmieren?** Die [Einführung](einfuehrung/README.md) geht in zwölf Lektionen vom
+ersten `SCHREIB` bis zu einem kleinen Spiel, mit Aufgaben und Lösungen.
 Für VS Code gibt es eine [Erweiterung](#in-vs-code-programmieren).
 Für Windows und Linux (64 Bit); seit v0.41 gibt es auch [Fenster und Ton unter Linux](#windows-und-linux).
 
@@ -478,7 +480,10 @@ Windows und Linux), und mit Neovim unter Linux. Helix und die anderen Editoren s
 ausprobiert; was dort anders ist, schreibt man am besten als Fehler auf GitHub.
 
 
-## Die Sprache (v0.59)
+## Die Sprache (v0.60)
+
+Wer noch nie programmiert hat, fängt besser mit der [Einführung](einfuehrung/README.md) an: Sie
+erklärt dasselbe langsam, Lektion für Lektion. Hier steht alles auf einmal, zum Nachschlagen.
 
 ### Typen
 
@@ -3995,13 +4000,13 @@ einem zweiten Fenster oder auf einem anderen Gerät. Gespeichert wird in einer S
 bleibt alles über einen Neustart.
 
 ```
-cd beispiele\tafel
-oida tafel.oida
-tafel
+oida beispiele\tafel\tafel.oida
+beispiele\tafel\tafel
 ```
 
 und dann im Browser `http://localhost:8080`. Angaben beim Starten: `--port <zahl>`,
-`--datnbank <datei>` (statt `tafel.db`), `--seitn <ordna>` (wo die Seite liegt, statt `seitn`).
+`--datnbank <datei>` (statt `tafel.db` im Ordner, in dem man startet), `--seitn <ordna>` (wo die
+Seite liegt, statt `seitn` neben dem Programm, gefunden mit `programm_ordna()`).
 
 | Datei | Was drinsteht |
 |---|---|
@@ -4477,7 +4482,7 @@ größeres Programm neben RogueWave.
 | 52 | [Pakete](#pakete-bibliotheken-von-anderen-holen) mit Versionen (`oida hol wer/paket@^1.2`, die Marken auf GitHub) und einem Verzeichnis ([`oida-pakete`](https://github.com/lelewithheart/oida-pakete), `oida hol name`, `oida suach`) | fertig |
 | 53 | Den Compiler mit [zufälligen Programmen beschießen](#bauen): ein Erzeuger mit bekannter Ausgabe (optimiert, ohne Optimierung, in Teilen) und verdorbene Programme gegen Compiler, Editor-Schnittstelle und Zammramen; in jedem `cargo test` eine kleine Runde | fertig |
 | 54 | Ein [zweites größeres Programm](#ein-zweites-programm-die-tafel) neben RogueWave: die Tafel im Browser (Wirt, Sockn, SQLite); was dabei genervt hat, ist jetzt [`w.api`](#ein-http-server-brauch-wirt) (Wege, die scheitern dürfen) | fertig |
-| 55 | Eine Einführung zum Lernen | offen |
+| 55 | Eine [Einführung zum Lernen](einfuehrung/README.md): zwölf Lektionen mit Programmen, Aufgaben und Lösungen; jedes Programm darin prüft ein Test (Ausgabe und dass es wörtlich im Text steht) | fertig |
 | 56 | Noch einmal messen und mit C# vergleichen | offen |
 | 57 | Englische Wörter: Dateien mit `.eoida` | offen |
 | 58 | macOS (gebaut ohne Mac; gilt als ungeprüft, bis es jemand auf einem Mac getestet hat) | offen |

@@ -1,0 +1,28 @@
+# Lösung zu Lektion 7: der Punkteschnitt jeder Klasse, mit einem Verzeichnis.
+
+STRUKTUR Schüla
+    nam KETTN
+    klass KETTN
+    punkte ZOI
+PASST SCHO
+
+SOG AU olle = [
+    Schüla("Mitzi", "4AHIT", 87),
+    Schüla("Sepp", "4AHIT", 64),
+    Schüla("Resi", "4BHIT", 93),
+    Schüla("Franz", "4BHIT", 71),
+    Schüla("Vroni", "4AHIT", 79)
+] OIDA
+
+SOG AU summe = VAZEICHNIS VON KETTN UND ZOI() OIDA
+SOG AU wia_vü = VAZEICHNIS VON KETTN UND ZOI() OIDA
+FIA JEDE s IN olle TUA
+    summe[s.klass] = (summe[s.klass] ODA HOID 0) + s.punkte OIDA
+    wia_vü[s.klass] = (wia_vü[s.klass] ODA HOID 0) + 1 OIDA
+PASST SCHO
+
+FIA JEDE klass IN ["4AHIT", "4BHIT"] TUA
+    SOG AU s = summe[klass] ODA HOID 0 OIDA
+    SOG AU n = wia_vü[klass] ODA HOID 1 OIDA
+    SCHREIB(klass + ":", n, "Schüla, Schnitt", AUF STÖN(KOMMAZOI(s) / n, 1)) OIDA
+PASST SCHO

@@ -1,0 +1,54 @@
+# Lektion 10: Klassen: Daten und was man damit tun kann.
+
+KLASSE Konto
+    besitza KETTN
+    stand ZOI = 0                  # mit Wert: muss man beim Anlegen nicht angeben
+
+    FUNKTIAUN einzahln(betrag ZOI)
+        SÖWA.stand += betrag OIDA
+    PASST SCHO
+
+    # Abheben kann schiefgehen.
+    FUNKTIAUN abhebn(betrag ZOI) GIBT ZRUCK NIX ODA FEHLA
+        WENN betrag > SÖWA.stand DAUN
+            GIB ZRUCK FEHLA($"Nur {SÖWA.stand} Euro do, ned {betrag}.") OIDA
+        PASST SCHO
+        SÖWA.stand -= betrag OIDA
+    PASST SCHO
+
+    FUNKTIAUN beschreibung() GIBT ZRUCK KETTN
+        GIB ZRUCK $"{SÖWA.besitza}: {SÖWA.stand} Euro" OIDA
+    PASST SCHO
+PASST SCHO
+
+# Ein Sparkonto ist ein Konto mit Zinsen: Es erbt alles und gibt etwas dazu.
+KLASSE Sparkonto ERBT VON Konto
+    zinsn ZOI                      # in Prozent
+
+    FUNKTIAUN joa_vuabei()
+        SÖWA.einzahln(SÖWA.stand * SÖWA.zinsn / 100) OIDA
+    PASST SCHO
+
+    FUNKTIAUN beschreibung() GIBT ZRUCK KETTN
+        GIB ZRUCK DE OIDN.beschreibung() + $" ({SÖWA.zinsn} % Zinsn)" OIDA
+    PASST SCHO
+PASST SCHO
+
+SOG AU mitzi = Konto("Mitzi") OIDA
+mitzi.einzahln(50) OIDA
+PROBIER mitzi.abhebn(80)
+WONNS SCHIEFGEHT f
+    SCHREIB("Abhebn geht ned:", f.meldung) OIDA
+PASST SCHO
+
+SOG AU sepp = Sparkonto("Sepp", 3) OIDA     # stand hat einen Wert: nur besitza und zinsn
+sepp.einzahln(1000) OIDA
+sepp.joa_vuabei() OIDA
+
+# Ein Objekt ist ein Verweis: Beide Namen meinen dasselbe Konto.
+SOG AU gleiche = mitzi OIDA
+gleiche.einzahln(5) OIDA
+
+FIA JEDE k IN [mitzi, sepp] TUA
+    SCHREIB(k.beschreibung()) OIDA
+PASST SCHO

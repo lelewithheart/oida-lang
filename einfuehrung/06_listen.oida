@@ -1,0 +1,30 @@
+# Lektion 6: Listen und Verzeichnisse.
+
+SOG AU noten = [2, 1, 3, 1, 4] OIDA        # eine LISTN VON ZOI
+HAU EINE(noten, 2) OIDA                    # hinten anhängen
+SCHREIB(noten, "san", LÄNGN(noten), "Notn") OIDA
+SCHREIB("De erste:", noten[0], "de letzte:", noten[LÄNGN(noten) - 1]) OIDA
+
+# Alle der Reihe nach durchgehen.
+SOG AU summe = 0 OIDA
+FIA JEDE n IN noten TUA
+    summe += n OIDA
+PASST SCHO
+SCHREIB("Schnitt:", AUF STÖN(KOMMAZOI(summe) / LÄNGN(noten), 2)) OIDA
+
+# Eine leere Liste braucht ihren Typ dazu.
+SOG AU guade LISTN VON ZOI = [] OIDA
+FIA JEDE n IN noten TUA
+    WENN n <= 2 DAUN
+        HAU EINE(guade, n) OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB("Nur de guadn:", guade) OIDA
+
+# Ein Verzeichnis ordnet einem Schlüssel einen Wert zu: hier jedem Wort, wie oft es vorkommt.
+SOG AU wia_oft = VAZEICHNIS VON KETTN UND ZOI() OIDA
+FIA JEDE wort IN ["oida", "geh", "oida", "heast", "oida", "geh"] TUA
+    wia_oft[wort] = (wia_oft[wort] ODA HOID 0) + 1 OIDA
+PASST SCHO
+SCHREIB("oida kummt", wia_oft["oida"] ODA HOID 0, "Moi vor") OIDA
+SCHREIB("schau kummt", wia_oft["schau"] ODA HOID 0, "Moi vor") OIDA

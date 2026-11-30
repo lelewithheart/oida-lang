@@ -1,0 +1,10 @@
+# Lösung zu Lektion 3: Ist ein Jahr ein Schaltjahr?
+# Durch 4 teilbar, aber nicht durch 100, außer es ist auch durch 400 teilbar.
+
+FIA JEDE joa IN [1900, 2000, 2024, 2026] TUA
+    WENN (joa % 4 == 0 UND joa % 100 != 0) ODA joa % 400 == 0 DAUN
+        SCHREIB(joa, "is a Schaltjoa") OIDA
+    SUNST
+        SCHREIB(joa, "is ka Schaltjoa") OIDA
+    PASST SCHO
+PASST SCHO

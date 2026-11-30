@@ -1,0 +1,48 @@
+# Lektion 5: Funktionen.
+
+# Eine Funktion bekommt Werte (Parameter: erst der Name, dann der Typ) und gibt einen zurück.
+FUNKTIAUN fläche(breite KOMMAZOI, höhe KOMMAZOI) GIBT ZRUCK KOMMAZOI
+    GIB ZRUCK breite * höhe OIDA
+PASST SCHO
+
+# Ohne GIBT ZRUCK gibt sie nichts zurück, sondern tut nur etwas.
+FUNKTIAUN gruaß(wen KETTN, wia_oft ZOI = 1)
+    FIA i VON 1 BIS wia_oft TUA
+        SCHREIB("Griaß di, " + wen + "!") OIDA
+    PASST SCHO
+PASST SCHO
+
+# Eine Funktion darf sich selbst aufrufen: n! = n * (n-1)!
+FUNKTIAUN fakultät(n ZOI) GIBT ZRUCK ZOI
+    WENN n <= 1 DAUN
+        GIB ZRUCK 1 OIDA
+    PASST SCHO
+    GIB ZRUCK n * fakultät(n - 1) OIDA
+PASST SCHO
+
+FUNKTIAUN is_primzoi(n ZOI) GIBT ZRUCK JONA
+    WENN n < 2 DAUN
+        GIB ZRUCK FOISCH OIDA
+    PASST SCHO
+    SOG AU teiler = 2 OIDA
+    SOLONG teiler * teiler <= n TUA
+        WENN n % teiler == 0 DAUN
+            GIB ZRUCK FOISCH OIDA
+        PASST SCHO
+        teiler += 1 OIDA
+    PASST SCHO
+    GIB ZRUCK WOAHR OIDA
+PASST SCHO
+
+SCHREIB("Zimmer:", fläche(4, 3.5), "m²") OIDA
+gruaß("Sepp") OIDA
+gruaß("Resi", 2) OIDA
+SCHREIB("5! =", fakultät(5)) OIDA
+
+SOG AU primzoin = "" OIDA
+FIA n VON 1 BIS 30 TUA
+    WENN is_primzoi(n) DAUN
+        primzoin += KETTN(n) + " " OIDA
+    PASST SCHO
+PASST SCHO
+SCHREIB("Primzoin bis 30:", STUTZ(primzoin)) OIDA

@@ -1,0 +1,30 @@
+# Lektion 8: Eingaben und Fehler.
+
+SOG AU nam = LIES("Wia haaßt du? ") OIDA
+SCHREIB("Servas, " + nam + "!") OIDA
+
+# ZOI AUS macht aus einem Text eine Zahl. Steht keine drin, ist das ein Fehler,
+# kein Absturz. ODA HOID gibt dann einen Ersatz.
+SOG AU oita = ZOI AUS(LIES("Wia oid bist? ")) ODA HOID -1 OIDA
+WENN oita < 0 DAUN
+    SCHREIB("Des woa ka Zoi.") OIDA
+SUNST
+    SCHREIB("In zehn Joa bist", oita + 10) OIDA
+PASST SCHO
+
+# Eine eigene Funktion, die schiefgehen kann, sagt das mit ODA FEHLA.
+FUNKTIAUN teil(a ZOI, b ZOI) GIBT ZRUCK ZOI ODA FEHLA
+    WENN b == 0 DAUN
+        GIB ZRUCK FEHLA("Durch nix kaun ma ned teiln.") OIDA
+    PASST SCHO
+    GIB ZRUCK a / b OIDA
+PASST SCHO
+
+# Mit PROBIER kümmert man sich darum: der eine Block, wenn es geklappt hat, der andere, wenn nicht.
+FIA JEDE b IN [4, 0] TUA
+    PROBIER ergebnis = teil(20, b)
+        SCHREIB("20 durch", b, "is", ergebnis) OIDA
+    WONNS SCHIEFGEHT f
+        SCHREIB("Na:", f.meldung) OIDA
+    PASST SCHO
+PASST SCHO

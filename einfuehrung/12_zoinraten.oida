@@ -1,0 +1,36 @@
+# Lektion 12: Ein ganzes kleines Spiel: Zahlenraten.
+# Der Computer denkt sich eine Zahl von 1 bis 100, du rätst, er sagt "mehr" oder "weniger".
+
+FUNKTIAUN frog_zoi(frog KETTN) GIBT ZRUCK VIELLEICHT ZOI
+    SOG AU eingabe = LIES(frog) OIDA
+    WENN eingabe == "" DAUN
+        GIB ZRUCK NIX OIDA                       # die Eingabe ist zu Ende: aufhören
+    PASST SCHO
+    SOG AU wert = ZOI AUS(STUTZ(eingabe)) ODA HOID -1 OIDA
+    WENN wert < 1 ODA wert > 100 DAUN
+        SCHREIB("Bitte a Zoi von 1 bis 100.") OIDA
+        GIB ZRUCK frog_zoi(frog) OIDA             # nochamoi frogn
+    PASST SCHO
+    GIB ZRUCK wert OIDA
+PASST SCHO
+
+SOG AU gsuacht = ZUFOI(1, 100) OIDA
+SOG AU versuche = 0 OIDA
+SCHREIB("I denk ma a Zoi von 1 bis 100. Rot amoi!") OIDA
+
+SOLONG WOAHR TUA
+    SOG AU tipp = frog_zoi("Dei Tipp: ") OIDA
+    WENN tipp == NIX DAUN
+        SCHREIB("Schod, de Zoi woa", gsuacht) OIDA
+        HAU OB OIDA
+    PASST SCHO
+    versuche += 1 OIDA
+    WENN tipp < gsuacht DAUN
+        SCHREIB("Mehr!") OIDA
+    SUNST WENN tipp > gsuacht DAUN
+        SCHREIB("Weniga!") OIDA
+    SUNST
+        SCHREIB($"Richtig! Du host {versuche} Versuche braucht.") OIDA
+        HAU OB OIDA
+    PASST SCHO
+PASST SCHO

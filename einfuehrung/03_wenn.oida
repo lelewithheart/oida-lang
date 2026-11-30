@@ -1,0 +1,38 @@
+# Lektion 3: Entscheidungen mit WENN und JE NOCHDEM.
+
+SOG AU punkte = 83 OIDA
+
+WENN punkte >= 50 DAUN
+    SCHREIB("Bestanden!") OIDA
+SUNST
+    SCHREIB("Leida ned bestanden.") OIDA
+PASST SCHO
+
+# Mehrere Fälle hintereinander: Es gilt der erste, der passt.
+WENN punkte >= 90 DAUN
+    SCHREIB("Note 1") OIDA
+SUNST WENN punkte >= 80 DAUN
+    SCHREIB("Note 2") OIDA
+SUNST WENN punkte >= 65 DAUN
+    SCHREIB("Note 3") OIDA
+SUNST
+    SCHREIB("Note 4 oda 5") OIDA
+PASST SCHO
+
+# Bedingungen verknüpfen: UND, ODA, NED.
+SOG AU regnt = FOISCH OIDA
+SOG AU zeit = WOAHR OIDA
+WENN zeit UND NED regnt DAUN
+    SCHREIB("Mia gehn ausse.") OIDA
+PASST SCHO
+
+# Hängt alles an einem Wert, ist JE NOCHDEM übersichtlicher.
+SOG AU tog = 6 OIDA
+JE NOCHDEM tog
+    BEI 1 BIS 5 DAUN
+        SCHREIB("Schule") OIDA
+    BEI 6, 7 DAUN
+        SCHREIB("Wochenend!") OIDA
+    SUNST
+        SCHREIB("Den Tog gibt's ned.") OIDA
+PASST SCHO

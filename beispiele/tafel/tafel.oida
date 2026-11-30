@@ -2,16 +2,15 @@
 # Karten anlegen, ändern, ziehen und wegwerfen; wer die Tafel offen hat, sieht sofort, was die
 # anderen tun. Gespeichert wird in einer SQLite-Datei, so bleibt alles über einen Neustart.
 #
-#     cd beispiele/tafel
-#     oida tafel.oida
-#     tafel                       (unter Linux: ./tafel)
+#     oida beispiele/tafel/tafel.oida
+#     beispiele/tafel/tafel       (unter Windows mit \, unter Linux mit ./ davor)
 #
 # und dann im Browser: http://localhost:8080
 #
 # Angaben beim Starten:
 #     --port <zahl>        statt 8080 (0 heißt: irgendein freier)
-#     --datnbank <datei>   statt tafel.db (":memory:" vergisst alles am Ende)
-#     --seitn <ordna>      wo index.html, tafel.css und tafel.js liegen, statt "seitn"
+#     --datnbank <datei>   statt tafel.db im Ordner, in dem man startet (":memory:" vergisst alles am Ende)
+#     --seitn <ordna>      wo index.html, tafel.css und tafel.js liegen, statt seitn neben dem Programm
 #     --zum-testen         dazu POST /api/schluss, das den Wirt beendet (für die Tests)
 #
 # Was der Wirt kann:
@@ -26,6 +25,7 @@
 
 BRAUCH wirt OIDA
 BRAUCH programm OIDA
+BRAUCH dateien OIDA
 BRAUCH "lager" OIDA
 
 # ------------------------------------------------------------- die Angaben beim Starten
@@ -38,7 +38,7 @@ STRUKTUR Eistöllung
 PASST SCHO
 
 FUNKTIAUN eistöllung_lesn(angaben LISTN VON KETTN) GIBT ZRUCK Eistöllung ODA FEHLA
-    SOG AU e = Eistöllung(8080, "tafel.db", "seitn", FOISCH) OIDA
+    SOG AU e = Eistöllung(8080, "tafel.db", pfad_zamm(programm_ordna(), "seitn"), FOISCH) OIDA
     SOG AU i = 0 OIDA
     SOLONG i < LÄNGN(angaben) TUA
         SOG AU a = angaben[i] OIDA

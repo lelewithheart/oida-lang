@@ -1,0 +1,23 @@
+# Lektion 2: Variablen, Typen und Rechnen.
+
+SOG AU nam = "Mitzi" OIDA          # ein Text (KETTN)
+SOG AU oita = 16 OIDA              # eine ganze Zahl (ZOI)
+SOG AU größe = 1.68 OIDA           # eine Kommazahl (KOMMAZOI), mit Punkt geschrieben
+SOG AU schüla = WOAHR OIDA         # ein Wahrheitswert (JONA): WOAHR oder FOISCH
+
+SCHREIB(nam, "is", oita, "Joa oid.") OIDA
+
+# Eine Variable kann sich ändern, ihr Typ nicht.
+oita = oita + 1 OIDA
+oita += 1 OIDA
+SCHREIB("In zwa Joa is", nam, oita) OIDA
+
+# Ganze Zahlen teilen ganz; mit einer Kommazahl wird genau gerechnet.
+SCHREIB(7 / 2, 7 % 2, 7 / 2.0) OIDA
+
+# Texte hängt man mit + zusammen. Eine Zahl wird mit KETTN(...) zum Text.
+SOG AU satz = nam + " is " + KETTN(größe) + " m groß." OIDA
+SCHREIB(satz) OIDA
+
+# Noch bequemer: ein Text mit $ davor, die Werte stehen in { }.
+SCHREIB($"{nam} is {oita}, Schüla: {schüla}") OIDA
